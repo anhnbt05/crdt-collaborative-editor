@@ -1,0 +1,18 @@
+{
+  "name": "crdt-collaborative-editor",
+  "private": true,
+  "workspaces": ["client", "server", "tests"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "build": "npm run build -w client",
+    "test": "npm run test -w tests",
+    "test:unit": "npm run test:unit -w tests",
+    "test:e2e": "npm run test:e2e -w tests"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "typescript": "^5.3.3"
+  }
+}
