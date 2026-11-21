@@ -90,6 +90,37 @@ test.describe('Collaborative Editing E2E', () => {
     expect(hasBold).toBe(true);
   });
 
+  test('undo/redo qua toolbar và phím tắt', async ({ page }) => {
+    // Unique doc name: server keeps documents in memory across test runs.
+    const undoDoc = `undo-test-${Date.now()}`;
+    await page.goto(`${BASE_URL}?user=UndoUser&doc=${undoDoc}`);
+    await page.waitForSelector('.tiptap-editor', { timeout: 15000 });
+
+    const undoBtn = page.locator('.toolbar-btn[title*="Hoàn tác"]');
+    const redoBtn = page.locator('.toolbar-btn[title*="Làm lại"]');
+    await expect(undoBtn).toBeDisabled();
+    await expect(redoBtn).toBeDisabled();
+
+    await page.locator('.tiptap-editor').click();
+    await page.keyboard.type('undo me');
+
+    await expect(undoBtn).toBeEnabled();
+    await undoBtn.click();
+    await expect.poll(() => getEditorContent(page)).toBe('');
+
+    await expect(redoBtn).toBeEnabled();
+    await redoBtn.click();
+    await expect.poll(() => getEditorContent(page)).toBe('undo me');
+
+    // Keyboard path: Mod-z / Mod-Shift-z (focus editor first)
+    const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await page.locator('.tiptap-editor').click();
+    await page.keyboard.press(`${mod}+z`);
+    await expect.poll(() => getEditorContent(page)).toBe('');
+    await page.keyboard.press(`${mod}+Shift+z`);
+    await expect.poll(() => getEditorContent(page)).toBe('undo me');
+  });
+
   test('disconnect và reconnect hoạt động', async ({ page }) => {
     await openEditor(page, 'OfflineUser');
 

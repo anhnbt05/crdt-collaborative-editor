@@ -1,15 +1,55 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Editor } from '@tiptap/react';
+import { yUndoPluginKey } from 'y-prosemirror';
 
 interface ToolbarProps {
   editor: Editor | null;
 }
 
 export default function Toolbar({ editor }: ToolbarProps) {
+  const [, forceUpdate] = useState(0);
+
+  // yUndoPlugin mutates its state in place, so force re-render on editor updates.
+  useEffect(() => {
+    if (!editor) return;
+    const handler = () => forceUpdate(n => n + 1);
+    editor.on('transaction', handler);
+    return () => { editor.off('transaction', handler); };
+  }, [editor]);
+
   if (!editor) return null;
+
+  let canUndo = false;
+  let canRedo = false;
+  try {
+    const pluginState = yUndoPluginKey.getState(editor.state) as
+      | { undoManager?: { undoStack: unknown[]; redoStack: unknown[] } }
+      | undefined;
+    canUndo = (pluginState?.undoManager?.undoStack.length ?? 0) > 0;
+    canRedo = (pluginState?.undoManager?.redoStack.length ?? 0) > 0;
+  } catch {
+    // Plugin not ready in first render; buttons stay disabled.
+  }
 
   return (
     <div className="toolbar">
+      <button
+        onClick={() => editor.chain().focus().undo().run()}
+        disabled={!canUndo}
+        className="toolbar-btn"
+        title="Hoàn tác (Ctrl+Z)"
+      >
+        ↶
+      </button>
+      <button
+        onClick={() => editor.chain().focus().redo().run()}
+        disabled={!canRedo}
+        className="toolbar-btn"
+        title="Làm lại (Ctrl+Y / Ctrl+Shift+Z)"
+      >
+        ↷
+      </button>
+      <div className="toolbar-separator" />
       <button
         onClick={() => editor.chain().focus().toggleBold().run()}
         className={`toolbar-btn ${editor.isActive('bold') ? 'is-active' : ''}`}

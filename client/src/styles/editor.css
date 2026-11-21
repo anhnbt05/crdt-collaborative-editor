@@ -44,6 +44,15 @@
   border-color: var(--primary);
 }
 
+.toolbar-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.toolbar-btn:disabled:hover {
+  background: transparent;
+}
+
 .toolbar-separator {
   width: 1px;
   height: 24px;

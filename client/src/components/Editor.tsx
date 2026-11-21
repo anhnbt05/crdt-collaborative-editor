@@ -30,7 +30,8 @@ export default function Editor({ userName, docName }: EditorProps) {
     {
       extensions: [
         StarterKit.configure({
-          history: false, // Disable default history — Yjs handles undo/redo
+          // Tiptap history disabled: Collaboration extension supplies Yjs-based undo/redo.
+          history: false,
         }),
         ...(ydoc
           ? [
