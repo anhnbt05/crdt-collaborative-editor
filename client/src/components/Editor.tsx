@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import { useCollaboration } from '../hooks/useCollaboration';
 import Toolbar from './Toolbar';
+import HistoryPanel from './HistoryPanel';
 import StatusBar from './StatusBar';
 import CursorStyles from './CursorStyles';
 import '../styles/editor.css';
@@ -15,6 +16,7 @@ interface EditorProps {
 }
 
 export default function Editor({ userName, docName }: EditorProps) {
+  const [historyOpen, setHistoryOpen] = useState(false);
   const {
     ydoc,
     provider,
@@ -68,7 +70,12 @@ export default function Editor({ userName, docName }: EditorProps) {
   return (
     <div className="editor-container">
       <CursorStyles users={connectedUsers} />
-      <Toolbar editor={editor} />
+      <Toolbar
+        editor={editor}
+        historyOpen={historyOpen}
+        onToggleHistory={() => setHistoryOpen(v => !v)}
+      />
+      {historyOpen && <HistoryPanel docName={docName} onRestored={() => setHistoryOpen(false)} />}
       <div className="editor-content-wrapper">
         <EditorContent editor={editor} />
       </div>

@@ -4,9 +4,11 @@ import { yUndoPluginKey } from 'y-prosemirror';
 
 interface ToolbarProps {
   editor: Editor | null;
+  historyOpen?: boolean;
+  onToggleHistory?: () => void;
 }
 
-export default function Toolbar({ editor }: ToolbarProps) {
+export default function Toolbar({ editor, historyOpen = false, onToggleHistory }: ToolbarProps) {
   const [, forceUpdate] = useState(0);
 
   // yUndoPlugin mutates its state in place, so force re-render on editor updates.
@@ -50,6 +52,13 @@ export default function Toolbar({ editor }: ToolbarProps) {
         ↷
       </button>
       <div className="toolbar-separator" />
+      <button
+        onClick={onToggleHistory}
+        className={`toolbar-btn ${historyOpen ? 'is-active' : ''}`}
+        title="Lịch sử sửa chữa"
+      >
+        ⏮
+      </button>
       <button
         onClick={() => editor.chain().focus().toggleBold().run()}
         className={`toolbar-btn ${editor.isActive('bold') ? 'is-active' : ''}`}

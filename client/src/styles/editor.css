@@ -1,6 +1,67 @@
 .editor-container {
   display: flex;
   flex-direction: column;
+  position: relative;
+}
+
+/* History panel */
+.history-panel {
+  position: absolute;
+  top: 52px;
+  right: 8px;
+  z-index: 50;
+  width: 260px;
+  max-height: 320px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  padding: 12px;
+}
+
+.history-panel h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.history-panel ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.history-panel li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-panel li:last-child {
+  border-bottom: none;
+}
+
+.history-time {
+  color: var(--text-muted);
+  font-size: 12px;
+  min-width: 60px;
+}
+
+.history-size {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.history-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.history-restore-btn {
+  width: 28px;
+  height: 28px;
 }
 
 .editor-loading {
