@@ -68,7 +68,9 @@ test.describe('Collaborative Editing E2E', () => {
   });
 
   test('toolbar bold và italic hoạt động', async ({ page }) => {
-    await openEditor(page, 'FormatUser');
+    const formatDoc = `format-test-${Date.now()}`;
+    await page.goto(`${BASE_URL}?user=FormatUser&doc=${formatDoc}`);
+    await page.waitForSelector('.tiptap-editor', { timeout: 15000 });
 
     await page.locator('.tiptap-editor').click();
     await page.keyboard.type('Kiem tra in dam');
@@ -143,5 +145,81 @@ test.describe('Collaborative Editing E2E', () => {
 
     // Verify reconnected state
     await expect(disconnectBtn).toBeVisible({ timeout: 5000 });
+  });
+
+  test('chuyển theme Dracula lưu qua reload', async ({ page }) => {
+    await openEditor(page, 'ThemeUser');
+
+    await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
+    await page.getByRole('option', { name: /Dracula/i }).click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dracula');
+
+    await page.reload();
+    await page.waitForSelector('.tiptap-editor', { timeout: 15000 });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dracula');
+  });
+
+  test('mục lục tự cập nhật từ H1 và H2', async ({ page }) => {
+    const outlineDoc = `outline-test-${Date.now()}`;
+    await page.goto(`${BASE_URL}?user=OutlineUser&doc=${outlineDoc}`);
+    await page.waitForSelector('.tiptap-editor', { timeout: 15000 });
+
+    await page.getByRole('button', { name: 'Mục lục tài liệu' }).click();
+    const outlinePanel = page.locator('.outline-panel');
+    await expect(outlinePanel).toBeVisible();
+
+    await page.locator('.tiptap-editor').click();
+    await page.locator('.toolbar-btn[title="Tiêu đề 1"]').click();
+    await page.keyboard.type('Chương 1');
+    await page.keyboard.press('Enter');
+    await page.locator('.toolbar-btn[title="Tiêu đề 2"]').click();
+    await page.keyboard.type('Phần 1.1');
+
+    await expect(outlinePanel.locator('.outline-item.level-1')).toContainText('Chương 1');
+    await expect(outlinePanel.locator('.outline-item.level-2')).toContainText('Phần 1.1');
+  });
+
+  test('đổi tên hiển thị đồng bộ presence sang tab khác', async ({ browser }) => {
+    const ctx1 = await browser.newContext();
+    const ctx2 = await browser.newContext();
+    const page1 = await ctx1.newPage();
+    const page2 = await ctx2.newPage();
+
+    await openEditor(page1, 'Alice');
+    await openEditor(page2, 'Bob');
+
+    await expect.poll(async () => {
+      return page2.locator('.status-bar .avatar[title="Alice"]').count();
+    }, { timeout: 10000 }).toBe(1);
+
+    await page1.locator('.user-pill').click();
+    await page1.getByLabel('Tên hiển thị của bạn').fill('Minh');
+    await page1.getByRole('button', { name: 'Lưu' }).click();
+
+    await expect(page1.locator('.user-pill')).toContainText('Minh');
+    await expect.poll(async () => {
+      return page2.locator('.status-bar .avatar[title="Minh"]').count();
+    }, { timeout: 10000 }).toBe(1);
+
+    await ctx1.close();
+    await ctx2.close();
+  });
+
+  test('đổi phông chữ soạn thảo lưu qua reload', async ({ page }) => {
+    await openEditor(page, 'FontUser');
+
+    await page.getByRole('button', { name: 'Chọn phông chữ soạn thảo' }).click();
+    await page.getByRole('option', { name: /Spectral/i }).click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-editor-font', 'spectral');
+    const fontFamily = await page.locator('.tiptap-editor').evaluate(
+      (el) => getComputedStyle(el).fontFamily,
+    );
+    expect(fontFamily.toLowerCase()).toContain('spectral');
+
+    await page.reload();
+    await page.waitForSelector('.tiptap-editor', { timeout: 15000 });
+    await expect(page.locator('html')).toHaveAttribute('data-editor-font', 'spectral');
   });
 });

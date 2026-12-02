@@ -1,0 +1,71 @@
+import { useCallback, useState } from 'react';
+import { readStorage, writeStorage } from '../utils/storage';
+
+const USER_STORAGE_KEY = 'crdt-editor:user';
+
+function readInitialUser(): string {
+  const params = new URLSearchParams(window.location.search);
+  const fromUrl = params.get('user')?.trim();
+  if (fromUrl) return fromUrl;
+
+  const stored = readStorage(USER_STORAGE_KEY)?.trim();
+  if (stored) return stored;
+
+  return `User-${Math.random().toString(36).substring(2, 6)}`;
+}
+
+function readInitialDoc(): string {
+  const params = new URLSearchParams(window.location.search);
+  return params.get('doc')?.trim() || 'default-doc';
+}
+
+export function useSessionParams() {
+  const [userName, setUserName] = useState<string>(readInitialUser);
+  const [docName, setDocName] = useState<string>(readInitialDoc);
+
+  const renameUser = useCallback(
+    (nextName: string) => {
+      const trimmed = nextName.trim();
+      if (!trimmed || trimmed === userName) return;
+
+      setUserName(trimmed);
+      writeStorage(USER_STORAGE_KEY, trimmed);
+
+      const url = new URL(window.location.href);
+      url.searchParams.set('user', trimmed);
+      window.history.replaceState({}, '', url.toString());
+    },
+    [userName],
+  );
+
+  const switchDoc = useCallback(
+    (nextDoc: string) => {
+      const trimmed = nextDoc.trim();
+      if (!trimmed || trimmed === docName) return;
+
+      const url = new URL(window.location.href);
+      url.searchParams.set('doc', trimmed);
+      if (!url.searchParams.get('user')) {
+        url.searchParams.set('user', userName);
+      }
+      window.history.pushState({}, '', url.toString());
+      setDocName(trimmed);
+    },
+    [docName, userName],
+  );
+
+  const buildShareUrl = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('doc', docName);
+    url.searchParams.delete('user');
+    return url.toString();
+  }, [docName]);
+
+  return {
+    userName,
+    docName,
+    renameUser,
+    switchDoc,
+    buildShareUrl,
+  };
+}

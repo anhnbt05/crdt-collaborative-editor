@@ -6,7 +6,7 @@
   "scripts": {
     "test": "vitest run",
     "test:unit": "vitest run --config vitest.unit.config.ts",
-    "test:e2e": "npx playwright test",
+    "test:e2e": "playwright test",
     "test:benchmark": "tsx src/benchmarks/convergence-benchmark.ts"
   },
   "devDependencies": {

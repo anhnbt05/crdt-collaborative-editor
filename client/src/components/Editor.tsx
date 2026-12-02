@@ -1,14 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import { useCollaboration } from '../hooks/useCollaboration';
+import { useConnectionStatus } from '../hooks/useConnectionStatus';
+import { useDocumentOutline } from '../hooks/useDocumentOutline';
+import { useEditorStats } from '../hooks/useEditorStats';
 import Toolbar from './Toolbar';
+import OutlinePanel from './OutlinePanel';
 import HistoryPanel from './HistoryPanel';
 import StatusBar from './StatusBar';
-import CursorStyles from './CursorStyles';
-import '../styles/editor.css';
 
 interface EditorProps {
   userName: string;
@@ -16,7 +18,9 @@ interface EditorProps {
 }
 
 export default function Editor({ userName, docName }: EditorProps) {
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const isBrowserOnline = useConnectionStatus();
   const {
     ydoc,
     provider,
@@ -45,7 +49,7 @@ export default function Editor({ userName, docName }: EditorProps) {
         ...(provider
           ? [
               CollaborationCursor.configure({
-                provider: provider,
+                provider,
                 user: {
                   name: userName,
                   color: userColor,
@@ -63,31 +67,67 @@ export default function Editor({ userName, docName }: EditorProps) {
     [ydoc, provider],
   );
 
+  useEffect(() => {
+    if (editor && !editor.isDestroyed && provider) {
+      editor.commands.updateUser?.({ name: userName, color: userColor });
+    }
+  }, [editor, provider, userName, userColor]);
+
+  const stats = useEditorStats(editor);
+  const outline = useDocumentOutline(editor);
+
   if (!ydoc || !provider) {
-    return <div className="editor-loading">Đang khởi tạo...</div>;
+    return <div className="editor-loading">Đang khởi tạo tài liệu...</div>;
   }
 
   return (
-    <div className="editor-container">
-      <CursorStyles users={connectedUsers} />
+    <div className="editor-shell">
       <Toolbar
         editor={editor}
+        outlineOpen={outlineOpen}
+        onToggleOutline={() => setOutlineOpen((v) => !v)}
         historyOpen={historyOpen}
-        onToggleHistory={() => setHistoryOpen(v => !v)}
+        onToggleHistory={() => setHistoryOpen((v) => !v)}
       />
-      {historyOpen && <HistoryPanel docName={docName} onRestored={() => setHistoryOpen(false)} />}
-      <div className="editor-content-wrapper">
-        <EditorContent editor={editor} />
+
+      <div className="editor-workspace">
+        {outlineOpen && (
+          <OutlinePanel
+            editor={editor}
+            headings={outline.headings}
+            activeId={outline.activeId}
+            onClose={() => setOutlineOpen(false)}
+          />
+        )}
+
+        <div className="editor-viewport">
+          <article className="editor-paper">
+            <div className="editor-content-wrapper">
+              <EditorContent editor={editor} />
+            </div>
+          </article>
+        </div>
+
+        {historyOpen && (
+          <HistoryPanel
+            docName={docName}
+            onRestored={() => setHistoryOpen(false)}
+            onClose={() => setHistoryOpen(false)}
+          />
+        )}
       </div>
+
       <StatusBar
         status={status}
         connectedUsers={connectedUsers}
         isSynced={isSynced}
+        isBrowserOnline={isBrowserOnline}
         userName={userName}
+        userColor={userColor}
+        stats={stats}
         onDisconnect={disconnect}
         onReconnect={reconnect}
       />
     </div>
   );
 }
-

@@ -1,179 +1,215 @@
-# 📝 Real-Time Collaborative Editor (Local-First & CRDT)
+<div align="center">
 
-Prototype ứng dụng chỉnh sửa văn bản cộng tác theo thời gian thực (Real-Time Collaborative Rich-Text Editor) ứng dụng kiến trúc **Local-First** và giải thuật **CRDT (Conflict-free Replicated Data Types)** với **Yjs**, **Tiptap**, **IndexedDB** và **Hocuspocus Server**.
+# CRDT Collaborative Editor
 
----
+**A local-first, real-time collaborative rich-text editor built with Yjs, Tiptap, IndexedDB, and Hocuspocus.**
 
-## 🏗️ Kiến trúc Hệ thống (System Architecture)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-18-149ECA?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
+[![Yjs](https://img.shields.io/badge/CRDT-Yjs_13.6-6F42C1?style=flat-square)](https://docs.yjs.dev/)
+[![Hocuspocus](https://img.shields.io/badge/Sync-Hocuspocus_2.13-0F172A?style=flat-square)](https://tiptap.dev/docs/hocuspocus)
+[![pnpm](https://img.shields.io/badge/pnpm-10.x-F69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io/)
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                    Client (Browser)                     │
-│                                                         │
-│   ┌─────────────────────────────────────────────────┐   │
-│   │           Tiptap Rich-Text Editor UI            │   │
-│   │        (Bold, Italic, Headings, Lists)          │   │
-│   └──────────────────────┬──────────────────────────┘   │
-│                          │                              │
-│   ┌──────────────────────▼──────────────────────────┐   │
-│   │                  Yjs (Y.Doc)                    │   │
-│   │         CRDT Core Engine (Y.XmlFragment)        │   │
-│   └───────────────┬───────────────────┬─────────────┘   │
-│                   │                   │                 │
-│         ┌─────────▼────────┐  ┌───────▼─────────────┐   │
-│         │  y-indexeddb     │  │ @hocuspocus/provider│   │
-│         │ (Local Storage)  │  │  (WebSocket Client) │   │
-│         └──────────────────┘  └─────────┬───────────┘   │
-└─────────────────────────────────────────┼───────────────┘
-                                          │
-                                 WebSocket Sync (ws://)
-                                          │
-┌─────────────────────────────────────────▼───────────────┐
-│              Hocuspocus Server (Backend)                │
-│                                                         │
-│   ┌─────────────────────────────────────────────────┐   │
-│   │          WebSocket Server & Awareness           │   │
-│   │      (Cursor Presence, Document Sync, Auth)     │   │
-│   └──────────────────────┬──────────────────────────┘   │
-│                          │                              │
-│   ┌──────────────────────▼──────────────────────────┐   │
-│   │            In-Memory Document Store             │   │
-│   │          (Y.Doc Binary Encoded States)          │   │
-│   └─────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────┘
-```
+[Architecture](#architecture) · [Features](#features) · [Quick Start](#quick-start) · [Project Structure](#project-structure) · [Testing & Benchmarks](#testing--benchmarks)
+
+</div>
 
 ---
 
-## 🚀 Công nghệ sử dụng (Tech Stack)
+## Overview
 
-| Thành phần | Công nghệ | Vai trò |
+`crdt-collaborative-editor` is a local-first collaborative rich-text prototype designed to evaluate **Strong Eventual Consistency (SEC)**, offline editing resilience, and synchronization overhead in distributed editing systems.
+
+Every client keeps a full local replica inside the browser (`Y.Doc` + `y-indexeddb`), allowing edits to proceed with zero latency even while disconnected. When connectivity returns, differential state-vector synchronization via WebSockets (`@hocuspocus/provider` ↔ `@hocuspocus/server`) merges concurrent edits automatically without central locking.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Client["Client (React + Vite)"]
+    UI["Tiptap / ProseMirror UI"]
+    YDoc["Y.Doc (Y.XmlFragment)"]
+    IDB["y-indexeddb (Local Storage)"]
+    Provider["HocuspocusProvider (WS + Awareness)"]
+    UI <--> YDoc
+    YDoc <--> IDB
+    YDoc <--> Provider
+  end
+
+  subgraph Server["Backend (Hocuspocus Server :1234)"]
+    WS["WebSocket Sync & Awareness"]
+    Mem["In-Memory Y.Doc Store"]
+    Hist["Snapshot History (/api/history)"]
+    WS <--> Mem
+    Mem --> Hist
+  end
+
+  Provider <-->|"WebSocket Delta Sync"| WS
+```
+
+### Sync Lifecycle
+
+1. **Local Read/Write First** — On load, `IndexeddbPersistence` hydrates `Y.Doc` immediately from browser storage so offline state survives page reloads.
+2. **Real-Time Delta Sync** — Active sessions exchange compact binary updates and Awareness states (remote cursors, user names, colors) over `ws://localhost:1234`.
+3. **Offline & Reconnect** — Disconnecting detaches the WebSocket provider while local edits continue committing to IndexedDB; reconnecting exchanges state vectors to fetch and merge only missing updates.
+
+---
+
+## Features
+
+| Capability | Implementation |
+| :--- | :--- |
+| **Rich-Text Editing** | Insert, delete, **Bold**, *Italic*, Headings (`H1`, `H2`), Bullet & Ordered Lists via Tiptap v2 + ProseMirror |
+| **Document Outline** | Live Table of Contents sidebar auto-extracted from `H1`/`H2` headings with click-to-jump navigation |
+| **Conflict-Free Merging** | Decentralized `Y.Doc` (`Y.XmlFragment`) guaranteeing replica convergence across concurrent, out-of-order, and duplicate updates |
+| **Local-First Persistence** | Automatic browser persistence via `y-indexeddb` keyed by document name |
+| **Live Presence & Cursors** | Real-time remote carets, author labels, inline user renaming, and collaborator avatar stack via Yjs Awareness |
+| **Collaborative Undo / Redo** | Per-user undo/redo stack (`y-prosemirror` `yUndoPlugin`) with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z` |
+| **Offline Simulation** | One-click disconnect/reconnect controls in the status bar with live sync & browser network indicators |
+| **Curated Themes** | 6 self-contained themes (`Light`, `Retro`, `Pastel`, `Dracula`, `Dim`, `Sunset`) persisted in `localStorage` |
+| **Custom Typography** | Editor font switcher (`Default`, `Google Sans`, `Spectral`, `Times New Roman`, `Cambria`, `JetBrains Mono`) |
+| **Snapshot History** | Periodic 30s server snapshots (`MAX_SNAPSHOTS = 50`) with slide-over history drawer and restore endpoint |
+
+---
+
+## Tech Stack
+
+| Layer | Technology | Role |
 | :--- | :--- | :--- |
-| **Frontend UI** | React 18, TypeScript, Vite | Giao diện ứng dụng và components |
-| **Rich-Text Engine** | Tiptap v2 (ProseMirror core) | Bộ soạn thảo tài liệu (Bold, Italic, Cursors) |
-| **Lõi CRDT** | Yjs (`yjs`, `y-prosemirror`) | Quản lý trạng thái phân tán và bảo đảm tính hội tụ |
-| **Lưu trữ Local-First** | `y-indexeddb` | Lưu snapshot và updates offline trên IndexedDB trình duyệt |
-| **Backend Sync** | `@hocuspocus/server` | WebSocket server trung gian điều phối và đồng bộ |
-| **Presence/Awareness** | `@tiptap/extension-collaboration-cursor` | Hiển thị vị trí con trỏ và danh tính người dùng theo thời gian thực |
-| **Unit Testing** | Vitest | Kiểm thử logic CRDT và các kịch bản xung đột |
-| **Property-Based Testing**| fast-check | Sinh hàng trăm chuỗi thao tác ngẫu nhiên để xác minh hội tụ |
-| **E2E Testing** | Playwright (Chromium) | Kiểm thử mô phỏng đa tab trình duyệt gõ đồng thời |
+| **Frontend** | React 18, TypeScript, Vite 5, `lucide-react` | Application shell, theme system, toolbar, and status bar |
+| **Editor Engine** | Tiptap v2 (`@tiptap/react`, `StarterKit`) | Rich-text editing schema and ProseMirror bindings |
+| **CRDT Core** | `yjs`, `y-prosemirror` | Distributed state model and per-user undo manager |
+| **Local Storage** | `y-indexeddb` | Offline snapshot and incremental update persistence |
+| **Sync Backend** | `@hocuspocus/server`, `@hocuspocus/provider` | WebSocket relay, document lifecycle hooks, and awareness |
+| **Verification** | Vitest, `fast-check`, Playwright | Deterministic unit tests, property-based fuzzing, and multi-tab E2E |
 
 ---
 
-## 📂 Cấu trúc Thư mục Monorepo
+## Quick Start
 
+### Prerequisites
+
+- **Node.js** `>= 20`
+- **pnpm** `>= 10` (`corepack enable` if not installed globally)
+
+### 1. Install Dependencies
+
+```bash
+pnpm install
 ```
+
+### 2. Run Client & Server Together
+
+```bash
+pnpm dev
+```
+
+This starts both services in parallel:
+
+- **Client**: `http://127.0.0.1:5173`
+- **Hocuspocus Server**: `ws://localhost:1234` (with `/api/*` proxied automatically from Vite in dev)
+
+### 3. Test Multi-User Collaboration
+
+Open two browser tabs pointing to the same document (`doc`) with different identities (`user`):
+
+```text
+http://127.0.0.1:5173/?user=Alice&doc=demo
+http://127.0.0.1:5173/?user=Bob&doc=demo
+```
+
+Or click **Chia sẻ** in the top bar to copy a shareable room link.
+
+### Available Scripts
+
+| Command | Description |
+| :--- | :--- |
+| `pnpm dev` | Start both `server` and `client` in parallel |
+| `pnpm dev:server` | Start Hocuspocus server only (`tsx watch`) |
+| `pnpm dev:client` | Start Vite dev server only |
+| `pnpm build` | Type-check and build the client production bundle |
+| `pnpm test:unit` | Run Vitest unit & `fast-check` property-based tests |
+| `pnpm test:e2e` | Run Playwright Chromium E2E test suite |
+| `pnpm test:benchmark` | Run Yjs in-memory performance benchmarks |
+
+---
+
+## Project Structure
+
+```text
 crdt-collaborative-editor/
-├── client/                     # Frontend React & Tiptap Editor
+├── client/                         # React + Tiptap web client
 │   ├── src/
-│   │   ├── components/
-│   │   │   ├── Editor.tsx       # Tiptap tích hợp Yjs & Cursor
-│   │   │   ├── Toolbar.tsx      # Nút Bold, Italic, Headings
-│   │   │   ├── StatusBar.tsx    # Connection indicator & Presence avatars
-│   │   │   └── CursorStyles.tsx # Style con trỏ cộng tác
-│   │   ├── hooks/
-│   │   │   ├── useCollaboration.ts # Hook quản lý Y.Doc, WebSocket & IndexedDB
-│   │   │   └── useConnectionStatus.ts
-│   │   ├── styles/
-│   │   │   └── editor.css
-│   │   ├── App.tsx
-│   │   └── main.tsx
-│   ├── index.html
-│   ├── vite.config.ts
-│   └── package.json
-│
-├── server/                     # Backend Hocuspocus WebSocket Server
+│   │   ├── components/             # AppHeader, Editor, Toolbar, HistoryPanel, StatusBar, ThemePicker
+│   │   ├── hooks/                  # useCollaboration, useConnectionStatus, useEditorStats, useSessionParams
+│   │   ├── styles/                 # CSS design tokens (tokens.css) & editor layout styles
+│   │   └── theme/                  # Theme/accent registry & ThemeProvider context
+│   └── vite.config.ts              # Vite config + /api proxy to Hocuspocus
+├── server/                         # Hocuspocus WebSocket & snapshot server
+│   └── src/
+│       ├── index.ts                # Hocuspocus lifecycle hooks, HTTP history routes & metrics
+│       └── history.ts              # In-memory snapshot ring buffer (max 50 per document)
+├── tests/                          # Automated verification & benchmarks
 │   ├── src/
-│   │   └── index.ts            # Hocuspocus server, persistence hooks & metrics
-│   └── package.json
-│
-├── tests/                      # Bộ kiểm thử toàn diện
-│   ├── src/
-│   │   ├── crdt-convergence.test.ts # Unit tests các kịch bản CRDT cốt lõi
-│   │   ├── property-based.test.ts   # Property-based tests với fast-check
-│   │   └── benchmarks/
-│   │       └── convergence-benchmark.ts # Script đo lường latency, throughput, memory
-│   ├── e2e/
-│   │   └── collaborative.spec.ts    # Playwright E2E đa người dùng
-│   ├── vitest.unit.config.ts
-│   ├── playwright.config.ts
-│   └── package.json
-│
-└── package.json                # Root package với npm workspaces
+│   │   ├── crdt-convergence.test.ts
+│   │   ├── property-based.test.ts
+│   │   ├── history.test.ts
+│   │   └── benchmarks/convergence-benchmark.ts
+│   └── e2e/collaborative.spec.ts
+├── pnpm-workspace.yaml
+└── package.json
 ```
 
 ---
 
-## 🛠️ Hướng dẫn Chạy Ứng dụng
+## Testing & Benchmarks
 
-### 1. Cài đặt Dependencies
+### Unit & Property-Based Suite (`Vitest` + `fast-check`)
+
 ```bash
-npm install
+pnpm test:unit
 ```
 
-### 2. Khởi chạy toàn bộ hệ thống (Server + Client)
+Covers **20 tests** across 3 suites:
+- Concurrent inserts at identical positions (2 & 3 replicas)
+- Concurrent delete + insert and overlapping range deletions
+- Multi-round offline partition & reconnect convergence
+- Out-of-order delivery, duplicate updates (idempotency), and state-vector differential sync
+- Concurrent `bold`/`italic` formatting merges and snapshot history store
+- Randomized `fast-check` fuzzing across 200 two-client and 100 three-client operation sequences
+
+### End-to-End Browser Suite (`Playwright`)
+
 ```bash
-npm run dev
-```
-- **Backend Hocuspocus**: `ws://localhost:1234`
-- **Frontend Web Client**: `http://localhost:5173`
-
-> 💡 **Demo nhiều người dùng**: Mở 2 tab trình duyệt với 2 query param khác nhau:
-> - Tab 1: `http://localhost:5173/?user=Alice&doc=demo`
-> - Tab 2: `http://localhost:5173/?user=Bob&doc=demo`
-
----
-
-## 🧪 Kết quả Kiểm thử (Test Results)
-
-### 1. Unit & Property-Based Tests (Vitest + fast-check)
-Chạy lệnh:
-```bash
-npm run test:unit
-```
-**Kết quả**: `16/16 tests passed (100%)`
-- ✅ Hai client chèn nội dung đồng thời tại cùng vị trí → Hội tụ thành công.
-- ✅ Hai client xóa/chèn đồng thời tại cùng vị trí → Giữ nguyên ý đồ (intent preservation).
-- ✅ Xóa các vùng chồng lấn (overlapping ranges delete) → Hội tụ chính xác.
-- ✅ Network partition: Chỉnh sửa độc lập khi offline rồi reconnect → Tự động merge.
-- ✅ Nhiều vòng offline/reconnect liên tiếp → Không phát sinh lỗi xung đột.
-- ✅ Updates đến sai thứ tự (out-of-order) → CRDT tự sắp xếp theo Lamport/State Vector.
-- ✅ Updates bị lặp lại (duplicate updates) → Đảm bảo tính Idempotent.
-- ✅ Differential Sync: Chỉ truyền payload thay đổi dựa trên State Vector.
-- ✅ Rich text formatting: Chỉnh sửa đồng thời Bold/Italic → Merge chính xác.
-- ✅ Mô phỏng tải lại trang (reload) từ IndexedDB snapshot → Khôi phục toàn vẹn 100%.
-- ✅ **Property-based test**: Sinh ngẫu nhiên 200 lượt thao tác trên 2 clients và 100 lượt trên 3 clients → Luôn hội tụ.
-
-### 2. End-to-End Tests (Playwright)
-Chạy lệnh:
-```bash
-npm run test:e2e
-```
-**Kết quả**: `4/4 tests passed (100%)`
-- ✅ Hai tab trình duyệt nhận thay đổi gõ phím của nhau qua WebSocket theo thời gian thực.
-- ✅ Thanh trạng thái hiển thị đúng trạng thái kết nối và số lượng người dùng online.
-- ✅ Toolbar phím bấm và phím tắt In đậm (Bold), In nghiêng (Italic) hoạt động chuẩn xác.
-- ✅ Ngắt kết nối thủ công (simulate offline), chuyển trạng thái và kết nối lại thành công.
-
----
-
-## 📊 Báo cáo Đo lường Hiệu năng (CRDT Benchmarks)
-
-Chạy script benchmark:
-```bash
-npm run test:benchmark -w tests
+pnpm test:e2e
 ```
 
-| Tiêu chí đo lường (Metric) | Kết quả đạt được | Phân tích / Đánh giá |
+Covers **6 Chromium scenarios**:
+- Real-time bidirectional typing sync across independent browser contexts
+- Live connection status indicator (`Đã kết nối` / `Mất kết nối`)
+- Bold/Italic formatting via toolbar and DOM verification
+- Collaborative Undo/Redo via toolbar buttons and keyboard shortcuts (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`)
+- Manual disconnect and reconnect recovery flow
+- Theme (`Dracula`) persistence across page reload
+- Live Document Outline (`H1` / `H2` headings)
+- Live user rename syncing presence to another browser tab
+
+### CRDT In-Memory Benchmarks
+
+```bash
+pnpm test:benchmark
+```
+
+> **Note:** `convergence-benchmark.ts` measures pure in-memory `Y.Doc` (`Y.Text`) state-vector sync and mutation cost in Node.js (excluding WebSocket network transport and DOM rendering).
+
+| Metric | Measured Result | Scope |
 | :--- | :--- | :--- |
-| **Tỷ lệ hội tụ (Convergence Rate)** | **100.00%** (1000/1000 trials) | Yjs đảm bảo tính hội tụ tuyệt đối toán học (Strong Eventual Consistency). |
-| **Độ trễ đồng bộ (Sync Latency - P50)** | **0.0089 ms** (~8.9 µs) | Hợp nhất bản cập nhật vi sai cực nhanh trong bộ nhớ. |
-| **Độ trễ đồng bộ (Sync Latency - P95)** | **0.0154 ms** (~15.4 µs) | Ổn định và hầu như không có biến thiên lớn. |
-| **Thời gian Reconnect (50 offline edits)** | **0.0970 ms** (Avg: 0.126 ms) | Xử lý 100 thao tác ngoại tuyến chỉ mất ~0.1 ms khi bắt tay lại. |
-| **Dữ liệu truyền tải vi sai (Traffic)** | **43 Bytes - 48 Bytes** | State vector exchange chỉ gửi delta nhỏ gọn, độc lập với độ dài tài liệu. |
-| **Kích thước Full State (5000 ký tự)** | **4.90 KB** | Nén nhị phân dạng biến phân (variable-length integers) siêu tiết kiệm. |
-| **Throughput (1,000 ops)** | **73,871 ops/giây** | Đạt hiệu năng cực đại cho các thao tác gõ phím liên tục. |
-| **Throughput (10,000 ops)** | **11,463 ops/giây** | Vẫn xử lý hơn 11,000 thao tác/giây với tài liệu lớn. |
-| **Bộ nhớ sử dụng (Memory Delta)** | **2.60 MB** | Tiêu thụ cực kỳ khiêm tốn cho 100 documents × 100 thao tác biên tập. |
-
+| **Convergence Rate** | `100.00%` (`1000 / 1000` trials) | Concurrent inserts & deletes |
+| **State-Vector Merge (P50 / P95)** | `0.0121 ms` / `0.0283 ms` | 500 iterations, small edit sync |
+| **Reconnect Merge (P50 / P95)** | `0.1030 ms` / `0.2595 ms` | 50 offline edits per replica (`200` runs) |
+| **Delta Sync Payload** | `43 B – 48 B` | Small edit on 10–5,000 char documents |
+| **Full Encoded State** | `4.90 KB` | 5,000-character document |
+| **Local Write Throughput** | `76,310 ops/s` (`1k`), `8,462 ops/s` (`10k`) | Sequential random insert/delete ops |
+| **Memory Delta** | `+1.95 MB` heap (`+3.04 MB` RSS) | 100 `Y.Doc` instances × 100 edits each |

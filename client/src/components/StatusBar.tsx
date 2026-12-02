@@ -1,77 +1,99 @@
 import React from 'react';
+import { Check, Wifi, WifiOff } from 'lucide-react';
 import { ConnectionStatus } from '../hooks/useCollaboration';
+import { EditorStats } from '../hooks/useEditorStats';
 
 interface StatusBarProps {
   status: ConnectionStatus;
   connectedUsers: Array<{ name: string; color: string }>;
   isSynced: boolean;
+  isBrowserOnline: boolean;
   userName: string;
+  userColor: string;
+  stats: EditorStats;
   onDisconnect: () => void;
   onReconnect: () => void;
 }
 
-const statusConfig = {
-  connected: { label: 'Đã kết nối', icon: '🟢' },
-  connecting: { label: 'Đang kết nối...', icon: '🟡' },
-  disconnected: { label: 'Mất kết nối (offline)', icon: '🔴' },
+const statusLabels: Record<ConnectionStatus, string> = {
+  connected: 'Đã kết nối',
+  connecting: 'Đang kết nối...',
+  disconnected: 'Mất kết nối (offline)',
 };
 
 export default function StatusBar({
   status,
   connectedUsers,
   isSynced,
+  isBrowserOnline,
   userName,
+  userColor,
+  stats,
   onDisconnect,
   onReconnect,
 }: StatusBarProps) {
-  const config = statusConfig[status];
-
   return (
-    <div className="status-bar">
+    <footer className="status-bar">
       <div className="status-left">
-        <span className="status-indicator" title={config.label}>
-          {config.icon} {config.label}
+        <span className="status-indicator" title={statusLabels[status]}>
+          <span className={`status-dot ${status}`} aria-hidden="true" />
+          <span>{statusLabels[status]}</span>
         </span>
+
         {isSynced && status === 'connected' && (
-          <span className="sync-badge">✓ Đã đồng bộ</span>
+          <span className="sync-badge">
+            <Check size={12} strokeWidth={2.5} />
+            <span>Đã đồng bộ</span>
+          </span>
+        )}
+
+        {!isBrowserOnline && (
+          <span className="offline-net-badge">Mất mạng</span>
         )}
       </div>
+
       <div className="status-center">
+        <div className="editor-stats" aria-label="Thống kê tài liệu">
+          <span>{stats.words} từ</span>
+          <span>{stats.characters} ký tự</span>
+        </div>
         <span className="user-count">
-          👥 {connectedUsers.length + 1} người dùng
+          {connectedUsers.length + 1} người dùng
         </span>
         <div className="user-avatars">
           <span
             className="avatar"
-            style={{ background: '#2563eb' }}
+            style={{ backgroundColor: userColor }}
             title={`${userName} (bạn)`}
           >
-            {userName[0].toUpperCase()}
+            {userName[0]?.toUpperCase() || '?'}
           </span>
           {connectedUsers.map((user, i) => (
             <span
-              key={i}
+              key={`${user.name}-${i}`}
               className="avatar"
-              style={{ background: user.color }}
+              style={{ backgroundColor: user.color }}
               title={user.name}
             >
-              {user.name[0].toUpperCase()}
+              {user.name[0]?.toUpperCase() || '?'}
             </span>
           ))}
         </div>
       </div>
+
       <div className="status-right">
         {status === 'connected' ? (
-          <button className="status-btn disconnect" onClick={onDisconnect}>
-            ⏏ Ngắt kết nối
+          <button type="button" className="status-btn disconnect" onClick={onDisconnect}>
+            <WifiOff size={12} strokeWidth={2} />
+            <span>Ngắt kết nối</span>
           </button>
         ) : (
-          <button className="status-btn reconnect" onClick={onReconnect}>
-            🔄 Kết nối lại
+          <button type="button" className="status-btn reconnect" onClick={onReconnect}>
+            <Wifi size={12} strokeWidth={2} />
+            <span>Kết nối lại</span>
           </button>
         )}
       </div>
-    </div>
+    </footer>
   );
 }
-

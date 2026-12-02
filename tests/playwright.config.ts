@@ -11,14 +11,14 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'npm run dev:server',
+      command: 'pnpm run dev:server',
       cwd: '..',
       url: 'http://127.0.0.1:1234',
       timeout: 20000,
       reuseExistingServer: true,
     },
     {
-      command: 'npm run dev:client',
+      command: 'pnpm run dev:client',
       cwd: '..',
       url: 'http://127.0.0.1:5173',
       timeout: 20000,

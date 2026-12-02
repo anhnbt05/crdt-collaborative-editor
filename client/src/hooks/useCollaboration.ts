@@ -35,12 +35,13 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
   const [isSynced, setIsSynced] = useState(false);
 
   const color = userColor || COLORS[Math.abs(hashCode(userName)) % COLORS.length];
+  const latestUserRef = useRef({ name: userName, color });
+  latestUserRef.current = { name: userName, color };
 
   useEffect(() => {
     const ydoc = new Y.Doc();
     ydocRef.current = ydoc;
 
-    // IndexedDB persistence for offline support
     const indexeddbProvider = new IndexeddbPersistence(docName, ydoc);
     indexeddbRef.current = indexeddbProvider;
 
@@ -48,22 +49,18 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
       console.log(`[IndexedDB] Document "${docName}" loaded from local storage`);
     });
 
-    // Hocuspocus WebSocket provider
     const provider = new HocuspocusProvider({
       url: 'ws://localhost:1234',
       name: docName,
       document: ydoc,
       onConnect() {
         setStatus('connected');
-        console.log(`[WebSocket] Connected to server`);
       },
       onDisconnect() {
         setStatus('disconnected');
-        console.log(`[WebSocket] Disconnected from server`);
       },
       onClose() {
         setStatus('disconnected');
-        console.log(`[WebSocket] Closed`);
       },
       onStatus({ status }: { status: string }) {
         if (status === 'connected') setStatus('connected');
@@ -72,21 +69,12 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
       },
       onSynced({ state }: { state: boolean }) {
         setIsSynced(state);
-        if (state) {
-          console.log(`[WebSocket] Document synced with server`);
-        }
       },
     });
 
     providerRef.current = provider;
+    provider.setAwarenessField('user', latestUserRef.current);
 
-    // Set awareness (cursor/presence)
-    provider.setAwarenessField('user', {
-      name: userName,
-      color: color,
-    });
-
-    // Listen to awareness changes
     const awarenessHandler = () => {
       const states = provider.awareness?.getStates();
       if (states) {
@@ -108,7 +96,12 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
       indexeddbProvider.destroy();
       ydoc.destroy();
     };
-  }, [docName, userName, color]);
+  }, [docName]);
+
+  // Update presence name/color live without tearing down the WebSocket or Y.Doc.
+  useEffect(() => {
+    providerRef.current?.setAwarenessField('user', { name: userName, color });
+  }, [userName, color]);
 
   const disconnect = useCallback(() => {
     providerRef.current?.disconnect();
@@ -133,4 +126,3 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
     reconnect,
   };
 }
-

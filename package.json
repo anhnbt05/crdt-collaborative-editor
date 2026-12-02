@@ -1,18 +1,23 @@
 {
   "name": "crdt-collaborative-editor",
   "private": true,
-  "workspaces": ["client", "server", "tests"],
+  "packageManager": "pnpm@10.34.1",
   "scripts": {
-    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:server": "npm run dev -w server",
-    "dev:client": "npm run dev -w client",
-    "build": "npm run build -w client",
-    "test": "npm run test -w tests",
-    "test:unit": "npm run test:unit -w tests",
-    "test:e2e": "npm run test:e2e -w tests"
+    "dev": "pnpm --parallel --filter server --filter client dev",
+    "dev:server": "pnpm --filter server dev",
+    "dev:client": "pnpm --filter client dev",
+    "build": "pnpm --filter client build",
+    "test": "pnpm --filter tests test",
+    "test:unit": "pnpm --filter tests test:unit",
+    "test:e2e": "pnpm --filter tests test:e2e",
+    "test:benchmark": "pnpm --filter tests test:benchmark"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
     "typescript": "^5.3.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   }
 }

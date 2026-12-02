@@ -1,0 +1,70 @@
+import React from 'react';
+import { Check, ChevronDown } from 'lucide-react';
+import { THEMES, getThemeDefinition } from '../theme/themes';
+import { useTheme } from '../theme/ThemeContext';
+import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
+
+export default function ThemePicker() {
+  const { theme, setTheme } = useTheme();
+  const { open, setOpen, containerRef } = useDismissiblePopover();
+  const activeTheme = getThemeDefinition(theme);
+
+  return (
+    <div className="theme-picker-wrapper" ref={containerRef}>
+      <button
+        type="button"
+        className={`header-action-btn ${open ? 'is-active' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-label="Chọn chủ đề giao diện"
+        title="Chủ đề giao diện"
+      >
+        <span
+          className="theme-trigger-dot"
+          style={{ backgroundColor: activeTheme.swatches[2] }}
+          aria-hidden="true"
+        />
+        <span className="header-action-label">{activeTheme.label}</span>
+        <ChevronDown size={13} strokeWidth={2} />
+      </button>
+
+      {open && (
+        <div className="theme-popover" role="listbox" aria-label="Danh sách chủ đề">
+          <div className="theme-popover-header">Chủ đề giao diện</div>
+          <div className="theme-list">
+            {THEMES.map((item) => {
+              const selected = theme === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={`theme-option ${selected ? 'is-selected' : ''}`}
+                  onClick={() => {
+                    setTheme(item.id);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="theme-option-left">
+                    <span className="theme-swatches" aria-hidden="true">
+                      <span className="theme-swatch-dot" style={{ backgroundColor: item.swatches[0] }} />
+                      <span className="theme-swatch-dot" style={{ backgroundColor: item.swatches[1] }} />
+                      <span className="theme-swatch-dot" style={{ backgroundColor: item.swatches[2] }} />
+                    </span>
+                    <span className="theme-option-label">{item.label}</span>
+                  </span>
+                  <span className="theme-option-right">
+                    <span className="theme-option-tone">{item.tone}</span>
+                    {selected && <Check size={14} strokeWidth={2.5} />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

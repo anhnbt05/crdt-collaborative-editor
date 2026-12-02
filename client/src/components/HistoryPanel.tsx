@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { RefreshCw, RotateCcw, X } from 'lucide-react';
 
 interface HistoryEntry {
   id: string;
@@ -10,26 +11,34 @@ interface HistoryEntry {
 interface HistoryPanelProps {
   docName: string;
   onRestored?: () => void;
+  onClose?: () => void;
 }
 
 function fmtTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString();
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
 }
 
-export default function HistoryPanel({ docName, onRestored }: HistoryPanelProps) {
+export default function HistoryPanel({ docName, onRestored, onClose }: HistoryPanelProps) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
+    setLoading(true);
     fetch(`/api/history?doc=${encodeURIComponent(docName)}`)
-      .then(r => r.json())
-      .then(list => setEntries(Array.isArray(list) ? list : []))
-      .catch(() => setEntries([]));
-  };
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => setEntries(Array.isArray(list) ? list : []))
+      .catch(() => setEntries([]))
+      .finally(() => setLoading(false));
+  }, [docName]);
 
   useEffect(() => {
     refresh();
-  }, [docName]);
+  }, [refresh]);
 
   const restore = async (id: string) => {
     setRestoring(id);
@@ -47,28 +56,65 @@ export default function HistoryPanel({ docName, onRestored }: HistoryPanelProps)
   };
 
   return (
-    <div className="history-panel" role="dialog" aria-label="Lịch sử sửa chữa">
-      <h3>Lịch sử</h3>
-      {entries.length === 0 ? (
-        <p className="history-empty">Chưa có bản lưu</p>
-      ) : (
-        <ul>
-          {entries.map(e => (
-            <li key={e.id}>
-              <span className="history-time">{fmtTime(e.timestamp)}</span>
-              <span className="history-size">{e.size} B</span>
-              <button
-                className="toolbar-btn history-restore-btn"
-                title="Khôi phục bản này"
-                disabled={restoring === e.id}
-                onClick={() => restore(e.id)}
-              >
-                ↺
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <aside className="history-panel" role="dialog" aria-label="Lịch sử sửa chữa">
+      <div className="history-header">
+        <div className="history-title">
+          <h3>Lịch sử phiên bản</h3>
+          <span className="history-count">{entries.length}</span>
+        </div>
+        <div className="history-actions">
+          <button
+            type="button"
+            className="toolbar-btn"
+            onClick={refresh}
+            disabled={loading}
+            title="Làm mới"
+            aria-label="Làm mới lịch sử"
+          >
+            <RefreshCw size={13} strokeWidth={2} />
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              className="toolbar-btn"
+              onClick={onClose}
+              title="Đóng"
+              aria-label="Đóng bảng lịch sử"
+            >
+              <X size={14} strokeWidth={2} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="history-body">
+        {entries.length === 0 ? (
+          <p className="history-empty">
+            Chưa có snapshot nào. Server tự động lưu bản chụp mỗi 30 giây khi tài liệu có thay đổi.
+          </p>
+        ) : (
+          <ul>
+            {entries.map((entry) => (
+              <li key={entry.id} className="history-item">
+                <div className="history-item-meta">
+                  <span className="history-time">{fmtTime(entry.timestamp)}</span>
+                  <span className="history-size">{entry.size} bytes</span>
+                </div>
+                <button
+                  type="button"
+                  className="history-restore-btn"
+                  title="Khôi phục bản này"
+                  disabled={restoring === entry.id}
+                  onClick={() => restore(entry.id)}
+                >
+                  <RotateCcw size={12} strokeWidth={2} />
+                  <span>{restoring === entry.id ? 'Đang nạp' : 'Khôi phục'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </aside>
   );
 }
