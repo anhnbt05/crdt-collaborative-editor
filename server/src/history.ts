@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 export interface HistoryEntry {
   id: string
   docName: string
@@ -25,7 +27,7 @@ function bucket(docName: string): DocBucket {
 
 export function recordHistorySnapshot(docName: string, update: Uint8Array): void {
   const b = bucket(docName)
-  const id = `${docName}-${Date.now()}`
+  const id = `${docName}-${Date.now()}-${randomUUID()}`
   b.entries.unshift({ id, docName, timestamp: Date.now(), size: update.byteLength })
   b.updates.set(id, update)
   while (b.entries.length > MAX_SNAPSHOTS) {

@@ -1,4 +1,3 @@
-import React from 'react';
 import { Check, ChevronDown, Type } from 'lucide-react';
 import { EDITOR_FONTS, getEditorFontDefinition } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';

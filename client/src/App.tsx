@@ -1,4 +1,3 @@
-import React from 'react';
 import { ThemeProvider } from './theme/ThemeContext';
 import { useSessionParams } from './hooks/useSessionParams';
 import AppHeader from './components/AppHeader';

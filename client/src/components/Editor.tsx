@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
@@ -11,6 +11,7 @@ import Toolbar from './Toolbar';
 import OutlinePanel from './OutlinePanel';
 import HistoryPanel from './HistoryPanel';
 import StatusBar from './StatusBar';
+import { downloadMarkdown } from '../utils/markdown';
 
 interface EditorProps {
   userName: string;
@@ -27,6 +28,7 @@ export default function Editor({ userName, docName }: EditorProps) {
     status,
     connectedUsers,
     isSynced,
+    hasPendingLocalChanges,
     userColor,
     disconnect,
     reconnect,
@@ -88,6 +90,7 @@ export default function Editor({ userName, docName }: EditorProps) {
         onToggleOutline={() => setOutlineOpen((v) => !v)}
         historyOpen={historyOpen}
         onToggleHistory={() => setHistoryOpen((v) => !v)}
+        onExportMarkdown={() => editor && downloadMarkdown(editor.getJSON(), docName)}
       />
 
       <div className="editor-workspace">
@@ -121,6 +124,7 @@ export default function Editor({ userName, docName }: EditorProps) {
         status={status}
         connectedUsers={connectedUsers}
         isSynced={isSynced}
+        hasPendingLocalChanges={hasPendingLocalChanges}
         isBrowserOnline={isBrowserOnline}
         userName={userName}
         userColor={userColor}

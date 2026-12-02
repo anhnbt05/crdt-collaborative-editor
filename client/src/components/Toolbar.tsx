@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/react';
 import { yUndoPluginKey } from 'y-prosemirror';
 import {
   Bold,
+  Download,
   Heading1,
   Heading2,
   History,
@@ -21,6 +22,7 @@ interface ToolbarProps {
   onToggleOutline?: () => void;
   historyOpen?: boolean;
   onToggleHistory?: () => void;
+  onExportMarkdown?: () => void;
 }
 
 export default function Toolbar({
@@ -29,6 +31,7 @@ export default function Toolbar({
   onToggleOutline,
   historyOpen = false,
   onToggleHistory,
+  onExportMarkdown,
 }: ToolbarProps) {
   const [, forceUpdate] = useState(0);
 
@@ -63,6 +66,10 @@ export default function Toolbar({
   return (
     <div className="toolbar" role="toolbar" aria-label="Công cụ định dạng văn bản">
       <div className="toolbar-group">
+        <button type="button" className="toolbar-btn" onClick={onExportMarkdown} title="Tải Markdown" aria-label="Tải Markdown">
+          <Download size={15} strokeWidth={1.9} />
+          <span className="toolbar-label">Markdown</span>
+        </button>
         <button
           type="button"
           onClick={onToggleOutline}

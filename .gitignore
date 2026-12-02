@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+.pnpm-store/
 .pnp
 .pnp.js
 
@@ -11,6 +12,8 @@ build/
 test-results/
 playwright-report/
 coverage/
+tests/reports/
+server/data/
 
 # Environment & Logs
 .env

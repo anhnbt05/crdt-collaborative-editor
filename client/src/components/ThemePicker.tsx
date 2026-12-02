@@ -1,4 +1,3 @@
-import React from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { THEMES, getThemeDefinition } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';

@@ -1,4 +1,3 @@
-import React from 'react';
 import { Check, Wifi, WifiOff } from 'lucide-react';
 import { ConnectionStatus } from '../hooks/useCollaboration';
 import { EditorStats } from '../hooks/useEditorStats';
@@ -7,6 +6,7 @@ interface StatusBarProps {
   status: ConnectionStatus;
   connectedUsers: Array<{ name: string; color: string }>;
   isSynced: boolean;
+  hasPendingLocalChanges: boolean;
   isBrowserOnline: boolean;
   userName: string;
   userColor: string;
@@ -25,6 +25,7 @@ export default function StatusBar({
   status,
   connectedUsers,
   isSynced,
+  hasPendingLocalChanges,
   isBrowserOnline,
   userName,
   userColor,
@@ -45,6 +46,10 @@ export default function StatusBar({
             <Check size={12} strokeWidth={2.5} />
             <span>Đã đồng bộ</span>
           </span>
+        )}
+
+        {hasPendingLocalChanges && status !== 'connected' && (
+          <span className="sync-badge" role="status">Đang lưu cục bộ (chờ đồng bộ)</span>
         )}
 
         {!isBrowserOnline && (

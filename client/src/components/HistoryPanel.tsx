@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, RotateCcw, X } from 'lucide-react';
 
 interface HistoryEntry {
@@ -43,13 +43,18 @@ export default function HistoryPanel({ docName, onRestored, onClose }: HistoryPa
   const restore = async (id: string) => {
     setRestoring(id);
     try {
-      await fetch('/api/history/restore', {
+      const response = await fetch('/api/history/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ docName, id }),
       });
+      if (!response.ok || !(await response.json()).applied) {
+        throw new Error('Không thể khôi phục phiên bản đã chọn');
+      }
       refresh();
       onRestored?.();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Khôi phục thất bại');
     } finally {
       setRestoring(null);
     }
@@ -90,7 +95,7 @@ export default function HistoryPanel({ docName, onRestored, onClose }: HistoryPa
       <div className="history-body">
         {entries.length === 0 ? (
           <p className="history-empty">
-            Chưa có snapshot nào. Server tự động lưu bản chụp mỗi 30 giây khi tài liệu có thay đổi.
+            Chưa có snapshot nào. Server tự động lưu phiên bản khi có thay đổi.
           </p>
         ) : (
           <ul>
