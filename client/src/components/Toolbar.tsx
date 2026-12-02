@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Editor } from '@tiptap/react';
-import { yUndoPluginKey } from 'y-prosemirror';
 import {
   Bold,
   Download,
@@ -35,7 +34,7 @@ export default function Toolbar({
 }: ToolbarProps) {
   const [, forceUpdate] = useState(0);
 
-  // yUndoPlugin mutates its state in place, so force re-render on editor updates.
+  // Undo stack changes need a React render to refresh the button states.
   useEffect(() => {
     if (!editor) return;
     const handler = () => forceUpdate((n) => n + 1);
@@ -50,11 +49,8 @@ export default function Toolbar({
   let canUndo = false;
   let canRedo = false;
   try {
-    const pluginState = yUndoPluginKey.getState(editor.state) as
-      | { undoManager?: { undoStack: unknown[]; redoStack: unknown[] } }
-      | undefined;
-    canUndo = (pluginState?.undoManager?.undoStack.length ?? 0) > 0;
-    canRedo = (pluginState?.undoManager?.redoStack.length ?? 0) > 0;
+    canUndo = editor.can().undo();
+    canRedo = editor.can().redo();
   } catch {
     // Plugin not ready in first render; buttons stay disabled.
   }

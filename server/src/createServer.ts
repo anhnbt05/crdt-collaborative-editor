@@ -9,7 +9,7 @@ import {
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import * as Y from 'yjs';
-import { recordHistorySnapshot, listHistory, getHistoryUpdate } from './history';
+import { InMemoryHistoryStore } from './history';
 import { DocumentPersistence, FileDocumentPersistence } from './persistence';
 import { restoreEditorContent } from './restore';
 
@@ -27,22 +27,8 @@ export interface ServerMetrics {
   startTime: number;
 }
 
-export const metrics: ServerMetrics = {
-  totalConnections: 0,
-  activeConnections: 0,
-  totalMessages: 0,
-  messagesIn: 0,
-  messagesOut: 0,
-  totalBytesIn: 0,
-  totalBytesOut: 0,
-  persistenceBytesWritten: 0,
-  documentsLoaded: 0,
-  documentsStored: 0,
-  startTime: Date.now(),
-};
-
-export function resetMetrics(): void {
-  Object.assign(metrics, {
+function createMetrics(): ServerMetrics {
+  return {
     totalConnections: 0,
     activeConnections: 0,
     totalMessages: 0,
@@ -54,7 +40,7 @@ export function resetMetrics(): void {
     documentsLoaded: 0,
     documentsStored: 0,
     startTime: Date.now(),
-  });
+  };
 }
 
 function readJsonBody(request: IncomingMessage): Promise<Record<string, unknown>> {
@@ -87,14 +73,29 @@ function replyJson(response: ServerResponse, body: unknown): never {
   throw undefined;
 }
 
+export interface ServerRuntime {
+  server: Hocuspocus;
+  metrics: ServerMetrics;
+}
+
+export interface CreateServerOptions {
+  port?: number;
+  address?: string;
+  quiet?: boolean;
+  stopOnSignals?: boolean;
+  persistence?: DocumentPersistence;
+}
+
 /** Create a Hocuspocus instance with transport-level counters attached to every WebSocket. */
-export function createServer(options: { port?: number; address?: string; quiet?: boolean; stopOnSignals?: boolean; persistence?: DocumentPersistence } = {}): Hocuspocus {
+export function createServer(options: CreateServerOptions = {}): ServerRuntime {
+  const metrics = createMetrics();
+  const history = new InMemoryHistoryStore();
   const persistence = options.persistence ?? new FileDocumentPersistence(
     resolve(process.env.CRDT_DATA_DIR ?? 'data'),
   );
   const server = new Hocuspocus({
     port: options.port ?? 1234,
-    address: options.address ?? '0.0.0.0',
+    address: options.address ?? '127.0.0.1',
     quiet: options.quiet ?? false,
     stopOnSignals: options.stopOnSignals ?? true,
 
@@ -128,18 +129,18 @@ export function createServer(options: { port?: number; address?: string; quiet?:
     },
 
     async onLoadDocument(data: onLoadDocumentPayload) {
-      metrics.documentsLoaded += 1;
       const stored = await persistence.load(data.documentName);
       if (stored) Y.applyUpdate(data.document, stored);
+      metrics.documentsLoaded += 1;
       return data.document;
     },
 
     async onStoreDocument(data: onStoreDocumentPayload) {
-      metrics.documentsStored += 1;
       const state = Y.encodeStateAsUpdate(data.document);
       await persistence.store(data.documentName, state);
+      metrics.documentsStored += 1;
       metrics.persistenceBytesWritten += state.byteLength;
-      recordHistorySnapshot(data.documentName, state);
+      history.record(data.documentName, state);
     },
 
     async onRequest(data: onRequestPayload) {
@@ -152,18 +153,18 @@ export function createServer(options: { port?: number; address?: string; quiet?:
 
       if (url.pathname === '/api/history' && request.method === 'GET') {
         const docName = url.searchParams.get('doc') || 'default-doc';
-        replyJson(response, listHistory(docName));
+        replyJson(response, history.list(docName));
       }
 
       if (url.pathname === '/api/history/restore' && request.method === 'POST') {
         const body = await readJsonBody(request);
         const docName = typeof body.docName === 'string' ? body.docName : 'default-doc';
         const id = typeof body.id === 'string' ? body.id : '';
-        const update = getHistoryUpdate(docName, id);
+        const update = history.getUpdate(docName, id);
         const serverDoc = instance.documents.get(docName);
         const applied = Boolean(update && serverDoc);
         if (update && serverDoc) {
-          recordHistorySnapshot(docName, Y.encodeStateAsUpdate(serverDoc));
+          history.record(docName, Y.encodeStateAsUpdate(serverDoc));
           restoreEditorContent(serverDoc, update);
           const currentState = Y.encodeStateAsUpdate(serverDoc);
           await persistence.store(docName, currentState);
@@ -174,6 +175,6 @@ export function createServer(options: { port?: number; address?: string; quiet?:
     },
   });
 
-  return server;
+  return { server, metrics };
 }
 

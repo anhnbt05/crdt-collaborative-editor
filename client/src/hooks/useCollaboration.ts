@@ -37,6 +37,13 @@ function hashCode(str: string): number {
   return hash;
 }
 
+function collaborationUrl(): string {
+  const configured = import.meta.env.VITE_COLLABORATION_URL?.trim();
+  if (configured) return configured;
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.hostname}:1234`;
+}
+
 export function useCollaboration({ docName, userName, userColor }: UseCollaborationOptions) {
   const ydocRef = useRef<Y.Doc | null>(null);
   const providerRef = useRef<HocuspocusProvider | null>(null);
@@ -53,6 +60,11 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
     const ydoc = new Y.Doc();
     ydocRef.current = ydoc;
     const indexeddbProvider = new IndexeddbPersistence(docName, ydoc);
+    const markDisconnected = () => {
+      setStatus('disconnected');
+      setIsSynced(false);
+      setConnectedUsers([]);
+    };
     const trackOfflineEdit = (_update: Uint8Array, origin: unknown) => {
       if (origin !== indexeddbProvider && origin !== providerRef.current && !providerRef.current?.isConnected) {
         setHasPendingLocalChanges(true);
@@ -61,7 +73,7 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
     ydoc.on('update', trackOfflineEdit);
 
     const provider = new HocuspocusProvider({
-      url: 'ws://localhost:1234',
+      url: collaborationUrl(),
       name: docName,
       document: ydoc,
       preserveConnection: false,
@@ -69,15 +81,17 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
         setStatus('connected');
       },
       onDisconnect() {
-        setStatus('disconnected');
+        markDisconnected();
       },
       onClose() {
-        setStatus('disconnected');
+        markDisconnected();
       },
       onStatus({ status }: { status: string }) {
         if (status === 'connected') setStatus('connected');
-        else if (status === 'connecting') setStatus('connecting');
-        else setStatus('disconnected');
+        else if (status === 'connecting') {
+          setStatus('connecting');
+          setIsSynced(false);
+        } else markDisconnected();
       },
       onSynced({ state }: { state: boolean }) {
         setIsSynced(state);
@@ -111,7 +125,6 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
     };
   }, [docName]);
 
-  // Update presence name/color live without tearing down the WebSocket or Y.Doc.
   useEffect(() => {
     providerRef.current?.setAwarenessField('user', { name: userName, color });
   }, [userName, color]);
@@ -120,10 +133,12 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
     providerRef.current?.disconnect();
     setStatus('disconnected');
     setIsSynced(false);
+    setConnectedUsers([]);
   }, []);
 
   const reconnect = useCallback(() => {
     setStatus('connecting');
+    setIsSynced(false);
     providerRef.current?.connect();
   }, []);
 

@@ -1,53 +1,44 @@
-import { randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto';
 
 export interface HistoryEntry {
-  id: string
-  docName: string
-  timestamp: number
-  size: number
+  id: string;
+  docName: string;
+  timestamp: number;
+  size: number;
 }
 
-export const MAX_SNAPSHOTS = 50
+export const MAX_SNAPSHOTS = 50;
 
-interface DocBucket {
-  entries: HistoryEntry[]
-  updates: Map<string, Uint8Array>
+interface DocumentHistory {
+  entries: HistoryEntry[];
+  updates: Map<string, Uint8Array>;
 }
 
-const histories = new Map<string, DocBucket>()
+export class InMemoryHistoryStore {
+  private readonly documents = new Map<string, DocumentHistory>();
 
-function bucket(docName: string): DocBucket {
-  let b = histories.get(docName)
-  if (!b) {
-    b = { entries: [], updates: new Map() }
-    histories.set(docName, b)
+  record(docName: string, update: Uint8Array): void {
+    let history = this.documents.get(docName);
+    if (!history) {
+      history = { entries: [], updates: new Map() };
+      this.documents.set(docName, history);
+    }
+
+    const timestamp = Date.now();
+    const id = `${docName}-${timestamp}-${randomUUID()}`;
+    history.entries.unshift({ id, docName, timestamp, size: update.byteLength });
+    history.updates.set(id, update.slice());
+    while (history.entries.length > MAX_SNAPSHOTS) {
+      const expired = history.entries.pop();
+      if (expired) history.updates.delete(expired.id);
+    }
   }
-  return b
-}
 
-export function recordHistorySnapshot(docName: string, update: Uint8Array): void {
-  const b = bucket(docName)
-  const id = `${docName}-${Date.now()}-${randomUUID()}`
-  b.entries.unshift({ id, docName, timestamp: Date.now(), size: update.byteLength })
-  b.updates.set(id, update)
-  while (b.entries.length > MAX_SNAPSHOTS) {
-    const dropped = b.entries.pop()
-    if (dropped) b.updates.delete(dropped.id)
+  list(docName: string): HistoryEntry[] {
+    return this.documents.get(docName)?.entries.map((entry) => ({ ...entry })) ?? [];
   }
-}
 
-export function listHistory(docName: string): HistoryEntry[] {
-  return bucket(docName).entries.map(e => ({ ...e }))
-}
-
-export function getHistoryUpdate(docName: string, id: string): Uint8Array | undefined {
-  return bucket(docName).updates.get(id)
-}
-
-export function clearHistory(docName: string): void {
-  const b = histories.get(docName)
-  if (b) {
-    b.entries = []
-    b.updates.clear()
+  getUpdate(docName: string, id: string): Uint8Array | undefined {
+    return this.documents.get(docName)?.updates.get(id)?.slice();
   }
 }

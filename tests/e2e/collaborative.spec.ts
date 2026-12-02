@@ -202,6 +202,23 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ', { timeout: 10000 });
   });
 
+  test('Back và Forward chuyển về đúng tài liệu', async ({ page }) => {
+    const firstDoc = `navigation-first-${Date.now()}`;
+    const secondDoc = `navigation-second-${Date.now()}`;
+    await page.goto(`${BASE_URL}?user=Navigator&doc=${firstDoc}`);
+    await expect(page.locator('.doc-switcher-trigger')).toHaveText(firstDoc);
+
+    await page.locator('.doc-switcher-trigger').click();
+    await page.getByRole('textbox', { name: 'Tên tài liệu' }).fill(secondDoc);
+    await page.getByRole('textbox', { name: 'Tên tài liệu' }).press('Enter');
+    await expect(page.locator('.doc-switcher-trigger')).toHaveText(secondDoc);
+
+    await page.goBack();
+    await expect(page.locator('.doc-switcher-trigger')).toHaveText(firstDoc);
+    await page.goForward();
+    await expect(page.locator('.doc-switcher-trigger')).toHaveText(secondDoc);
+  });
+
   test('khôi phục snapshot thay thế nội dung mới hơn trên các client', async ({ browser }) => {
     const docName = `restore-${Date.now()}`;
     const context = await browser.newContext();
@@ -309,5 +326,118 @@ test.describe('Collaborative Editing E2E', () => {
     await page.reload();
     await page.waitForSelector('.tiptap-editor', { timeout: 15000 });
     await expect(page.locator('html')).toHaveAttribute('data-editor-font', 'spectral');
+  });
+
+  test('hai tab định dạng Bold và Italic đồng thời khi offline rồi hội tụ', async ({ browser }) => {
+    const docName = `format-conflict-${Date.now()}`;
+    const ctx1 = await browser.newContext();
+    const ctx2 = await browser.newContext();
+    const page1 = await ctx1.newPage();
+    const page2 = await ctx2.newPage();
+
+    await page1.goto(`${BASE_URL}?user=BoldUser&doc=${docName}`);
+    await page2.goto(`${BASE_URL}?user=ItalicUser&doc=${docName}`);
+    await page1.waitForSelector('.tiptap-editor', { timeout: 15000 });
+    await page2.waitForSelector('.tiptap-editor', { timeout: 15000 });
+
+    await page1.locator('.tiptap-editor').click();
+    await page1.keyboard.type('Hello World');
+    await expect.poll(() => getEditorContent(page2), { timeout: 10000 }).toBe('Hello World');
+
+    await page1.locator('.status-btn.disconnect').click();
+    await page2.locator('.status-btn.disconnect').click();
+    await expect(page1.locator('.status-btn.reconnect')).toBeVisible();
+    await expect(page2.locator('.status-btn.reconnect')).toBeVisible();
+
+    const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await page1.locator('.tiptap-editor').click();
+    await page1.keyboard.press(`${mod}+a`);
+    await page1.locator('.toolbar-btn[title*="In đậm"]').click();
+
+    await page2.locator('.tiptap-editor').click();
+    await page2.keyboard.press(`${mod}+a`);
+    await page2.locator('.toolbar-btn[title*="In nghiêng"]').click();
+
+    await page1.locator('.status-btn.reconnect').click();
+    await page2.locator('.status-btn.reconnect').click();
+
+    await expect.poll(() => page1.locator('.tiptap-editor strong').count(), { timeout: 10000 }).toBeGreaterThan(0);
+    await expect.poll(() => page1.locator('.tiptap-editor em').count(), { timeout: 10000 }).toBeGreaterThan(0);
+    await expect.poll(() => page2.locator('.tiptap-editor strong').count(), { timeout: 10000 }).toBeGreaterThan(0);
+    await expect.poll(() => page2.locator('.tiptap-editor em').count(), { timeout: 10000 }).toBeGreaterThan(0);
+
+    await ctx1.close();
+    await ctx2.close();
+  });
+
+  test('hai tab xóa và chèn đồng thời khi offline rồi reconnect hội tụ', async ({ browser }) => {
+    const docName = `delete-insert-${Date.now()}`;
+    const ctx1 = await browser.newContext();
+    const ctx2 = await browser.newContext();
+    const page1 = await ctx1.newPage();
+    const page2 = await ctx2.newPage();
+
+    await page1.goto(`${BASE_URL}?user=Deleter&doc=${docName}`);
+    await page2.goto(`${BASE_URL}?user=Inserter&doc=${docName}`);
+    await page1.waitForSelector('.tiptap-editor', { timeout: 15000 });
+    await page2.waitForSelector('.tiptap-editor', { timeout: 15000 });
+
+    await page1.locator('.tiptap-editor').click();
+    await page1.keyboard.type('ABCDEF');
+    await expect.poll(() => getEditorContent(page2), { timeout: 10000 }).toBe('ABCDEF');
+
+    await page1.locator('.status-btn.disconnect').click();
+    await page2.locator('.status-btn.disconnect').click();
+
+    // Tab 1 deletes 3 chars at end ("DEF") while Tab 2 appends "XYZ"
+    await page1.locator('.tiptap-editor').click();
+    await page1.keyboard.press('End');
+    await page1.keyboard.press('Backspace');
+    await page1.keyboard.press('Backspace');
+    await page1.keyboard.press('Backspace');
+
+    await page2.locator('.tiptap-editor').click();
+    await page2.keyboard.press('End');
+    await page2.keyboard.type('XYZ');
+
+    await page1.locator('.status-btn.reconnect').click();
+    await page2.locator('.status-btn.reconnect').click();
+
+    await expect.poll(() => getEditorContent(page1), { timeout: 10000 }).toContain('XYZ');
+    await expect.poll(async () => (await getEditorContent(page1)) === (await getEditorContent(page2)), { timeout: 10000 }).toBe(true);
+
+    await ctx1.close();
+    await ctx2.close();
+  });
+
+  test('undo của tab A không hoàn tác thao tác cộng tác của tab B', async ({ browser }) => {
+    const docName = `selective-undo-${Date.now()}`;
+    const ctx1 = await browser.newContext();
+    const ctx2 = await browser.newContext();
+    const page1 = await ctx1.newPage();
+    const page2 = await ctx2.newPage();
+
+    await page1.goto(`${BASE_URL}?user=AliceUndo&doc=${docName}`);
+    await page2.goto(`${BASE_URL}?user=BobKeep&doc=${docName}`);
+    await page1.waitForSelector('.tiptap-editor', { timeout: 15000 });
+    await page2.waitForSelector('.tiptap-editor', { timeout: 15000 });
+
+    await page1.locator('.tiptap-editor').click();
+    await page1.keyboard.type('Alpha ');
+    await expect.poll(() => getEditorContent(page2), { timeout: 10000 }).toContain('Alpha');
+
+    await page2.locator('.tiptap-editor').click();
+    await page2.keyboard.press('End');
+    await page2.keyboard.type('Beta');
+    await expect.poll(() => getEditorContent(page1), { timeout: 10000 }).toContain('Beta');
+
+    await page1.locator('.toolbar-btn[title*="Hoàn tác"]').click();
+    await expect.poll(() => getEditorContent(page1), { timeout: 10000 }).not.toContain('Alpha');
+    await expect.poll(() => getEditorContent(page1), { timeout: 10000 }).toContain('Beta');
+    await expect.poll(() => getEditorContent(page2), { timeout: 10000 }).not.toContain('Alpha');
+    await expect.poll(() => getEditorContent(page2), { timeout: 10000 }).toContain('Beta');
+
+    await ctx1.close();
+    await ctx2.close();
   });
 });

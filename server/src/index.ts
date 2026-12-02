@@ -1,8 +1,8 @@
-import { createServer, metrics } from './createServer';
+import { createServer } from './createServer';
 
-const server = createServer({
+const { server, metrics } = createServer({
   port: Number(process.env.CRDT_PORT ?? 1234),
-  address: process.env.CRDT_ADDRESS ?? '0.0.0.0',
+  address: process.env.CRDT_ADDRESS ?? '127.0.0.1',
 });
 
 const metricsTimer = setInterval(() => {

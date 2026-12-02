@@ -52,7 +52,7 @@ flowchart LR
 ### Sync Lifecycle
 
 1. **Local Read/Write First** — On load, `IndexeddbPersistence` hydrates `Y.Doc` immediately from browser storage so offline state survives page reloads.
-2. **Real-Time Delta Sync** — Active sessions exchange compact binary updates and Awareness states (remote cursors, user names, colors) over `ws://localhost:1234`.
+2. **Real-Time Delta Sync** — Active sessions exchange compact binary updates and Awareness states (remote cursors, user names, colors) over WebSocket. The client uses its current host on port `1234` by default; set `VITE_COLLABORATION_URL` when the server has a different address. The server binds to `127.0.0.1` by default; set `CRDT_ADDRESS` when it must accept external connections.
 3. **Offline & Reconnect** — Disconnecting detaches the WebSocket provider while local edits continue committing to IndexedDB; reconnecting exchanges state vectors to fetch and merge only missing updates.
 
 ---
@@ -164,7 +164,15 @@ crdt-collaborative-editor/
 │   │   ├── server-persistence.test.ts
 │   │   ├── property-based.test.ts
 │   │   ├── history.test.ts
-│   │   └── benchmarks/             # convergence-benchmark.ts, memory-worker.ts
+│   │   └── benchmarks/
+│   │       ├── convergence-benchmark.ts # Entry point and orchestration
+│   │       ├── runtime.ts           # Isolated server, providers, event-driven waits
+│   │       ├── measurements.ts      # Latency, throughput, traffic, memory/load
+│   │       ├── quality-cases.ts     # Collects grouped conflict scenarios
+│   │       ├── quality-*.ts         # Insert/delete, formatting, offline cases
+│   │       ├── report.ts            # JSON and Markdown report writer
+│   │       ├── types.ts             # Report and benchmark contracts
+│   │       └── memory-worker.ts     # Isolated GC-enabled memory workload
 │   └── e2e/collaborative.spec.ts
 ├── pnpm-workspace.yaml
 └── package.json
@@ -216,7 +224,8 @@ to destination state and reconnect to convergence, and records wire message
 and byte counts. The current run's measured data, environment, conflict case
 matrix, and qualitative observations are written to
 `tests/reports/benchmark-report.json` and `tests/reports/benchmark-report.md`.
-Set `BENCHMARK_TRIALS` to change repeated trial count; set
+Set `BENCHMARK_TRIALS` to change repeated trial count,
+`BENCHMARK_WARMUP` for warm-up runs, and
 `BENCHMARK_STRESS=1` to include the 10,000 operation throughput/memory case.
 The server runs in a separate process for the benchmark. Each memory workload
 also runs in its own Node process. Values are absolute heap/RSS after forced GC
