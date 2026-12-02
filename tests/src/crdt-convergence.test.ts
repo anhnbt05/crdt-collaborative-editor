@@ -1,401 +1,382 @@
-/**
- * CRDT Unit Tests — Yjs Document Convergence
- *
- * Kịch bản kiểm thử:
- * 1. Hai client chèn nội dung đồng thời tại cùng vị trí
- * 2. Hai client xóa/chèn đồng thời tại cùng vị trí
- * 3. Network partition — chỉnh sửa offline rồi merge
- * 4. Out-of-order & duplicate updates
- * 5. Bold/Italic formatting convergence
- */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import {
+  createParagraph,
+  firstParagraph,
+  firstParagraphText,
+  normalizedRichDocument,
+  richTextContent,
+  seedRichDocument,
+  serializeRichDocument,
+  synchronizeUntilEqual,
+  RichTextRun,
+} from './crdt-structure';
 
-// Helper: tạo cặp Y.Doc kết nối trực tiếp (simulate sync)
-function createSyncedDocs(count = 2): Y.Doc[] {
-  const docs: Y.Doc[] = [];
-  for (let i = 0; i < count; i++) {
-    docs.push(new Y.Doc());
-  }
-  // Cross-sync all docs
-  for (let i = 0; i < docs.length; i++) {
-    for (let j = 0; j < docs.length; j++) {
-      if (i !== j) {
-        docs[i].on('update', (update: Uint8Array) => {
-          Y.applyUpdate(docs[j], update);
-        });
-      }
-    }
-  }
-  return docs;
+function cloneDoc(source: Y.Doc): Y.Doc {
+  const clone = new Y.Doc();
+  Y.applyUpdate(clone, Y.encodeStateAsUpdate(source));
+  return clone;
 }
 
-// Helper: tạo docs KHÔNG kết nối (simulate offline)
-function createDisconnectedDocs(count = 2): Y.Doc[] {
-  const docs: Y.Doc[] = [];
-  for (let i = 0; i < count; i++) {
-    docs.push(new Y.Doc());
-  }
-  return docs;
+function expectRichConvergence(docs: Y.Doc[]): string {
+  expect(synchronizeUntilEqual(docs)).toBe(true);
+  const states = docs.map((doc) => normalizedRichDocument(doc));
+  expect(new Set(states).size).toBe(1);
+  return states[0];
 }
 
-// Helper: sync hai docs offline bằng state vector exchange
-function syncDocs(doc1: Y.Doc, doc2: Y.Doc) {
-  const sv1 = Y.encodeStateVector(doc1);
-  const sv2 = Y.encodeStateVector(doc2);
-  const diff1to2 = Y.encodeStateAsUpdate(doc1, sv2);
-  const diff2to1 = Y.encodeStateAsUpdate(doc2, sv1);
-  Y.applyUpdate(doc2, diff1to2);
-  Y.applyUpdate(doc1, diff2to1);
+function paragraphRuns(doc: Y.Doc): RichTextRun[] {
+  return serializeRichDocument(doc).content[0].content.filter((node): node is RichTextRun => 'marks' in node);
 }
 
-// Helper: get XmlFragment text content
-function getTextContent(doc: Y.Doc, fieldName = 'default'): string {
-  const xmlFragment = doc.getXmlFragment(fieldName);
-  return xmlFragment.toDOM().textContent || '';
-}
-
-// Helper: get YText content
-function getYTextContent(doc: Y.Doc, fieldName = 'content'): string {
-  return doc.getText(fieldName).toString();
-}
-
-describe('CRDT Convergence — Concurrent Insert', () => {
-  it('hai client chèn text đồng thời tại cùng vị trí → hội tụ', () => {
-    const [doc1, doc2] = createSyncedDocs(2);
-
-    const text1 = doc1.getText('content');
-    const text2 = doc2.getText('content');
-
-    // Cả hai client chèn tại vị trí 0 đồng thời
-    text1.insert(0, 'Hello');
-    text2.insert(0, 'World');
-
-    // Kiểm tra hội tụ — cả hai phải có cùng nội dung
-    expect(text1.toString()).toBe(text2.toString());
-    // Nội dung phải chứa cả "Hello" và "World"
-    const result = text1.toString();
-    expect(result).toContain('Hello');
-    expect(result).toContain('World');
-  });
-
-  it('ba client chèn text đồng thời → hội tụ', () => {
-    const docs = createSyncedDocs(3);
-    const texts = docs.map((d) => d.getText('content'));
-
-    texts[0].insert(0, 'AAA');
-    texts[1].insert(0, 'BBB');
-    texts[2].insert(0, 'CCC');
-
-    const results = texts.map((t) => t.toString());
-    expect(results[0]).toBe(results[1]);
-    expect(results[1]).toBe(results[2]);
-    expect(results[0].length).toBe(9);
-  });
-});
-
-describe('CRDT Convergence — Concurrent Delete + Insert', () => {
-  it('một client xóa, một client chèn tại cùng vị trí → hội tụ', () => {
-    const [doc1, doc2] = createSyncedDocs(2);
-    const text1 = doc1.getText('content');
-    const text2 = doc2.getText('content');
-
-    // Khởi tạo nội dung ban đầu
-    text1.insert(0, 'ABCDEF');
-    expect(text2.toString()).toBe('ABCDEF');
-
-    // Ngắt kết nối (simulate bằng cách tạo docs riêng rồi sync sau)
-    const offDoc1 = new Y.Doc();
-    const offDoc2 = new Y.Doc();
-
-    // Copy state ban đầu
-    Y.applyUpdate(offDoc1, Y.encodeStateAsUpdate(doc1));
-    Y.applyUpdate(offDoc2, Y.encodeStateAsUpdate(doc1));
-
-    const offText1 = offDoc1.getText('content');
-    const offText2 = offDoc2.getText('content');
-
-    // Client 1: xóa "BCD" (vị trí 1, length 3)
-    offText1.delete(1, 3);
-    // Client 2: chèn "XYZ" tại vị trí 2
-    offText2.insert(2, 'XYZ');
-
-    // Reconnect — sync
-    syncDocs(offDoc1, offDoc2);
-
-    // Hội tụ
-    expect(offText1.toString()).toBe(offText2.toString());
-    // "XYZ" phải được giữ lại (intent preservation)
-    expect(offText1.toString()).toContain('XYZ');
-  });
-
-  it('hai client xóa overlapping ranges → hội tụ', () => {
-    const offDoc1 = new Y.Doc();
-    const offDoc2 = new Y.Doc();
-
-    const sharedState = new Y.Doc();
-    sharedState.getText('content').insert(0, 'ABCDEFGH');
-
-    Y.applyUpdate(offDoc1, Y.encodeStateAsUpdate(sharedState));
-    Y.applyUpdate(offDoc2, Y.encodeStateAsUpdate(sharedState));
-
-    const t1 = offDoc1.getText('content');
-    const t2 = offDoc2.getText('content');
-
-    // Client 1 xóa vị trí 1-4 ("BCDE")
-    t1.delete(1, 4);
-    // Client 2 xóa vị trí 3-4 ("DEFG")
-    t2.delete(3, 4);
-
-    syncDocs(offDoc1, offDoc2);
-
-    expect(t1.toString()).toBe(t2.toString());
-    // Kết quả: xóa tất cả B,C,D,E,F,G → chỉ còn "AH"
-    expect(t1.toString()).toBe('AH');
-  });
-});
-
-describe('CRDT Convergence — Network Partition & Reconnect', () => {
-  it('chỉnh sửa offline độc lập rồi reconnect → hội tụ', () => {
-    // Tạo trạng thái ban đầu
+describe('CRDT convergence: insert operations (Y.XmlFragment)', () => {
+  it('captures same-position concurrent chunk inserts deterministically', () => {
     const origin = new Y.Doc();
-    origin.getText('content').insert(0, 'Hello World');
+    seedRichDocument(origin, [{ text: 'base' }]);
+    const clients = [cloneDoc(origin), cloneDoc(origin)];
 
-    // Tạo 2 bản sao offline
-    const client1 = new Y.Doc();
-    const client2 = new Y.Doc();
-    Y.applyUpdate(client1, Y.encodeStateAsUpdate(origin));
-    Y.applyUpdate(client2, Y.encodeStateAsUpdate(origin));
+    firstParagraphText(clients[0]).insert(0, 'Hello');
+    firstParagraphText(clients[1]).insert(0, 'World');
 
-    // Client 1 thêm text
-    client1.getText('content').insert(5, ' Beautiful');
-    // Client 2 thêm text khác
-    client2.getText('content').insert(11, '!!! Yjs rocks');
-
-    expect(client1.getText('content').toString()).toBe('Hello Beautiful World');
-    expect(client2.getText('content').toString()).toBe('Hello World!!! Yjs rocks');
-
-    // Reconnect
-    syncDocs(client1, client2);
-
-    // Hội tụ
-    const result1 = client1.getText('content').toString();
-    const result2 = client2.getText('content').toString();
-    expect(result1).toBe(result2);
-    expect(result1).toContain('Beautiful');
-    expect(result1).toContain('Yjs rocks');
+    const result = expectRichConvergence(clients);
+    const content = richTextContent(clients[0]);
+    expect(content).toContain('Hello');
+    expect(content).toContain('World');
+    expect(content).toContain('base');
+    expect(result).toMatch(/Hello|World/);
+    expect(content.indexOf('Hello') === 0 || content.indexOf('World') === 0).toBe(true);
   });
 
-  it('nhiều vòng offline/reconnect liên tiếp → luôn hội tụ', () => {
+  it('preserves all three concurrent insert chunks across 3 replicas', () => {
     const origin = new Y.Doc();
-    origin.getText('content').insert(0, 'Base');
+    seedRichDocument(origin, [{ text: '' }]);
+    const clients = [cloneDoc(origin), cloneDoc(origin), cloneDoc(origin)];
+    ['AAA', 'BBB', 'CCC'].forEach((value, index) => firstParagraphText(clients[index]).insert(0, value));
 
-    const c1 = new Y.Doc();
-    const c2 = new Y.Doc();
-    Y.applyUpdate(c1, Y.encodeStateAsUpdate(origin));
-    Y.applyUpdate(c2, Y.encodeStateAsUpdate(origin));
+    expectRichConvergence(clients);
+    const content = richTextContent(clients[0]);
+    expect(content).toHaveLength(9);
+    ['AAA', 'BBB', 'CCC'].forEach((value) => expect(content).toContain(value));
+  });
 
-    // Vòng 1: offline edits
-    c1.getText('content').insert(4, '-R1A');
-    c2.getText('content').insert(4, '-R1B');
-    syncDocs(c1, c2);
-    expect(c1.getText('content').toString()).toBe(c2.getText('content').toString());
+  it('converges when two clients insert at distinct offsets (start, middle, end)', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'MIDDLE' }]);
+    const [a, b, c] = [cloneDoc(origin), cloneDoc(origin), cloneDoc(origin)];
 
-    // Vòng 2: thêm offline edits
-    const len = c1.getText('content').toString().length;
-    c1.getText('content').insert(len, '-R2A');
-    c2.getText('content').insert(len, '-R2B');
-    syncDocs(c1, c2);
-    expect(c1.getText('content').toString()).toBe(c2.getText('content').toString());
+    firstParagraphText(a).insert(0, 'START-');
+    firstParagraphText(b).insert(3, '-IN-');
+    firstParagraphText(c).insert(6, '-END');
 
-    // Vòng 3
-    const len2 = c1.getText('content').toString().length;
-    c1.getText('content').delete(0, 4); // xóa "Base"
-    c2.getText('content').insert(len2, '-END');
-    syncDocs(c1, c2);
-    expect(c1.getText('content').toString()).toBe(c2.getText('content').toString());
+    expectRichConvergence([a, b, c]);
+    expect(richTextContent(a)).toBe('START-MID-IN-DLE-END');
+  });
+
+  it('handles Vietnamese Unicode diacritics and UTF-16 emoji surrogate pairs cleanly', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'Xin chào 🚀 thế giới' }]);
+    const [a, b] = [cloneDoc(origin), cloneDoc(origin)];
+
+    const baseText = firstParagraphText(origin).toString();
+    const rocketIdx = baseText.indexOf('🚀');
+    firstParagraphText(a).insert(rocketIdx + 2, '✨');
+    firstParagraphText(b).insert(baseText.length, ' Việt Nam');
+
+    expectRichConvergence([a, b]);
+    expect(richTextContent(a)).toBe('Xin chào 🚀✨ thế giới Việt Nam');
+  });
+
+  it('converges when two clients insert new paragraphs concurrently', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'Intro' }]);
+    const [a, b] = [cloneDoc(origin), cloneDoc(origin)];
+
+    a.getXmlFragment('default').insert(1, [createParagraph('Section A')]);
+    b.getXmlFragment( 'default').insert(1, [createParagraph('Section B')]);
+
+    expectRichConvergence([a, b]);
+    const serialized = serializeRichDocument(a);
+    expect(serialized.content).toHaveLength(3);
+  });
+
+  it('converges when two clients type char-by-char with cursor jumps (interleaving case)', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: '12345' }]);
+    const [a, b] = [cloneDoc(origin), cloneDoc(origin)];
+
+    // Client A inserts backward-to-forward while Client B inserts at overlapping indices.
+    firstParagraphText(a).insert(2, 'A');
+    firstParagraphText(a).insert(1, 'B');
+    firstParagraphText(b).insert(2, 'X');
+    firstParagraphText(b).insert(1, 'Y');
+
+    expectRichConvergence([a, b]);
+    const finalText = richTextContent(a);
+    ['1', '2', '3', '4', '5', 'A', 'B', 'X', 'Y'].forEach((ch) => expect(finalText).toContain(ch));
   });
 });
 
-describe('CRDT — Out-of-Order & Duplicate Updates', () => {
-  it('xử lý updates đến sai thứ tự → hội tụ', () => {
-    const doc1 = new Y.Doc();
-    const text1 = doc1.getText('content');
+describe('CRDT convergence: delete & edit/replace operations', () => {
+  it('converges when a delete overlaps another client insert and preserves inserted text', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'ABCDEF' }]);
+    const [deleter, inserter] = [cloneDoc(origin), cloneDoc(origin)];
+    firstParagraphText(deleter).delete(1, 3);
+    firstParagraphText(inserter).insert(2, 'XYZ');
 
-    // Tạo nhiều updates
+    expectRichConvergence([deleter, inserter]);
+    expect(richTextContent(deleter)).toBe('AXYZEF');
+  });
+
+  it('converges overlapping range deletions to the union of deleted characters', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'ABCDEFGH' }]);
+    const [a, b] = [cloneDoc(origin), cloneDoc(origin)];
+
+    firstParagraphText(a).delete(1, 4); // BCDE
+    firstParagraphText(b).delete(3, 4); // DEFG
+
+    expectRichConvergence([a, b]);
+    expect(richTextContent(a)).toBe('AH');
+  });
+
+  it('retains concurrent insertions even when another client deletes the entire paragraph text', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'Old sentence.' }]);
+    const [wiper, editor] = [cloneDoc(origin), cloneDoc(origin)];
+
+    firstParagraphText(wiper).delete(0, firstParagraphText(wiper).length);
+    firstParagraphText(editor).insert(4, 'kept ');
+
+    expectRichConvergence([wiper, editor]);
+    expect(richTextContent(wiper)).toBe('kept ');
+  });
+
+  it('converges when two clients replace the exact same word concurrently (semantic conflict)', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'The cat sleeps' }]);
+    const [a, b] = [cloneDoc(origin), cloneDoc(origin)];
+
+    // A replaces "cat" with "dog", B replaces "cat" with "fox"
+    firstParagraphText(a).delete(4, 3);
+    firstParagraphText(a).insert(4, 'dog');
+    firstParagraphText(b).delete(4, 3);
+    firstParagraphText(b).insert(4, 'fox');
+
+    expectRichConvergence([a, b]);
+    const finalText = richTextContent(a);
+    expect(finalText).toContain('The ');
+    expect(finalText).toContain(' sleeps');
+    expect(finalText).toContain('dog');
+    expect(finalText).toContain('fox');
+  });
+
+  it('converges when a formatted paragraph is deleted while another client edits an adjacent paragraph', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [
+      { text: 'First', marks: { bold: true } },
+      { text: 'Second', marks: { italic: true } },
+    ]);
+    const [a, b] = [cloneDoc(origin), cloneDoc(origin)];
+
+    a.getXmlFragment('default').delete(0, 1);
+    const bSecond = b.getXmlFragment('default').toArray()[1] as Y.XmlElement;
+    const bText = bSecond.toArray()[0] as Y.XmlText;
+    bText.insert(6, ' updated');
+
+    expectRichConvergence([a, b]);
+    expect(richTextContent(a)).toBe('Second updated');
+  });
+
+  it('isolates per-client undo so undoing A does not revert concurrent edits from B', () => {
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
+    seedRichDocument(docA, [{ text: 'Base ' }]);
+    Y.applyUpdate(docB, Y.encodeStateAsUpdate(docA));
+
+    const fragmentA = docA.getXmlFragment('default');
+    const undoA = new Y.UndoManager(fragmentA, { trackedOrigins: new Set(['local-a']) });
+
+    docA.transact(() => {
+      firstParagraphText(docA).insert(5, 'Alpha ');
+    }, 'local-a');
+    docB.transact(() => {
+      firstParagraphText(docB).insert(5, 'Beta');
+    }, 'local-b');
+
+    expectRichConvergence([docA, docB]);
+    expect(richTextContent(docA)).toContain('Alpha');
+    expect(richTextContent(docA)).toContain('Beta');
+
+    undoA.undo();
+    expectRichConvergence([docA, docB]);
+    expect(richTextContent(docA)).not.toContain('Alpha');
+    expect(richTextContent(docA)).toContain('Beta');
+
+    undoA.redo();
+    expectRichConvergence([docA, docB]);
+    expect(richTextContent(docA)).toContain('Alpha');
+    expect(richTextContent(docA)).toContain('Beta');
+    undoA.destroy();
+  });
+});
+
+describe('CRDT convergence: rich-text formatting & block structures', () => {
+  it('converges overlapping rich-text bold and italic formatting', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'abcdefghij' }]);
+    const [boldClient, italicClient] = [cloneDoc(origin), cloneDoc(origin)];
+    firstParagraphText(boldClient).format(1, 6, { bold: true });
+    firstParagraphText(italicClient).format(4, 5, { italic: true });
+
+    const state = expectRichConvergence([boldClient, italicClient]);
+    const runs = paragraphRuns(boldClient);
+    expect(runs.some((run) => run.marks.bold === true)).toBe(true);
+    expect(runs.some((run) => run.marks.italic === true)).toBe(true);
+    expect(runs.some((run) => run.marks.bold === true && run.marks.italic === true)).toBe(true);
+    expect(state).toBe(normalizedRichDocument(italicClient));
+  });
+
+  it('normalizes boundary insertions at a formatted span identically', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'abcd' }]);
+    const [left, right] = [cloneDoc(origin), cloneDoc(origin)];
+    firstParagraphText(left).format(0, 2, { bold: true });
+    firstParagraphText(right).insert(2, 'X');
+    firstParagraphText(right).format(0, 2, { bold: true });
+
+    expectRichConvergence([left, right]);
+    expect(paragraphRuns(left).map((run) => [run.text, run.marks])).toEqual([
+      ['ab', { bold: true }],
+      ['Xcd', {}],
+    ]);
+  });
+
+  it('converges when insertion meets the right edge of a concurrent bold span', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'abcd' }]);
+    const [formatter, inserter] = [cloneDoc(origin), cloneDoc(origin)];
+
+    firstParagraphText(formatter).format(0, 2, { bold: true });
+    firstParagraphText(inserter).insert(2, 'X');
+
+    expectRichConvergence([formatter, inserter]);
+    const runs = paragraphRuns(formatter);
+    expect(richTextContent(formatter)).toBe('abXcd');
+    expect(runs[0].text.startsWith('ab')).toBe(true);
+    expect(runs[0].marks.bold).toBe(true);
+    expect(runs.at(-1)?.text.endsWith('cd')).toBe(true);
+    expect(runs.at(-1)?.marks.bold).toBeUndefined();
+  });
+
+  it('resolves conflicting bold true vs bold false toggles deterministically', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'abcdefghij' }]);
+    const [setter, clearer] = [cloneDoc(origin), cloneDoc(origin)];
+
+    firstParagraphText(setter).format(0, 6, { bold: true });
+    firstParagraphText(clearer).format(2, 4, { bold: false });
+
+    expectRichConvergence([setter, clearer]);
+    expect(paragraphRuns(setter)).toEqual(paragraphRuns(clearer));
+  });
+
+  it('converges when one client formats a range while another deletes part of that range', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'FormattingTarget' }]);
+    const [formatter, deleter] = [cloneDoc(origin), cloneDoc(origin)];
+
+    firstParagraphText(formatter).format(0, 10, { italic: true });
+    firstParagraphText(deleter).delete(3, 5); // deletes "matti"
+
+    expectRichConvergence([formatter, deleter]);
+    expect(richTextContent(formatter)).toBe('ForngTarget');
+    const runs = paragraphRuns(formatter);
+    expect(runs[0].marks.italic).toBe(true);
+  });
+
+  it('converges block-level heading attributes updated concurrently with inline text formatting', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'Chapter Title' }]);
+    const [headingClient, styleClient] = [cloneDoc(origin), cloneDoc(origin)];
+
+    firstParagraph(headingClient).setAttribute('level', '1');
+    firstParagraphText(styleClient).format(0, 7, { bold: true });
+    firstParagraphText(styleClient).insert(13, ' One');
+
+    expectRichConvergence([headingClient, styleClient]);
+    const serialized = serializeRichDocument(headingClient);
+    expect(serialized.content[0].attrs.level).toBe('1');
+    expect(richTextContent(headingClient)).toBe('Chapter Title One');
+  });
+});
+
+describe('CRDT convergence: offline, ordering, and persistence primitives', () => {
+  it('retains independent offline edits across multiple rounds and converges after reconnect', () => {
+    const origin = new Y.Doc();
+    seedRichDocument(origin, [{ text: 'Hello World' }]);
+    const [clientA, clientB] = [cloneDoc(origin), cloneDoc(origin)];
+
+    firstParagraphText(clientA).insert(5, ' Beautiful');
+    firstParagraphText(clientB).insert(11, '!!! Yjs rocks');
+    expectRichConvergence([clientA, clientB]);
+
+    firstParagraphText(clientA).format(6, 9, { bold: true });
+    firstParagraphText(clientB).delete(0, 6);
+    expectRichConvergence([clientA, clientB]);
+
+    expect(richTextContent(clientA)).toContain('Beautiful');
+    expect(richTextContent(clientA)).toContain('Yjs rocks');
+  });
+
+  it('is idempotent for shuffled and duplicate binary updates', () => {
+    const source = new Y.Doc();
+    seedRichDocument(source, [{ text: 'ABC' }]);
     const updates: Uint8Array[] = [];
-
-    text1.insert(0, 'A');
-    updates.push(Y.encodeStateAsUpdate(doc1));
-
-    text1.insert(1, 'B');
-    updates.push(Y.encodeStateAsUpdate(doc1));
-
-    text1.insert(2, 'C');
-    updates.push(Y.encodeStateAsUpdate(doc1));
-
-    // Áp dụng updates sai thứ tự
-    const doc2 = new Y.Doc();
-    Y.applyUpdate(doc2, updates[2]); // C trước
-    Y.applyUpdate(doc2, updates[0]); // A sau
-    Y.applyUpdate(doc2, updates[1]); // B cuối
-
-    expect(doc2.getText('content').toString()).toBe('ABC');
-    expect(doc1.getText('content').toString()).toBe(doc2.getText('content').toString());
-  });
-
-  it('xử lý updates bị lặp lại (duplicate) → idempotent', () => {
-    const doc1 = new Y.Doc();
-    doc1.getText('content').insert(0, 'Hello');
-
-    const update = Y.encodeStateAsUpdate(doc1);
-
-    const doc2 = new Y.Doc();
-    // Áp dụng cùng update 5 lần
-    Y.applyUpdate(doc2, update);
-    Y.applyUpdate(doc2, update);
-    Y.applyUpdate(doc2, update);
-    Y.applyUpdate(doc2, update);
-    Y.applyUpdate(doc2, update);
-
-    expect(doc2.getText('content').toString()).toBe('Hello');
-  });
-
-  it('differential sync đúng với state vector', () => {
-    const doc1 = new Y.Doc();
-    const doc2 = new Y.Doc();
-
-    doc1.getText('content').insert(0, 'AAA');
-    // Sync doc1 → doc2
-    const sv2 = Y.encodeStateVector(doc2);
-    const diff = Y.encodeStateAsUpdate(doc1, sv2);
-    Y.applyUpdate(doc2, diff);
-
-    expect(doc2.getText('content').toString()).toBe('AAA');
-
-    // Thêm vào doc1
-    doc1.getText('content').insert(3, 'BBB');
-
-    // Diff sync lần nữa — chỉ gửi phần thiếu
-    const sv2After = Y.encodeStateVector(doc2);
-    const diff2 = Y.encodeStateAsUpdate(doc1, sv2After);
-
-    // diff2 phải nhỏ hơn full state
-    const fullState = Y.encodeStateAsUpdate(doc1);
-    expect(diff2.byteLength).toBeLessThanOrEqual(fullState.byteLength);
-
-    Y.applyUpdate(doc2, diff2);
-    expect(doc2.getText('content').toString()).toBe('AAABBB');
-  });
-});
-
-describe('CRDT — Rich Text Formatting (Bold/Italic)', () => {
-  it('concurrent bold formatting → hội tụ', () => {
-    const origin = new Y.Doc();
-    const originText = origin.getText('content');
-    originText.insert(0, 'Hello World');
-
-    const c1 = new Y.Doc();
-    const c2 = new Y.Doc();
-    Y.applyUpdate(c1, Y.encodeStateAsUpdate(origin));
-    Y.applyUpdate(c2, Y.encodeStateAsUpdate(origin));
-
-    const t1 = c1.getText('content');
-    const t2 = c2.getText('content');
-
-    // Client 1: bold "Hello"
-    t1.format(0, 5, { bold: true });
-    // Client 2: italic "World"
-    t2.format(6, 5, { italic: true });
-
-    syncDocs(c1, c2);
-
-    // Kiểm tra formatting
-    const delta1 = t1.toDelta();
-    const delta2 = t2.toDelta();
-
-    expect(JSON.stringify(delta1)).toBe(JSON.stringify(delta2));
-
-    // Phải có cả bold và italic
-    const hasAttrs = delta1.some(
-      (op: any) => op.attributes && op.attributes.bold
-    );
-    const hasItalic = delta1.some(
-      (op: any) => op.attributes && op.attributes.italic
-    );
-    expect(hasAttrs).toBe(true);
-    expect(hasItalic).toBe(true);
-  });
-
-  it('concurrent formatting cùng vùng → hội tụ (last-writer-wins per attribute)', () => {
-    const origin = new Y.Doc();
-    origin.getText('content').insert(0, 'ABCDEF');
-
-    const c1 = new Y.Doc();
-    const c2 = new Y.Doc();
-    Y.applyUpdate(c1, Y.encodeStateAsUpdate(origin));
-    Y.applyUpdate(c2, Y.encodeStateAsUpdate(origin));
-
-    // Cả hai format cùng range
-    c1.getText('content').format(0, 3, { bold: true });
-    c2.getText('content').format(0, 3, { italic: true });
-
-    syncDocs(c1, c2);
-
-    const d1 = c1.getText('content').toDelta();
-    const d2 = c2.getText('content').toDelta();
-
-    expect(JSON.stringify(d1)).toBe(JSON.stringify(d2));
-    // Phải có cả bold VÀ italic (merge)
-    expect(d1[0].attributes?.bold).toBe(true);
-    expect(d1[0].attributes?.italic).toBe(true);
-  });
-});
-
-describe('CRDT — Data Integrity after Reload Simulation', () => {
-  it('encode/decode state → phục hồi nội dung đầy đủ', () => {
-    const doc = new Y.Doc();
-    const text = doc.getText('content');
-    text.insert(0, 'Persistent data');
-    text.format(0, 10, { bold: true });
-
-    // Simulate "save to IndexedDB"
-    const encoded = Y.encodeStateAsUpdate(doc);
-
-    // Simulate "reload page"
-    const restored = new Y.Doc();
-    Y.applyUpdate(restored, encoded);
-
-    const restoredText = restored.getText('content');
-    expect(restoredText.toString()).toBe('Persistent data');
-
-    const delta = restoredText.toDelta();
-    expect(delta[0].attributes?.bold).toBe(true);
-  });
-
-  it('incremental updates accumulate correctly', () => {
-    const doc = new Y.Doc();
-    const text = doc.getText('content');
-    const allUpdates: Uint8Array[] = [];
-
-    doc.on('update', (update: Uint8Array) => {
-      allUpdates.push(update);
-    });
-
-    text.insert(0, 'A');
-    text.insert(1, 'B');
-    text.insert(2, 'C');
-    text.delete(1, 1); // delete B
+    const text = firstParagraphText(source);
+    text.insert(3, 'D');
+    updates.push(Y.encodeStateAsUpdate(source));
+    text.format(0, 2, { bold: true });
+    updates.push(Y.encodeStateAsUpdate(source));
     text.insert(1, 'X');
+    updates.push(Y.encodeStateAsUpdate(source));
 
-    expect(text.toString()).toBe('AXC');
+    const target = new Y.Doc();
+    [...updates].reverse().forEach((update) => Y.applyUpdate(target, update));
+    Y.applyUpdate(target, updates[1]);
+    Y.applyUpdate(target, updates[0]);
+    expect(normalizedRichDocument(target)).toBe(normalizedRichDocument(source));
+  });
 
-    // Replay all incremental updates on a new doc
-    const replayed = new Y.Doc();
-    for (const up of allUpdates) {
-      Y.applyUpdate(replayed, up);
-    }
-    expect(replayed.getText('content').toString()).toBe('AXC');
+  it('uses exact normalized structural state rather than text-only equality', () => {
+    const plain = new Y.Doc();
+    const formatted = new Y.Doc();
+    seedRichDocument(plain, [{ text: 'same' }]);
+    seedRichDocument(formatted, [{ text: 'same' }]);
+    firstParagraphText(formatted).format(0, 4, { bold: true });
+
+    expect(richTextContent(plain)).toBe(richTextContent(formatted));
+    expect(normalizedRichDocument(plain)).not.toBe(normalizedRichDocument(formatted));
+  });
+
+  it('replays a full encoded rich-text state without loss', () => {
+    const source = new Y.Doc();
+    seedRichDocument(source, [
+      { text: 'Persistent data', marks: { bold: true } },
+      { text: 'second paragraph', marks: { italic: true } },
+    ]);
+    const restored = new Y.Doc();
+    Y.applyUpdate(restored, Y.encodeStateAsUpdate(source));
+    expect(normalizedRichDocument(restored)).toBe(normalizedRichDocument(source));
+  });
+
+  it('supports a Y.Text baseline while rich text remains the verification model', () => {
+    const rich = new Y.Doc();
+    seedRichDocument(rich, [{ text: 'baseline' }]);
+    const baseline = new Y.Doc();
+    baseline.getText('content').insert(0, 'baseline');
+    expect(richTextContent(rich)).toBe(baseline.getText('content').toString());
+    firstParagraphText(rich).format(0, 8, { italic: true });
+    expect(normalizedRichDocument(rich)).not.toBe(baseline.getText('content').toString());
   });
 });
-

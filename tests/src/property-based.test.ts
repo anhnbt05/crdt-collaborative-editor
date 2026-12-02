@@ -1,163 +1,121 @@
-/**
- * Property-Based Tests — Dùng fast-check để sinh thao tác ngẫu nhiên
- *
- * Kiểm tra rằng bất kể chuỗi thao tác nào,
- * Yjs luôn đảm bảo convergence (hội tụ).
- */
-import { describe, it, expect } from 'vitest';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import * as Y from 'yjs';
+import {
+  firstParagraphText,
+  normalizedRichDocument,
+  richTextContent,
+  seedRichDocument,
+  synchronizeUntilEqual,
+} from './crdt-structure';
 
-// Helper: sync hai docs offline
-function syncDocs(doc1: Y.Doc, doc2: Y.Doc) {
-  const sv1 = Y.encodeStateVector(doc1);
-  const sv2 = Y.encodeStateVector(doc2);
-  const diff1to2 = Y.encodeStateAsUpdate(doc1, sv2);
-  const diff2to1 = Y.encodeStateAsUpdate(doc2, sv1);
-  Y.applyUpdate(doc2, diff1to2);
-  Y.applyUpdate(doc1, diff2to1);
-}
-
-// Arbitrary: operation on a Y.Text
-type TextOp =
+type RichOp =
   | { type: 'insert'; pos: number; text: string }
   | { type: 'delete'; pos: number; len: number }
-  | { type: 'format'; pos: number; len: number; attr: string; value: boolean };
+  | { type: 'format'; pos: number; len: number; attr: 'bold' | 'italic'; value: boolean };
 
-function textOpArb(maxLen: number): fc.Arbitrary<TextOp> {
-  return fc.oneof(
-    fc.record({
-      type: fc.constant('insert' as const),
-      pos: fc.nat({ max: Math.max(0, maxLen) }),
-      text: fc.string({ minLength: 1, maxLength: 5 }),
-    }),
-    fc.record({
-      type: fc.constant('delete' as const),
-      pos: fc.nat({ max: Math.max(0, maxLen - 1) }),
-      len: fc.nat({ max: Math.max(1, Math.min(3, maxLen)) }),
-    }),
-    fc.record({
-      type: fc.constant('format' as const),
-      pos: fc.nat({ max: Math.max(0, maxLen - 1) }),
-      len: fc.nat({ max: Math.max(1, Math.min(3, maxLen)) }),
-      attr: fc.constantFrom('bold', 'italic'),
-      value: fc.boolean(),
-    }),
-  );
-}
+const operationArbitrary: fc.Arbitrary<RichOp> = fc.oneof(
+  fc.record({
+    type: fc.constant('insert' as const),
+    pos: fc.nat({ max: 40 }),
+    text: fc.constantFrom('a', 'b', 'c', 'X', 'Y', 'Z', 'hello'),
+  }),
+  fc.record({ type: fc.constant('delete' as const), pos: fc.nat({ max: 40 }), len: fc.integer({ min: 1, max: 5 }) }),
+  fc.record({
+    type: fc.constant('format' as const),
+    pos: fc.nat({ max: 40 }),
+    len: fc.integer({ min: 1, max: 5 }),
+    attr: fc.constantFrom('bold' as const, 'italic' as const),
+    value: fc.boolean(),
+  }),
+);
 
-function applyOp(text: Y.Text, op: TextOp) {
-  const len = text.toString().length;
-  if (op.type === 'insert') {
-    const pos = Math.min(op.pos, len);
-    text.insert(pos, op.text);
-  } else if (op.type === 'delete') {
-    if (len === 0) return;
-    const pos = Math.min(op.pos, len - 1);
-    const deleteLen = Math.min(op.len, len - pos);
-    if (deleteLen > 0) text.delete(pos, deleteLen);
-  } else if (op.type === 'format') {
-    if (len === 0) return;
-    const pos = Math.min(op.pos, len - 1);
-    const fmtLen = Math.min(op.len, len - pos);
-    if (fmtLen > 0) text.format(pos, fmtLen, { [op.attr]: op.value });
+function applyOperation(doc: Y.Doc, operation: RichOp): void {
+  const text = firstParagraphText(doc);
+  const length = text.toString().length;
+  if (operation.type === 'insert') {
+    text.insert(Math.min(operation.pos, length), operation.text);
+    return;
   }
+  if (length === 0) return;
+  const pos = Math.min(operation.pos, length - 1);
+  const span = Math.min(operation.len, length - pos);
+  if (span === 0) return;
+  if (operation.type === 'delete') text.delete(pos, span);
+  else text.format(pos, span, { [operation.attr]: operation.value });
 }
 
-describe('Property-Based Tests — Random Operations', () => {
-  it('bất kỳ chuỗi thao tác nào trên 2 client offline → hội tụ sau sync', () => {
-    fc.assert(
-      fc.property(
-        fc.array(textOpArb(20), { minLength: 1, maxLength: 10 }),
-        fc.array(textOpArb(20), { minLength: 1, maxLength: 10 }),
-        (ops1, ops2) => {
-          // Tạo trạng thái ban đầu
-          const origin = new Y.Doc();
-          origin.getText('content').insert(0, 'INIT');
+function cloneDoc(source: Y.Doc): Y.Doc {
+  const clone = new Y.Doc();
+  Y.applyUpdate(clone, Y.encodeStateAsUpdate(source));
+  return clone;
+}
 
-          const c1 = new Y.Doc();
-          const c2 = new Y.Doc();
-          Y.applyUpdate(c1, Y.encodeStateAsUpdate(origin));
-          Y.applyUpdate(c2, Y.encodeStateAsUpdate(origin));
+function persistFailure(name: string, details: unknown): void {
+  const path = resolve(process.cwd(), 'reports', 'property-failures.json');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify({ name, ...details as object }, null, 2)}\n`, 'utf8');
+}
 
-          // Áp dụng ops offline
-          for (const op of ops1) applyOp(c1.getText('content'), op);
-          for (const op of ops2) applyOp(c2.getText('content'), op);
+function runClientCountProperty(clientCount: number, numRuns: number, maxOperations: number, exactOperations = false): void {
+  const origin = new Y.Doc();
+  seedRichDocument(origin, [{ text: 'START' }]);
+  const perClientOperations = exactOperations ? Math.floor(maxOperations / clientCount) : 1;
+  const property = fc.property(
+    fc.array(fc.array(operationArbitrary, { minLength: perClientOperations, maxLength: exactOperations ? perClientOperations : maxOperations }), {
+      minLength: clientCount,
+      maxLength: clientCount,
+    }),
+    (operationSets) => {
+      const clients = Array.from({ length: clientCount }, () => cloneDoc(origin));
+      operationSets.forEach((operations, index) => operations.forEach((operation) => applyOperation(clients[index], operation)));
+      expect(synchronizeUntilEqual(clients, 8)).toBe(true);
+      const states = clients.map((client) => normalizedRichDocument(client));
+      expect(new Set(states).size).toBe(1);
+      expect(states[0]).toContain('"type":"doc"');
+    },
+  );
 
-          // Sync
-          syncDocs(c1, c2);
+  const seed = process.env.CRDT_SEED ? Number(process.env.CRDT_SEED) : undefined;
+  const path = process.env.CRDT_PATH;
+  const result = fc.check(property, { numRuns, seed, path });
+  if (result.failed) {
+    persistFailure(`rich-text-${clientCount}-clients`, {
+      seed: result.seed,
+      path: result.counterexamplePath,
+      counterexample: result.counterexample,
+      numRuns: result.numRuns,
+      reproduction: `CRDT_SEED=${result.seed} CRDT_PATH=${result.counterexamplePath} pnpm test:unit -- -t "${clientCount} clients"`,
+    });
+  }
+  expect(result.failed, result.error ?? undefined).toBe(false);
+}
 
-          // Hội tụ
-          expect(c1.getText('content').toString()).toBe(
-            c2.getText('content').toString(),
-          );
-        },
-      ),
-      { numRuns: 200 },
-    );
+describe('fast-check rich-text convergence across client counts', () => {
+  it('2 clients converge with normalized content and mark spans', () => runClientCountProperty(2, 200, 12));
+  it('3 clients converge with normalized content and mark spans', () => runClientCountProperty(3, 120, 10));
+  it('5 clients converge with normalized content and mark spans', () => runClientCountProperty(5, 80, 8));
+
+  it('keeps Y.Text as a differential baseline for text content', () => {
+    const rich = new Y.Doc();
+    seedRichDocument(rich, [{ text: 'BASE' }]);
+    const baseline = new Y.Doc();
+    baseline.getText('content').insert(0, 'BASE');
+    expect(richTextContent(rich)).toBe(baseline.getText('content').toString());
+  });
+});
+
+describe('fast-check dedicated large-scale runs', () => {
+  const stressEnabled = process.env.CRDT_STRESS === '1';
+
+  it.skipIf(!stressEnabled)('runs a reproducible 1,000-operation 5-client workload', () => {
+    runClientCountProperty(5, 1, 1000, true);
   });
 
-  it('ba client offline → hội tụ sau pairwise sync', () => {
-    fc.assert(
-      fc.property(
-        fc.array(textOpArb(15), { minLength: 1, maxLength: 5 }),
-        fc.array(textOpArb(15), { minLength: 1, maxLength: 5 }),
-        fc.array(textOpArb(15), { minLength: 1, maxLength: 5 }),
-        (ops1, ops2, ops3) => {
-          const origin = new Y.Doc();
-          origin.getText('content').insert(0, 'START');
-
-          const clients = [new Y.Doc(), new Y.Doc(), new Y.Doc()];
-          for (const c of clients) {
-            Y.applyUpdate(c, Y.encodeStateAsUpdate(origin));
-          }
-
-          const allOps = [ops1, ops2, ops3];
-          for (let i = 0; i < 3; i++) {
-            for (const op of allOps[i]) {
-              applyOp(clients[i].getText('content'), op);
-            }
-          }
-
-          // Pairwise sync
-          syncDocs(clients[0], clients[1]);
-          syncDocs(clients[1], clients[2]);
-          syncDocs(clients[0], clients[2]);
-
-          const results = clients.map((c) => c.getText('content').toString());
-          expect(results[0]).toBe(results[1]);
-          expect(results[1]).toBe(results[2]);
-        },
-      ),
-      { numRuns: 100 },
-    );
-  });
-
-  it('duplicate updates are idempotent', () => {
-    fc.assert(
-      fc.property(
-        fc.array(textOpArb(15), { minLength: 1, maxLength: 8 }),
-        fc.integer({ min: 2, max: 5 }),
-        (ops, duplicateCount) => {
-          const doc = new Y.Doc();
-          doc.getText('content').insert(0, 'BASE');
-
-          for (const op of ops) applyOp(doc.getText('content'), op);
-
-          const update = Y.encodeStateAsUpdate(doc);
-
-          const target = new Y.Doc();
-          for (let i = 0; i < duplicateCount; i++) {
-            Y.applyUpdate(target, update);
-          }
-
-          expect(target.getText('content').toString()).toBe(
-            doc.getText('content').toString(),
-          );
-        },
-      ),
-      { numRuns: 100 },
-    );
+  it.skipIf(!stressEnabled)('runs a reproducible 10,000-operation 5-client workload', () => {
+    runClientCountProperty(5, 1, 10000, true);
   });
 });
 

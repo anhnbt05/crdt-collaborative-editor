@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Editor } from '@tiptap/react';
-import { yUndoPluginKey } from 'y-prosemirror';
 import {
   Bold,
+  Download,
   Heading1,
   Heading2,
   History,
@@ -21,6 +21,7 @@ interface ToolbarProps {
   onToggleOutline?: () => void;
   historyOpen?: boolean;
   onToggleHistory?: () => void;
+  onExportMarkdown?: () => void;
 }
 
 export default function Toolbar({
@@ -29,10 +30,11 @@ export default function Toolbar({
   onToggleOutline,
   historyOpen = false,
   onToggleHistory,
+  onExportMarkdown,
 }: ToolbarProps) {
   const [, forceUpdate] = useState(0);
 
-  // yUndoPlugin mutates its state in place, so force re-render on editor updates.
+  // Undo stack changes need a React render to refresh the button states.
   useEffect(() => {
     if (!editor) return;
     const handler = () => forceUpdate((n) => n + 1);
@@ -47,11 +49,8 @@ export default function Toolbar({
   let canUndo = false;
   let canRedo = false;
   try {
-    const pluginState = yUndoPluginKey.getState(editor.state) as
-      | { undoManager?: { undoStack: unknown[]; redoStack: unknown[] } }
-      | undefined;
-    canUndo = (pluginState?.undoManager?.undoStack.length ?? 0) > 0;
-    canRedo = (pluginState?.undoManager?.redoStack.length ?? 0) > 0;
+    canUndo = editor.can().undo();
+    canRedo = editor.can().redo();
   } catch {
     // Plugin not ready in first render; buttons stay disabled.
   }
@@ -63,6 +62,10 @@ export default function Toolbar({
   return (
     <div className="toolbar" role="toolbar" aria-label="Công cụ định dạng văn bản">
       <div className="toolbar-group">
+        <button type="button" className="toolbar-btn" onClick={onExportMarkdown} title="Tải Markdown" aria-label="Tải Markdown">
+          <Download size={15} strokeWidth={1.9} />
+          <span className="toolbar-label">Markdown</span>
+        </button>
         <button
           type="button"
           onClick={onToggleOutline}

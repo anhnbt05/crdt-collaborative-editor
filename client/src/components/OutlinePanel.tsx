@@ -1,4 +1,3 @@
-import React from 'react';
 import { Editor } from '@tiptap/react';
 import { X } from 'lucide-react';
 import { OutlineHeading } from '../hooks/useDocumentOutline';

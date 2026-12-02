@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { readStorage, writeStorage } from '../utils/storage';
 
 const USER_STORAGE_KEY = 'crdt-editor:user';
@@ -22,6 +22,16 @@ function readInitialDoc(): string {
 export function useSessionParams() {
   const [userName, setUserName] = useState<string>(readInitialUser);
   const [docName, setDocName] = useState<string>(readInitialDoc);
+
+  useEffect(() => {
+    const syncFromHistory = () => {
+      setDocName(readInitialDoc());
+      const user = new URLSearchParams(window.location.search).get('user')?.trim();
+      if (user) setUserName(user);
+    };
+    window.addEventListener('popstate', syncFromHistory);
+    return () => window.removeEventListener('popstate', syncFromHistory);
+  }, []);
 
   const renameUser = useCallback(
     (nextName: string) => {

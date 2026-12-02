@@ -11,18 +11,20 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'pnpm run dev:server',
-      cwd: '..',
+      command: 'node node_modules/tsx/dist/cli.mjs src/index.ts',
+      cwd: '../server',
       url: 'http://127.0.0.1:1234',
       timeout: 20000,
       reuseExistingServer: true,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 },
     },
     {
-      command: 'pnpm run dev:client',
-      cwd: '..',
+      command: 'node node_modules/vite/bin/vite.js',
+      cwd: '../client',
       url: 'http://127.0.0.1:5173',
       timeout: 20000,
       reuseExistingServer: true,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 },
     },
   ],
 });

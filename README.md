@@ -40,7 +40,7 @@ flowchart LR
 
   subgraph Server["Backend (Hocuspocus Server :1234)"]
     WS["WebSocket Sync & Awareness"]
-    Mem["In-Memory Y.Doc Store"]
+    Mem["File-backed Yjs state"]
     Hist["Snapshot History (/api/history)"]
     WS <--> Mem
     Mem --> Hist
@@ -52,7 +52,7 @@ flowchart LR
 ### Sync Lifecycle
 
 1. **Local Read/Write First** — On load, `IndexeddbPersistence` hydrates `Y.Doc` immediately from browser storage so offline state survives page reloads.
-2. **Real-Time Delta Sync** — Active sessions exchange compact binary updates and Awareness states (remote cursors, user names, colors) over `ws://localhost:1234`.
+2. **Real-Time Delta Sync** — Active sessions exchange compact binary updates and Awareness states (remote cursors, user names, colors) over WebSocket. The client uses its current host on port `1234` by default; set `VITE_COLLABORATION_URL` when the server has a different address. The server binds to `127.0.0.1` by default; set `CRDT_ADDRESS` when it must accept external connections.
 3. **Offline & Reconnect** — Disconnecting detaches the WebSocket provider while local edits continue committing to IndexedDB; reconnecting exchanges state vectors to fetch and merge only missing updates.
 
 ---
@@ -64,13 +64,14 @@ flowchart LR
 | **Rich-Text Editing** | Insert, delete, **Bold**, *Italic*, Headings (`H1`, `H2`), Bullet & Ordered Lists via Tiptap v2 + ProseMirror |
 | **Document Outline** | Live Table of Contents sidebar auto-extracted from `H1`/`H2` headings with click-to-jump navigation |
 | **Conflict-Free Merging** | Decentralized `Y.Doc` (`Y.XmlFragment`) guaranteeing replica convergence across concurrent, out-of-order, and duplicate updates |
-| **Local-First Persistence** | Automatic browser persistence via `y-indexeddb` keyed by document name |
+| **Local-First Persistence** | Browser `y-indexeddb` plus server file-backed Yjs state keyed by document name |
 | **Live Presence & Cursors** | Real-time remote carets, author labels, inline user renaming, and collaborator avatar stack via Yjs Awareness |
 | **Collaborative Undo / Redo** | Per-user undo/redo stack (`y-prosemirror` `yUndoPlugin`) with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z` |
 | **Offline Simulation** | One-click disconnect/reconnect controls in the status bar with live sync & browser network indicators |
 | **Curated Themes** | 6 self-contained themes (`Light`, `Retro`, `Pastel`, `Dracula`, `Dim`, `Sunset`) persisted in `localStorage` |
 | **Custom Typography** | Editor font switcher (`Default`, `Google Sans`, `Spectral`, `Times New Roman`, `Cambria`, `JetBrains Mono`) |
-| **Snapshot History** | Periodic 30s server snapshots (`MAX_SNAPSHOTS = 50`) with slide-over history drawer and restore endpoint |
+| **Snapshot History** | In-memory snapshots on document stores (`MAX_SNAPSHOTS = 50`) with a restore transaction that replaces editor content |
+| **Data Ownership** | Local Markdown download, including while disconnected |
 
 ---
 
@@ -132,7 +133,7 @@ Or click **Chia sẻ** in the top bar to copy a shareable room link.
 | `pnpm build` | Type-check and build the client production bundle |
 | `pnpm test:unit` | Run Vitest unit & `fast-check` property-based tests |
 | `pnpm test:e2e` | Run Playwright Chromium E2E test suite |
-| `pnpm test:benchmark` | Run Yjs in-memory performance benchmarks |
+| `pnpm test:benchmark` | Run live WebSocket benchmarks and write JSON/Markdown reports |
 
 ---
 
@@ -142,21 +143,36 @@ Or click **Chia sẻ** in the top bar to copy a shareable room link.
 crdt-collaborative-editor/
 ├── client/                         # React + Tiptap web client
 │   ├── src/
-│   │   ├── components/             # AppHeader, Editor, Toolbar, HistoryPanel, StatusBar, ThemePicker
+│   │   ├── components/             # Editor, Toolbar, StatusBar, OutlinePanel.tsx, FontPicker.tsx
 │   │   ├── hooks/                  # useCollaboration, useConnectionStatus, useEditorStats, useSessionParams
 │   │   ├── styles/                 # CSS design tokens (tokens.css) & editor layout styles
+│   │   ├── utils/markdown.ts       # Local Markdown export
 │   │   └── theme/                  # Theme/accent registry & ThemeProvider context
 │   └── vite.config.ts              # Vite config + /api proxy to Hocuspocus
 ├── server/                         # Hocuspocus WebSocket & snapshot server
 │   └── src/
-│       ├── index.ts                # Hocuspocus lifecycle hooks, HTTP history routes & metrics
+│       ├── index.ts                # Server entry point and metrics timer
+│       ├── createServer.ts         # Hocuspocus hooks, routes, and transport metrics
+│       ├── persistence.ts          # Atomic file-backed Yjs state storage
+│       ├── restore.ts              # CRDT transaction for content restoration
 │       └── history.ts              # In-memory snapshot ring buffer (max 50 per document)
 ├── tests/                          # Automated verification & benchmarks
 │   ├── src/
 │   │   ├── crdt-convergence.test.ts
+│   │   ├── crdt-structure.ts
+│   │   ├── indexeddb-persistence.test.ts
+│   │   ├── server-persistence.test.ts
 │   │   ├── property-based.test.ts
 │   │   ├── history.test.ts
-│   │   └── benchmarks/convergence-benchmark.ts
+│   │   └── benchmarks/
+│   │       ├── convergence-benchmark.ts # Entry point and orchestration
+│   │       ├── runtime.ts           # Isolated server, providers, event-driven waits
+│   │       ├── measurements.ts      # Latency, throughput, traffic, memory/load
+│   │       ├── quality-cases.ts     # Collects grouped conflict scenarios
+│   │       ├── quality-*.ts         # Insert/delete, formatting, offline cases
+│   │       ├── report.ts            # JSON and Markdown report writer
+│   │       ├── types.ts             # Report and benchmark contracts
+│   │       └── memory-worker.ts     # Isolated GC-enabled memory workload
 │   └── e2e/collaborative.spec.ts
 ├── pnpm-workspace.yaml
 └── package.json
@@ -172,13 +188,20 @@ crdt-collaborative-editor/
 pnpm test:unit
 ```
 
-Covers **20 tests** across 3 suites:
-- Concurrent inserts at identical positions (2 & 3 replicas)
-- Concurrent delete + insert and overlapping range deletions
-- Multi-round offline partition & reconnect convergence
-- Out-of-order delivery, duplicate updates (idempotency), and state-vector differential sync
-- Concurrent `bold`/`italic` formatting merges and snapshot history store
-- Randomized `fast-check` fuzzing across 200 two-client and 100 three-client operation sequences
+Tests compare normalized `Y.XmlFragment` nodes, text, and mark spans. They cover
+concurrent insert/delete/format edits, shuffled and duplicate updates, offline
+merges, and real `y-indexeddb` hydration using `fake-indexeddb`. `fast-check`
+exercises 2, 3, and 5 clients. On failure, the seed, shrink path, and minimal
+counterexample are written to `tests/reports/property-failures.json`.
+
+For dedicated 1,000 and 10,000 operation runs in PowerShell:
+
+```powershell
+$env:CRDT_STRESS='1'; pnpm test:unit
+```
+
+To replay a failure, set `CRDT_SEED` and `CRDT_PATH` from the failure report
+before running the matching Vitest test.
 
 ### End-to-End Browser Suite (`Playwright`)
 
@@ -186,30 +209,26 @@ Covers **20 tests** across 3 suites:
 pnpm test:e2e
 ```
 
-Covers **6 Chromium scenarios**:
-- Real-time bidirectional typing sync across independent browser contexts
-- Live connection status indicator (`Đã kết nối` / `Mất kết nối`)
-- Bold/Italic formatting via toolbar and DOM verification
-- Collaborative Undo/Redo via toolbar buttons and keyboard shortcuts (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`)
-- Manual disconnect and reconnect recovery flow
-- Theme (`Dracula`) persistence across page reload
-- Live Document Outline (`H1` / `H2` headings)
-- Live user rename syncing presence to another browser tab
+The Chromium suite covers live editing, connection status, formatting, undo/redo,
+disconnect/reconnect, an offline IndexedDB edit surviving reload and merging
+with a second tab, and existing theme, outline, presence, and font behavior.
 
-### CRDT In-Memory Benchmarks
+### Live WebSocket Benchmarks
 
 ```bash
 pnpm test:benchmark
 ```
 
-> **Note:** `convergence-benchmark.ts` measures pure in-memory `Y.Doc` (`Y.Text`) state-vector sync and mutation cost in Node.js (excluding WebSocket network transport and DOM rendering).
-
-| Metric | Measured Result | Scope |
-| :--- | :--- | :--- |
-| **Convergence Rate** | `100.00%` (`1000 / 1000` trials) | Concurrent inserts & deletes |
-| **State-Vector Merge (P50 / P95)** | `0.0121 ms` / `0.0283 ms` | 500 iterations, small edit sync |
-| **Reconnect Merge (P50 / P95)** | `0.1030 ms` / `0.2595 ms` | 50 offline edits per replica (`200` runs) |
-| **Delta Sync Payload** | `43 B – 48 B` | Small edit on 10–5,000 char documents |
-| **Full Encoded State** | `4.90 KB` | 5,000-character document |
-| **Local Write Throughput** | `76,310 ops/s` (`1k`), `8,462 ops/s` (`10k`) | Sequential random insert/delete ops |
-| **Memory Delta** | `+1.95 MB` heap (`+3.04 MB` RSS) | 100 `Y.Doc` instances × 100 edits each |
+This starts a Hocuspocus WebSocket server and real providers, measures mutation
+to destination state and reconnect to convergence, and records wire message
+and byte counts. The current run's measured data, environment, conflict case
+matrix, and qualitative observations are written to
+`tests/reports/benchmark-report.json` and `tests/reports/benchmark-report.md`.
+Set `BENCHMARK_TRIALS` to change repeated trial count,
+`BENCHMARK_WARMUP` for warm-up runs, and
+`BENCHMARK_STRESS=1` to include the 10,000 operation throughput/memory case.
+The server runs in a separate process for the benchmark. Each memory workload
+also runs in its own Node process. Values are absolute heap/RSS after forced GC
+with the workload replicas retained; they include the Node runtime. The server stores current Yjs
+state in `server/data/` by default (override with `CRDT_DATA_DIR`). Snapshot
+history is still an in-memory ring buffer and resets when the server restarts.
