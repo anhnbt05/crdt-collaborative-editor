@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
+import TextAlign from '@tiptap/extension-text-align';
 import { useCollaboration } from '../hooks/useCollaboration';
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
 import { useDocumentOutline } from '../hooks/useDocumentOutline';
@@ -12,13 +13,17 @@ import OutlinePanel from './OutlinePanel';
 import HistoryPanel from './HistoryPanel';
 import StatusBar from './StatusBar';
 import { downloadMarkdown } from '../utils/markdown';
+import { FontSize } from '../extensions/fontSize';
+import { useDocumentFont } from '../hooks/useDocumentFont';
+import { getEditorFontDefinition } from '../document/fonts';
 
 interface EditorProps {
+  userId: string;
   userName: string;
   docName: string;
 }
 
-export default function Editor({ userName, docName }: EditorProps) {
+export default function Editor({ userId, userName, docName }: EditorProps) {
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const isBrowserOnline = useConnectionStatus();
@@ -32,7 +37,8 @@ export default function Editor({ userName, docName }: EditorProps) {
     userColor,
     disconnect,
     reconnect,
-  } = useCollaboration({ docName, userName });
+  } = useCollaboration({ docName, userId, userName });
+  const { fontId, setDocumentFont } = useDocumentFont(ydoc);
 
   const editor = useEditor(
     {
@@ -41,6 +47,8 @@ export default function Editor({ userName, docName }: EditorProps) {
           // Tiptap history disabled: Collaboration extension supplies Yjs-based undo/redo.
           history: false,
         }),
+        FontSize,
+        TextAlign.configure({ types: ['paragraph', 'heading'] }),
         ...(ydoc
           ? [
               Collaboration.configure({
@@ -83,9 +91,11 @@ export default function Editor({ userName, docName }: EditorProps) {
   }
 
   return (
-    <div className="editor-shell">
+    <div className="editor-shell" style={{ '--editor-font': getEditorFontDefinition(fontId).stack } as CSSProperties}>
       <Toolbar
         editor={editor}
+        fontId={fontId}
+        onFontChange={setDocumentFont}
         outlineOpen={outlineOpen}
         onToggleOutline={() => setOutlineOpen((v) => !v)}
         historyOpen={historyOpen}
@@ -114,7 +124,8 @@ export default function Editor({ userName, docName }: EditorProps) {
         {historyOpen && (
           <HistoryPanel
             docName={docName}
-            onRestored={() => setHistoryOpen(false)}
+            userId={userId}
+            ydoc={ydoc}
             onClose={() => setHistoryOpen(false)}
           />
         )}

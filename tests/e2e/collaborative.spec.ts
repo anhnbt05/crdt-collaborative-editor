@@ -245,8 +245,10 @@ test.describe('Collaborative Editing E2E', () => {
     await expect.poll(() => getEditorContent(observer)).toContain('newer');
 
     await author.getByRole('button', { name: 'Lịch sử phiên bản' }).click();
-    await expect(author.locator('.history-restore-btn').first()).toBeVisible();
-    await author.locator('.history-restore-btn').last().click();
+    await expect(author.locator('.history-version').last()).toBeVisible();
+    await author.locator('.history-version').last().click();
+    await expect(author.frameLocator('.history-preview iframe').locator('body')).toContainText('Original content');
+    await author.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
     await expect.poll(() => getEditorContent(author)).toBe('Original content');
     await expect.poll(() => getEditorContent(observer)).toBe('Original content');
     await context.close();
@@ -311,21 +313,101 @@ test.describe('Collaborative Editing E2E', () => {
     await ctx2.close();
   });
 
-  test('đổi phông chữ soạn thảo lưu qua reload', async ({ page }) => {
-    await openEditor(page, 'FontUser');
+  test('phông chữ tài liệu đồng bộ, lưu vào lịch sử và khôi phục được', async ({ browser }) => {
+    const docName = `shared-font-${Date.now()}`;
+    const firstContext = await browser.newContext();
+    const secondContext = await browser.newContext();
+    const author = await firstContext.newPage();
+    const reader = await secondContext.newPage();
+    await author.goto(`${BASE_URL}?user=FontAuthor&doc=${docName}`);
+    await reader.goto(`${BASE_URL}?user=FontReader&doc=${docName}`);
+    await author.waitForSelector('.tiptap-editor');
+    await reader.waitForSelector('.tiptap-editor');
+    await author.locator('.tiptap-editor').click();
+    await author.keyboard.type('Shared font');
 
-    await page.getByRole('button', { name: 'Chọn phông chữ soạn thảo' }).click();
-    await page.getByRole('option', { name: /Spectral/i }).click();
+    const historyCount = async () => {
+      const response = await author.request.get(`${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`);
+      return (await response.json() as unknown[]).length;
+    };
+    await expect.poll(historyCount, { timeout: 15000 }).toBe(1);
 
-    await expect(page.locator('html')).toHaveAttribute('data-editor-font', 'spectral');
-    const fontFamily = await page.locator('.tiptap-editor').evaluate(
-      (el) => getComputedStyle(el).fontFamily,
-    );
-    expect(fontFamily.toLowerCase()).toContain('spectral');
+    await author.getByRole('button', { name: 'Chọn phông chữ tài liệu' }).click();
+    await author.getByRole('option', { name: /Spectral/i }).click();
+    await expect(reader.locator('.font-picker-value')).toHaveText('Spectral');
+    await expect.poll(() => reader.locator('.tiptap-editor')
+      .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).toContain('spectral');
+    await expect.poll(historyCount, { timeout: 15000 }).toBe(2);
 
-    await page.reload();
-    await page.waitForSelector('.tiptap-editor', { timeout: 15000 });
-    await expect(page.locator('html')).toHaveAttribute('data-editor-font', 'spectral');
+    await reader.reload();
+    await expect(reader.locator('.font-picker-value')).toHaveText('Spectral');
+    await reader.getByRole('button', { name: 'Lịch sử phiên bản' }).click();
+    const panel = reader.getByRole('dialog', { name: 'Lịch sử phiên bản' });
+    await panel.locator('.history-version').first().click();
+    await expect.poll(() => panel.frameLocator('iframe').locator('body')
+      .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).toContain('spectral');
+    await panel.locator('.history-version').last().click();
+    await expect.poll(() => panel.frameLocator('iframe').locator('body')
+      .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).not.toContain('spectral');
+    await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+    await expect(author.locator('.font-picker-value')).toHaveText('Mặc định');
+    await expect(reader.locator('.font-picker-value')).toHaveText('Mặc định');
+    await firstContext.close();
+    await secondContext.close();
+  });
+
+  test('căn lề đoạn văn và tiêu đề đồng bộ giữa các client, giữ trong lịch sử', async ({ browser }) => {
+    const docName = `alignment-${Date.now()}`;
+    const authorContext = await browser.newContext();
+    const readerContext = await browser.newContext();
+    const author = await authorContext.newPage();
+    const reader = await readerContext.newPage();
+    await author.goto(`${BASE_URL}?user=AlignAuthor&doc=${docName}`);
+    await reader.goto(`${BASE_URL}?user=AlignReader&doc=${docName}`);
+    await author.waitForSelector('.tiptap-editor');
+    await reader.waitForSelector('.tiptap-editor');
+    await author.locator('.tiptap-editor').click();
+    await author.keyboard.type('Aligned paragraph');
+    await expect(reader.locator('.tiptap-editor p')).toContainText('Aligned paragraph');
+
+    for (const [label, cssValue] of [
+      ['Căn giữa', 'center'],
+      ['Căn phải', 'right'],
+      ['Căn đều hai bên', 'justify'],
+      ['Căn trái', 'left'],
+    ] as const) {
+      await author.getByRole('button', { name: label }).click();
+      await expect(author.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
+      await expect(reader.locator('.tiptap-editor p')).toHaveCSS('text-align', cssValue);
+    }
+
+    await author.getByRole('button', { name: 'Tiêu đề 1' }).click();
+    await author.getByRole('button', { name: 'Căn giữa' }).click();
+    await expect(reader.locator('.tiptap-editor h1')).toHaveCSS('text-align', 'center');
+    await reader.reload();
+    await expect(reader.locator('.tiptap-editor h1')).toHaveCSS('text-align', 'center');
+
+    const latestPreview = async () => {
+      const response = await author.request.get(`${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`);
+      const id = (await response.json() as Array<{ id: string }>)[0]?.id;
+      if (!id) return '';
+      const preview = await reader.request.get(`${BASE_URL}/api/history/preview?doc=${encodeURIComponent(docName)}&id=${id}`);
+      return (await preview.json() as { html: string }).html;
+    };
+    await expect.poll(latestPreview, { timeout: 15000 }).toContain('<h1 style="text-align:center">');
+
+    await author.locator('.tiptap-editor h1').click();
+    await author.keyboard.press('End');
+    await author.keyboard.press('Enter');
+    await author.keyboard.type('Another paragraph');
+    await author.getByRole('button', { name: 'Căn phải' }).click();
+    await author.locator('.tiptap-editor p').click();
+    await author.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
+    for (const label of ['Căn trái', 'Căn giữa', 'Căn phải', 'Căn đều hai bên']) {
+      await expect(author.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+    }
+    await authorContext.close();
+    await readerContext.close();
   });
 
   test('hai tab định dạng Bold và Italic đồng thời khi offline rồi hội tụ', async ({ browser }) => {
@@ -439,5 +521,115 @@ test.describe('Collaborative Editing E2E', () => {
 
     await ctx1.close();
     await ctx2.close();
+  });
+
+  test('cỡ chữ rich text được đồng bộ, giữ sau tải lại và giảm được', async ({ browser }) => {
+    const docName = `font-size-${Date.now()}`;
+    const context = await browser.newContext();
+    const author = await context.newPage();
+    const observer = await context.newPage();
+    await author.goto(`${BASE_URL}?user=FontAuthor&doc=${docName}`);
+    await observer.goto(`${BASE_URL}?user=FontObserver&doc=${docName}`);
+    await author.waitForSelector('.tiptap-editor');
+    await observer.waitForSelector('.tiptap-editor');
+    await author.locator('.tiptap-editor').click();
+    await author.keyboard.type('Sized text');
+    await expect.poll(() => getEditorContent(observer)).toBe('Sized text');
+    await author.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
+    await author.getByRole('button', { name: 'Tăng cỡ chữ' }).click();
+    await expect(author.locator('.tiptap-editor span[style*="font-size: 17px"]')).toContainText('Sized text');
+    await expect(observer.locator('.tiptap-editor span[style*="font-size: 17px"]')).toContainText('Sized text');
+
+    await author.reload();
+    await expect(author.locator('.tiptap-editor span[style*="font-size: 17px"]')).toContainText('Sized text');
+    await author.locator('.tiptap-editor').click();
+    await author.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
+    await author.getByRole('button', { name: 'Giảm cỡ chữ' }).click();
+    await expect(author.locator('.tiptap-editor span[style*="font-size: 16px"]')).toContainText('Sized text');
+    await expect(observer.locator('.tiptap-editor span[style*="font-size: 16px"]')).toContainText('Sized text');
+    await context.close();
+  });
+
+  test('xem trước, đổi tên người sửa và khôi phục phiên bản', async ({ page }) => {
+    const docName = `history-preview-${Date.now()}`;
+    await page.goto(`${BASE_URL}?user=Alice&doc=${docName}`);
+    await page.waitForSelector('.tiptap-editor');
+    await page.locator('.tiptap-editor').click();
+    await page.keyboard.type('Phiên bản đầu');
+
+    const history = async () => {
+      const response = await page.request.get(`${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`);
+      return response.json() as Promise<Array<{ id: string; authors: string[] }>>;
+    };
+    await expect.poll(async () => (await history()).length, { timeout: 15000 }).toBe(1);
+    const first = (await history())[0];
+    expect(first.authors).toEqual(['Alice']);
+
+    await page.getByRole('button', { name: /Đổi tên hiển thị/ }).click();
+    await page.getByRole('textbox', { name: 'Tên hiển thị của bạn' }).fill('Alicia');
+    await page.getByRole('textbox', { name: 'Tên hiển thị của bạn' }).press('Enter');
+    await expect.poll(async () => (await history())[0].authors, { timeout: 10000 }).toEqual(['Alicia']);
+
+    await page.locator('.tiptap-editor').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' và nội dung mới');
+    await expect.poll(async () => (await history()).length, { timeout: 15000 }).toBe(2);
+
+    await page.getByRole('button', { name: 'Lịch sử phiên bản' }).click();
+    const panel = page.getByRole('dialog', { name: 'Lịch sử phiên bản' });
+    await expect(panel.locator('.history-group-trigger')).toHaveCount(1);
+    await expect(panel.locator('.history-version')).toHaveCount(2);
+    await panel.locator('.history-version').last().click();
+    await expect(panel.frameLocator('iframe').locator('body')).toContainText('Phiên bản đầu');
+    await expect(panel.frameLocator('iframe').locator('body')).not.toContainText('nội dung mới');
+    await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
+    await page.getByRole('option', { name: /Dracula/ }).click();
+    const paperColor = await panel.locator('.history-preview-frame').evaluate((element) => getComputedStyle(element).backgroundColor);
+    await expect.poll(() => panel.frameLocator('iframe').locator('body')
+      .evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(paperColor);
+    await panel.getByRole('button', { name: 'Xem toàn trang' }).click();
+    const modal = page.getByRole('dialog', { name: /Phiên bản lúc/ });
+    await expect(modal).toBeVisible();
+    await expect(modal.locator('.history-modal-title')).not.toContainText('·');
+    await expect(modal.frameLocator('iframe').locator('body')).toContainText('Phiên bản đầu');
+    await expect.poll(() => modal.frameLocator('iframe').locator('body')
+      .evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(paperColor);
+    await page.keyboard.press('Escape');
+    await expect(modal).toBeHidden();
+    await expect(panel.getByRole('button', { name: 'Xem toàn trang' })).toBeFocused();
+    await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+    await expect.poll(() => getEditorContent(page), { timeout: 15000 }).toBe('Phiên bản đầu');
+    await expect.poll(async () => (await history()).length, { timeout: 15000 }).toBe(3);
+  });
+
+  test('hai tab cùng trình duyệt giữ tác giả riêng và cập nhật tên cũ', async ({ browser }) => {
+    const docName = `history-authors-${Date.now()}`;
+    const context = await browser.newContext();
+    const alice = await context.newPage();
+    const bob = await context.newPage();
+    await alice.goto(`${BASE_URL}?user=Alice&doc=${docName}`);
+    await bob.goto(`${BASE_URL}?user=Bob&doc=${docName}`);
+    await alice.waitForSelector('.tiptap-editor');
+    await bob.waitForSelector('.tiptap-editor');
+    const history = async () => {
+      const response = await alice.request.get(`${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`);
+      return response.json() as Promise<Array<{ authors: string[] }>>;
+    };
+
+    await alice.locator('.tiptap-editor').click();
+    await alice.keyboard.type('Alice wrote');
+    await expect.poll(async () => (await history()).length, { timeout: 15000 }).toBe(1);
+    await bob.locator('.tiptap-editor').click();
+    await bob.keyboard.press('End');
+    await bob.keyboard.type(' Bob added');
+    await expect.poll(async () => (await history()).length, { timeout: 15000 }).toBe(2);
+    expect((await history()).map((entry) => entry.authors)).toEqual([['Bob'], ['Alice']]);
+
+    await alice.getByRole('button', { name: /Đổi tên hiển thị/ }).click();
+    await alice.getByRole('textbox', { name: 'Tên hiển thị của bạn' }).fill('Alicia');
+    await alice.getByRole('textbox', { name: 'Tên hiển thị của bạn' }).press('Enter');
+    await expect.poll(async () => (await history()).map((entry) => entry.authors), { timeout: 10000 })
+      .toEqual([['Bob'], ['Alicia']]);
+    await context.close();
   });
 });

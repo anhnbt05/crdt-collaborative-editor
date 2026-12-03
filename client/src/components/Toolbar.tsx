@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Editor } from '@tiptap/react';
 import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
   Bold,
   Download,
   Heading1,
@@ -10,13 +14,43 @@ import {
   List,
   ListOrdered,
   ListTree,
+  Minus,
+  Plus,
   Redo2,
   Undo2,
 } from 'lucide-react';
 import FontPicker from './FontPicker';
+import { DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE } from '../extensions/fontSize';
+import { EditorFontId } from '../document/fonts';
+
+const ALIGNMENT_OPTIONS = [
+  { value: 'left', label: 'Căn trái', icon: AlignLeft },
+  { value: 'center', label: 'Căn giữa', icon: AlignCenter },
+  { value: 'right', label: 'Căn phải', icon: AlignRight },
+  { value: 'justify', label: 'Căn đều hai bên', icon: AlignJustify },
+] as const;
+
+type Alignment = typeof ALIGNMENT_OPTIONS[number]['value'];
+
+function getSelectedAlignment(editor: Editor): Alignment | null {
+  const alignmentOf = (value: unknown): Alignment =>
+    ALIGNMENT_OPTIONS.find((option) => option.value === value)?.value ?? 'left';
+  const { doc, selection } = editor.state;
+  if (selection.empty) return alignmentOf(selection.$from.parent.attrs.textAlign);
+
+  const alignments = new Set<Alignment>();
+  doc.nodesBetween(selection.from, selection.to, (node) => {
+    if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+      alignments.add(alignmentOf(node.attrs.textAlign));
+    }
+  });
+  return alignments.size === 1 ? [...alignments][0] : null;
+}
 
 interface ToolbarProps {
   editor: Editor | null;
+  fontId: EditorFontId;
+  onFontChange: (fontId: EditorFontId) => void;
   outlineOpen?: boolean;
   onToggleOutline?: () => void;
   historyOpen?: boolean;
@@ -26,6 +60,8 @@ interface ToolbarProps {
 
 export default function Toolbar({
   editor,
+  fontId,
+  onFontChange,
   outlineOpen = false,
   onToggleOutline,
   historyOpen = false,
@@ -58,6 +94,12 @@ export default function Toolbar({
   const keepEditorFocus = (e: React.MouseEvent) => {
     e.preventDefault();
   };
+
+  const activeSize = Number(editor.getAttributes('fontSize').size) || DEFAULT_FONT_SIZE;
+  const changeFontSize = (delta: number) => {
+    editor.chain().focus().setFontSize(Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, activeSize + delta))).run();
+  };
+  const activeAlignment = getSelectedAlignment(editor);
 
   return (
     <div className="toolbar" role="toolbar" aria-label="Công cụ định dạng văn bản">
@@ -103,7 +145,23 @@ export default function Toolbar({
 
         <div className="toolbar-separator" />
 
-        <FontPicker />
+        <FontPicker fontId={fontId} onChange={onFontChange} />
+
+        <div className="font-size-control" role="group" aria-label="Cỡ chữ văn bản">
+          <button type="button" className="toolbar-btn" aria-label="Giảm cỡ chữ" title="Giảm cỡ chữ văn bản"
+            onMouseDown={keepEditorFocus}
+            disabled={activeSize <= MIN_FONT_SIZE}
+            onClick={() => changeFontSize(-1)}>
+            <Minus size={13} strokeWidth={2} />
+          </button>
+          <span className="font-size-value" aria-live="polite">{activeSize}px</span>
+          <button type="button" className="toolbar-btn" aria-label="Tăng cỡ chữ" title="Tăng cỡ chữ văn bản"
+            onMouseDown={keepEditorFocus}
+            disabled={activeSize >= MAX_FONT_SIZE}
+            onClick={() => changeFontSize(1)}>
+            <Plus size={13} strokeWidth={2} />
+          </button>
+        </div>
 
         <div className="toolbar-separator" />
 
@@ -154,6 +212,22 @@ export default function Toolbar({
         >
           <Heading2 size={16} strokeWidth={1.9} />
         </button>
+
+        <div className="toolbar-separator" />
+
+        <div className="alignment-control" role="group" aria-label="Căn lề đoạn văn">
+          {ALIGNMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
+            <button key={value} type="button" className={`toolbar-btn ${activeAlignment === value ? 'is-active' : ''}`}
+              onMouseDown={keepEditorFocus}
+              onClick={() => {
+                if (value === 'left') editor.chain().focus().unsetTextAlign().run();
+                else editor.chain().focus().setTextAlign(value).run();
+              }}
+              title={label} aria-label={label} aria-pressed={activeAlignment === value}>
+              <Icon size={15} strokeWidth={1.9} />
+            </button>
+          ))}
+        </div>
 
         <div className="toolbar-separator" />
 

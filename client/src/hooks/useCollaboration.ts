@@ -7,6 +7,7 @@ export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
 interface UseCollaborationOptions {
   docName: string;
+  userId: string;
   userName: string;
   userColor?: string;
 }
@@ -44,7 +45,7 @@ function collaborationUrl(): string {
   return `${protocol}//${window.location.hostname}:1234`;
 }
 
-export function useCollaboration({ docName, userName, userColor }: UseCollaborationOptions) {
+export function useCollaboration({ docName, userId, userName, userColor }: UseCollaborationOptions) {
   const ydocRef = useRef<Y.Doc | null>(null);
   const providerRef = useRef<HocuspocusProvider | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
@@ -75,6 +76,7 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
     const provider = new HocuspocusProvider({
       url: collaborationUrl(),
       name: docName,
+      parameters: { userId },
       document: ydoc,
       preserveConnection: false,
       onConnect() {
@@ -123,11 +125,13 @@ export function useCollaboration({ docName, userName, userColor }: UseCollaborat
       indexeddbProvider.destroy();
       ydoc.destroy();
     };
-  }, [docName]);
+  }, [docName, userId]);
 
   useEffect(() => {
     providerRef.current?.setAwarenessField('user', { name: userName, color });
-  }, [userName, color]);
+    const profiles = ydocRef.current?.getMap<string>('userProfiles');
+    if (profiles && profiles.get(userId) !== userName) profiles.set(userId, userName);
+  }, [userId, userName, color]);
 
   const disconnect = useCallback(() => {
     providerRef.current?.disconnect();
