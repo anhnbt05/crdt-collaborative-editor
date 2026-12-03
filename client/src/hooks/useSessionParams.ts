@@ -2,6 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { readStorage, writeStorage } from '../utils/storage';
 
 const USER_STORAGE_KEY = 'crdt-editor:user';
+const USER_ID_STORAGE_KEY = 'crdt-editor:user-id';
+
+function readUserId(): string {
+  try {
+    const stored = sessionStorage.getItem(USER_ID_STORAGE_KEY);
+    if (stored) return stored;
+    const id = crypto.randomUUID();
+    sessionStorage.setItem(USER_ID_STORAGE_KEY, id);
+    return id;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
 
 function readInitialUser(): string {
   const params = new URLSearchParams(window.location.search);
@@ -20,6 +33,7 @@ function readInitialDoc(): string {
 }
 
 export function useSessionParams() {
+  const [userId] = useState(readUserId);
   const [userName, setUserName] = useState<string>(readInitialUser);
   const [docName, setDocName] = useState<string>(readInitialDoc);
 
@@ -72,6 +86,7 @@ export function useSessionParams() {
   }, [docName]);
 
   return {
+    userId,
     userName,
     docName,
     renameUser,

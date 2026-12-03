@@ -1,5 +1,6 @@
 import {
   Hocuspocus,
+  onChangePayload,
   onConnectPayload,
   onDisconnectPayload,
   onLoadDocumentPayload,
@@ -8,10 +9,9 @@ import {
 } from '@hocuspocus/server';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
-import * as Y from 'yjs';
-import { InMemoryHistoryStore } from './history';
+import { FileHistoryStore } from './history';
 import { DocumentPersistence, FileDocumentPersistence } from './persistence';
-import { restoreEditorContent } from './restore';
+import { VersionHistoryService } from './versionHistory';
 
 export interface ServerMetrics {
   totalConnections: number;
@@ -89,19 +89,22 @@ export interface CreateServerOptions {
 /** Create a Hocuspocus instance with transport-level counters attached to every WebSocket. */
 export function createServer(options: CreateServerOptions = {}): ServerRuntime {
   const metrics = createMetrics();
-  const history = new InMemoryHistoryStore();
-  const persistence = options.persistence ?? new FileDocumentPersistence(
-    resolve(process.env.CRDT_DATA_DIR ?? 'data'),
-  );
+  const dataDirectory = resolve(process.env.CRDT_DATA_DIR ?? 'data');
+  const persistence = options.persistence ?? new FileDocumentPersistence(dataDirectory);
+  const versions = new VersionHistoryService(persistence, new FileHistoryStore(resolve(dataDirectory, 'history')));
   const server = new Hocuspocus({
     port: options.port ?? 1234,
     address: options.address ?? '127.0.0.1',
     quiet: options.quiet ?? false,
     stopOnSignals: options.stopOnSignals ?? true,
+    debounce: 2500,
+    maxDebounce: 30000,
 
-    async onConnect(_data: onConnectPayload) {
+    async onConnect(data: onConnectPayload) {
       metrics.totalConnections += 1;
       metrics.activeConnections += 1;
+      const userId = data.requestParameters.get('userId');
+      return { userId: userId && userId.length <= 100 ? userId : undefined };
     },
 
     async onListen({ instance }) {
@@ -129,18 +132,19 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     },
 
     async onLoadDocument(data: onLoadDocumentPayload) {
-      const stored = await persistence.load(data.documentName);
-      if (stored) Y.applyUpdate(data.document, stored);
+      await versions.load(data.documentName, data.document);
       metrics.documentsLoaded += 1;
       return data.document;
     },
 
+    async onChange(data: onChangePayload) {
+      versions.observe(data.documentName, data.document, data.context?.userId);
+    },
+
     async onStoreDocument(data: onStoreDocumentPayload) {
-      const state = Y.encodeStateAsUpdate(data.document);
-      await persistence.store(data.documentName, state);
+      const bytes = await versions.save(data.documentName, data.document);
       metrics.documentsStored += 1;
-      metrics.persistenceBytesWritten += state.byteLength;
-      history.record(data.documentName, state);
+      metrics.persistenceBytesWritten += bytes;
     },
 
     async onRequest(data: onRequestPayload) {
@@ -153,24 +157,23 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
 
       if (url.pathname === '/api/history' && request.method === 'GET') {
         const docName = url.searchParams.get('doc') || 'default-doc';
-        replyJson(response, history.list(docName));
+        replyJson(response, await versions.list(docName, instance.documents.get(docName)));
+      }
+
+      if (url.pathname === '/api/history/preview' && request.method === 'GET') {
+        const docName = url.searchParams.get('doc') || 'default-doc';
+        const id = url.searchParams.get('id') || '';
+        replyJson(response, await versions.preview(docName, id));
       }
 
       if (url.pathname === '/api/history/restore' && request.method === 'POST') {
         const body = await readJsonBody(request);
         const docName = typeof body.docName === 'string' ? body.docName : 'default-doc';
         const id = typeof body.id === 'string' ? body.id : '';
-        const update = history.getUpdate(docName, id);
-        const serverDoc = instance.documents.get(docName);
-        const applied = Boolean(update && serverDoc);
-        if (update && serverDoc) {
-          history.record(docName, Y.encodeStateAsUpdate(serverDoc));
-          restoreEditorContent(serverDoc, update);
-          const currentState = Y.encodeStateAsUpdate(serverDoc);
-          await persistence.store(docName, currentState);
-          metrics.persistenceBytesWritten += currentState.byteLength;
-        }
-        replyJson(response, { ok: true, applied });
+        const userId = typeof body.userId === 'string' && body.userId.length <= 100 ? body.userId : '';
+        const bytes = await versions.restore(docName, id, instance.documents.get(docName), userId);
+        if (bytes !== undefined) metrics.persistenceBytesWritten += bytes;
+        replyJson(response, { ok: true, applied: bytes !== undefined });
       }
     },
   });

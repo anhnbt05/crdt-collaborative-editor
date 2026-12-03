@@ -114,13 +114,13 @@ export function waitForDisconnected(providers: HocuspocusProvider[], timeoutMs =
   });
 }
 
-export function waitForSynced(provider: HocuspocusProvider): Promise<void> {
+export function waitForSynced(provider: HocuspocusProvider, timeoutMs = 10000): Promise<void> {
   if (provider.synced) return Promise.resolve();
   return new Promise((resolveSync, rejectSync) => {
     const timeout = setTimeout(() => {
       provider.off('synced', listener);
       rejectSync(new Error('Provider sync timed out'));
-    }, 10000);
+    }, timeoutMs);
     const listener = ({ state }: { state: boolean }) => {
       if (!state) return;
       clearTimeout(timeout);

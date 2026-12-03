@@ -1,12 +1,15 @@
 import { Check, ChevronDown, Type } from 'lucide-react';
-import { EDITOR_FONTS, getEditorFontDefinition } from '../theme/themes';
-import { useTheme } from '../theme/ThemeContext';
+import { EDITOR_FONTS, EditorFontId, getEditorFontDefinition } from '../document/fonts';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 
-export default function FontPicker() {
-  const { editorFont, setEditorFont } = useTheme();
+interface FontPickerProps {
+  fontId: EditorFontId;
+  onChange: (fontId: EditorFontId) => void;
+}
+
+export default function FontPicker({ fontId, onChange }: FontPickerProps) {
   const { open, setOpen, containerRef } = useDismissiblePopover();
-  const activeFont = getEditorFontDefinition(editorFont);
+  const activeFont = getEditorFontDefinition(fontId);
 
   return (
     <div className="font-picker-wrapper" ref={containerRef}>
@@ -16,8 +19,8 @@ export default function FontPicker() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        aria-label="Chọn phông chữ soạn thảo"
-        title="Phông chữ soạn thảo"
+        aria-label="Chọn phông chữ tài liệu"
+        title="Phông chữ tài liệu"
       >
         <Type size={14} strokeWidth={1.9} />
         <span className="font-picker-value" style={{ fontFamily: activeFont.stack }}>
@@ -28,10 +31,10 @@ export default function FontPicker() {
 
       {open && (
         <div className="font-popover" role="listbox" aria-label="Danh sách phông chữ">
-          <div className="theme-popover-header">Phông chữ</div>
+          <div className="theme-popover-header">Phông chữ tài liệu</div>
           <div className="font-list">
             {EDITOR_FONTS.map((item) => {
-              const selected = editorFont === item.id;
+              const selected = fontId === item.id;
               return (
                 <button
                   key={item.id}
@@ -40,7 +43,7 @@ export default function FontPicker() {
                   aria-selected={selected}
                   className={`font-option ${selected ? 'is-selected' : ''}`}
                   onClick={() => {
-                    setEditorFont(item.id);
+                    onChange(item.id);
                     setOpen(false);
                   }}
                 >

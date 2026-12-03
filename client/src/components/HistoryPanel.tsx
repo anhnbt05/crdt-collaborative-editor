@@ -1,125 +1,233 @@
-import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, RotateCcw, X } from 'lucide-react';
-
-interface HistoryEntry {
-  id: string;
-  docName: string;
-  timestamp: number;
-  size: number;
-}
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as Y from 'yjs';
+import { ChevronDown, ChevronRight, Maximize2, RefreshCw, RotateCcw, X } from 'lucide-react';
+import HistoryPreviewFrame from './history/HistoryPreviewFrame';
+import HistoryPreviewModal from './history/HistoryPreviewModal';
+import { formatDate, formatTime, GROUP_MS, type HistoryEntry } from './history/historyModel';
+import { DEFAULT_FONT, EditorFontId, resolveEditorFontId } from '../document/fonts';
 
 interface HistoryPanelProps {
   docName: string;
-  onRestored?: () => void;
-  onClose?: () => void;
+  userId: string;
+  ydoc: Y.Doc;
+  onClose: () => void;
 }
 
-function fmtTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-export default function HistoryPanel({ docName, onRestored, onClose }: HistoryPanelProps) {
+export default function HistoryPanel({ docName, userId, ydoc, onClose }: HistoryPanelProps) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [expandedGroup, setExpandedGroup] = useState<number | null>(null);
+  const [previewResult, setPreviewResult] = useState<{ id: string; html: string; fontId: EditorFontId } | null>(null);
+  const [previewFailure, setPreviewFailure] = useState<{ id: string; message: string } | null>(null);
+  const [expandedModal, setExpandedModal] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [restoring, setRestoring] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const listRequest = useRef<AbortController | null>(null);
 
-  const refresh = useCallback(() => {
+  const refresh = useCallback(async () => {
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
     setLoading(true);
-    fetch(`/api/history?doc=${encodeURIComponent(docName)}`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((list) => setEntries(Array.isArray(list) ? list : []))
-      .catch(() => setEntries([]))
-      .finally(() => setLoading(false));
+    try {
+      const response = await fetch(`/api/history?doc=${encodeURIComponent(docName)}`, { signal: controller.signal });
+      if (!response.ok) throw new Error('Không tải được lịch sử phiên bản');
+      const list = await response.json() as HistoryEntry[];
+      if (controller.signal.aborted) return;
+      setEntries(list);
+      setSelectedId((current) => list.some((item) => item.id === current) ? current : null);
+      setExpandedGroup((current) => current ?? (list[0] ? Math.floor(list[0].timestamp / GROUP_MS) * GROUP_MS : null));
+      setError(null);
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setError(cause instanceof Error ? cause.message : 'Không tải được lịch sử phiên bản');
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
   }, [docName]);
 
   useEffect(() => {
-    refresh();
+    void refresh();
+    return () => listRequest.current?.abort();
   }, [refresh]);
 
-  const restore = async (id: string) => {
-    setRestoring(id);
+  useEffect(() => {
+    const profiles = ydoc.getMap('userProfiles');
+    const onProfileChange = () => { void refresh(); };
+    profiles.observe(onProfileChange);
+    return () => profiles.unobserve(onProfileChange);
+  }, [ydoc, refresh]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const onUpdate = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { void refresh(); }, 3500);
+    };
+    ydoc.on('update', onUpdate);
+    return () => {
+      ydoc.off('update', onUpdate);
+      clearTimeout(timer);
+    };
+  }, [ydoc, refresh]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setPreviewResult(null);
+      setPreviewFailure(null);
+      setExpandedModal(false);
+      return;
+    }
+    const controller = new AbortController();
+    setPreviewResult(null);
+    setPreviewFailure(null);
+    fetch(`/api/history/preview?doc=${encodeURIComponent(docName)}&id=${encodeURIComponent(selectedId)}`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Không tải được bản xem trước');
+        return response.json() as Promise<{ found: boolean; html?: string; fontId?: string }>;
+      })
+      .then((result) => {
+        if (!result.found) throw new Error('Phiên bản này không còn tồn tại');
+        setPreviewResult({ id: selectedId, html: result.html ?? '', fontId: resolveEditorFontId(result.fontId) });
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) {
+          setPreviewFailure({
+            id: selectedId,
+            message: cause instanceof Error ? cause.message : 'Không tải được bản xem trước',
+          });
+        }
+      });
+    return () => controller.abort();
+  }, [docName, selectedId]);
+
+  const groups = useMemo(() => {
+    const grouped = new Map<number, HistoryEntry[]>();
+    for (const entry of entries) {
+      const start = Math.floor(entry.timestamp / GROUP_MS) * GROUP_MS;
+      const group = grouped.get(start) ?? [];
+      group.push(entry);
+      grouped.set(start, group);
+    }
+    return [...grouped];
+  }, [entries]);
+
+  const selected = entries.find((entry) => entry.id === selectedId);
+  const preview = previewResult?.id === selectedId ? previewResult.html : null;
+  const previewFontId = previewResult?.id === selectedId ? previewResult.fontId : DEFAULT_FONT;
+  const previewError = previewFailure?.id === selectedId ? previewFailure.message : null;
+  const closeModal = useCallback(() => setExpandedModal(false), []);
+
+  const restore = async () => {
+    if (!selected || preview === null || restoring) return;
+    setRestoring(true);
     try {
       const response = await fetch('/api/history/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName, id }),
+        body: JSON.stringify({ docName, id: selected.id, userId }),
       });
-      if (!response.ok || !(await response.json()).applied) {
+      if (!response.ok || !(await response.json() as { applied: boolean }).applied) {
         throw new Error('Không thể khôi phục phiên bản đã chọn');
       }
-      refresh();
-      onRestored?.();
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'Khôi phục thất bại');
+      closeModal();
+      setSelectedId(null);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Khôi phục thất bại');
     } finally {
-      setRestoring(null);
+      setRestoring(false);
     }
   };
 
   return (
-    <aside className="history-panel" role="dialog" aria-label="Lịch sử sửa chữa">
-      <div className="history-header">
-        <div className="history-title">
-          <h3>Lịch sử phiên bản</h3>
-          <span className="history-count">{entries.length}</span>
+    <>
+      <aside className="history-panel" role="dialog" aria-label="Lịch sử phiên bản">
+        <div className="history-header">
+          <div className="history-title"><h3>Lịch sử phiên bản</h3><span className="history-count">{entries.length}</span></div>
+          <div className="history-actions">
+            <button type="button" className="toolbar-btn" onClick={() => void refresh()} disabled={loading}
+              title="Làm mới" aria-label="Làm mới lịch sử"><RefreshCw size={14} /></button>
+            <button type="button" className="toolbar-btn" onClick={onClose} title="Đóng" aria-label="Đóng lịch sử"><X size={15} /></button>
+          </div>
         </div>
-        <div className="history-actions">
-          <button
-            type="button"
-            className="toolbar-btn"
-            onClick={refresh}
-            disabled={loading}
-            title="Làm mới"
-            aria-label="Làm mới lịch sử"
-          >
-            <RefreshCw size={13} strokeWidth={2} />
-          </button>
-          {onClose && (
-            <button
-              type="button"
-              className="toolbar-btn"
-              onClick={onClose}
-              title="Đóng"
-              aria-label="Đóng bảng lịch sử"
-            >
-              <X size={14} strokeWidth={2} />
-            </button>
+        <div className="history-body">
+          {error && <p className="history-error" role="alert">{error}</p>}
+          <div className="history-list">
+            {entries.length === 0 && !loading && <p className="history-empty">Lịch sử sẽ xuất hiện sau khi nội dung được thay đổi.</p>}
+            {groups.map(([start, versions]) => (
+              <section className="history-group" key={start}>
+                <button type="button" className="history-group-trigger" aria-expanded={expandedGroup === start}
+                  onClick={() => setExpandedGroup(expandedGroup === start ? null : start)}>
+                  {expandedGroup === start ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <span className="history-group-label">
+                    <strong>{formatDate(start)}</strong>
+                    <span>{formatTime(start)} – {formatTime(start + GROUP_MS)}</span>
+                  </span>
+                  <span className="history-group-count">{versions.length} bản</span>
+                </button>
+                {expandedGroup === start && (
+                  <ul className="history-version-list">
+                    {versions.map((entry) => (
+                      <li key={entry.id}>
+                        <button type="button" className={`history-version ${selectedId === entry.id ? 'is-selected' : ''}`}
+                          onClick={() => { closeModal(); setSelectedId(entry.id); }} aria-pressed={selectedId === entry.id}>
+                          <span className="history-version-dot" aria-hidden="true" />
+                          <span className="history-version-info">
+                            <span className="history-version-top">
+                              <time className="history-version-time" dateTime={new Date(entry.timestamp).toISOString()}>{formatTime(entry.timestamp)}</time>
+                              {entry.kind === 'restore' && <span className="history-version-badge">Khôi phục</span>}
+                            </span>
+                            <span className="history-version-author">{entry.authors.join(', ') || 'Người dùng không rõ'}</span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ))}
+          </div>
+          {selected && (
+            <section className="history-preview">
+              <div className="history-preview-heading">
+                <div className="history-preview-title">
+                  <strong>Bản xem trước</strong>
+                  <span className="history-preview-meta">
+                    <time dateTime={new Date(selected.timestamp).toISOString()}>{formatTime(selected.timestamp)}</time>
+                    <span>{(selected.size / 1024).toFixed(1)} KB</span>
+                  </span>
+                </div>
+                <button type="button" className="history-expand-btn" onClick={() => setExpandedModal(true)}
+                  disabled={preview === null} title="Xem toàn trang" aria-label="Xem toàn trang">
+                  <Maximize2 size={13} />
+                </button>
+              </div>
+              <div className="history-preview-frame">
+                {preview === null ? (
+                  <p className="history-preview-loading" role={previewError ? 'alert' : undefined}>
+                    {previewError ?? 'Đang tải bản xem trước...'}
+                  </p>
+                ) : (
+                  <HistoryPreviewFrame html={preview} fontId={previewFontId} title="Nội dung phiên bản đã chọn" />
+                )}
+              </div>
+              <button type="button" className="history-restore-btn" onClick={() => void restore()}
+                disabled={preview === null || restoring}>
+                <RotateCcw size={13} /> {restoring ? 'Đang khôi phục...' : 'Khôi phục phiên bản này'}
+              </button>
+            </section>
           )}
         </div>
-      </div>
-
-      <div className="history-body">
-        {entries.length === 0 ? (
-          <p className="history-empty">
-            Chưa có snapshot nào. Server tự động lưu phiên bản khi có thay đổi.
-          </p>
-        ) : (
-          <ul>
-            {entries.map((entry) => (
-              <li key={entry.id} className="history-item">
-                <div className="history-item-meta">
-                  <span className="history-time">{fmtTime(entry.timestamp)}</span>
-                  <span className="history-size">{entry.size} bytes</span>
-                </div>
-                <button
-                  type="button"
-                  className="history-restore-btn"
-                  title="Khôi phục bản này"
-                  disabled={restoring === entry.id}
-                  onClick={() => restore(entry.id)}
-                >
-                  <RotateCcw size={12} strokeWidth={2} />
-                  <span>{restoring === entry.id ? 'Đang nạp' : 'Khôi phục'}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </aside>
+      </aside>
+      {expandedModal && selected && preview !== null && (
+        <HistoryPreviewModal entry={selected} html={preview} fontId={previewFontId} restoring={restoring}
+          onClose={closeModal} onRestore={() => void restore()} />
+      )}
+    </>
   );
 }

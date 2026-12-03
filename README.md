@@ -61,7 +61,7 @@ flowchart LR
 
 | Capability | Implementation |
 | :--- | :--- |
-| **Rich-Text Editing** | Insert, delete, **Bold**, *Italic*, Headings (`H1`, `H2`), Bullet & Ordered Lists via Tiptap v2 + ProseMirror |
+| **Rich-Text Editing** | Insert, delete, **Bold**, *Italic*, Headings (`H1`, `H2`), Bullet & Ordered Lists, and shared left/center/right/justify paragraph alignment via Tiptap v2 + ProseMirror |
 | **Document Outline** | Live Table of Contents sidebar auto-extracted from `H1`/`H2` headings with click-to-jump navigation |
 | **Conflict-Free Merging** | Decentralized `Y.Doc` (`Y.XmlFragment`) guaranteeing replica convergence across concurrent, out-of-order, and duplicate updates |
 | **Local-First Persistence** | Browser `y-indexeddb` plus server file-backed Yjs state keyed by document name |
@@ -69,9 +69,11 @@ flowchart LR
 | **Collaborative Undo / Redo** | Per-user undo/redo stack (`y-prosemirror` `yUndoPlugin`) with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z` |
 | **Offline Simulation** | One-click disconnect/reconnect controls in the status bar with live sync & browser network indicators |
 | **Curated Themes** | 6 self-contained themes (`Light`, `Retro`, `Pastel`, `Dracula`, `Dim`, `Sunset`) persisted in `localStorage` |
-| **Custom Typography** | Editor font switcher (`Default`, `Google Sans`, `Spectral`, `Times New Roman`, `Cambria`, `JetBrains Mono`) |
-| **Snapshot History** | In-memory snapshots on document stores (`MAX_SNAPSHOTS = 50`) with a restore transaction that replaces editor content |
+| **Custom Typography** | Document-wide font synchronized through Yjs, plus shared rich-text font size controls (12–24 px) |
+| **Snapshot History** | Durable versions for text and document-font changes, with contributor names, ten-minute groups, rich-text preview, and restore |
 | **Data Ownership** | Local Markdown download, including while disconnected |
+
+Markdown has no standard block-alignment syntax, so alignment is retained in the collaborative document and version history but omitted from Markdown downloads.
 
 ---
 
@@ -80,7 +82,7 @@ flowchart LR
 | Layer | Technology | Role |
 | :--- | :--- | :--- |
 | **Frontend** | React 18, TypeScript, Vite 5, `lucide-react` | Application shell, theme system, toolbar, and status bar |
-| **Editor Engine** | Tiptap v2 (`@tiptap/react`, `StarterKit`) | Rich-text editing schema and ProseMirror bindings |
+| **Editor Engine** | Tiptap v2 (`@tiptap/react`, `StarterKit`, `TextAlign`) | Rich-text editing schema and ProseMirror bindings |
 | **CRDT Core** | `yjs`, `y-prosemirror` | Distributed state model and per-user undo manager |
 | **Local Storage** | `y-indexeddb` | Offline snapshot and incremental update persistence |
 | **Sync Backend** | `@hocuspocus/server`, `@hocuspocus/provider` | WebSocket relay, document lifecycle hooks, and awareness |
@@ -134,6 +136,7 @@ Or click **Chia sẻ** in the top bar to copy a shareable room link.
 | `pnpm test:unit` | Run Vitest unit & `fast-check` property-based tests |
 | `pnpm test:e2e` | Run Playwright Chromium E2E test suite |
 | `pnpm test:benchmark` | Run live WebSocket benchmarks and write JSON/Markdown reports |
+| `pnpm test:benchmark:scale` | Compare 10, 50, and 100 concurrent rich-text clients |
 
 ---
 
@@ -143,19 +146,24 @@ Or click **Chia sẻ** in the top bar to copy a shareable room link.
 crdt-collaborative-editor/
 ├── client/                         # React + Tiptap web client
 │   ├── src/
-│   │   ├── components/             # Editor, Toolbar, StatusBar, OutlinePanel.tsx, FontPicker.tsx
-│   │   ├── hooks/                  # useCollaboration, useConnectionStatus, useEditorStats, useSessionParams
+│   │   ├── components/             # Editor, Toolbar, StatusBar, HistoryPanel, OutlinePanel, FontPicker
+│   │   ├── hooks/                  # useCollaboration, useDocumentFont, useConnectionStatus, useEditorStats
+│   │   ├── extensions/fontSize.ts  # Shared rich-text font size mark
+│   │   ├── document/fonts.ts       # Shared document font catalog
 │   │   ├── styles/                 # CSS design tokens (tokens.css) & editor layout styles
 │   │   ├── utils/markdown.ts       # Local Markdown export
-│   │   └── theme/                  # Theme/accent registry & ThemeProvider context
+│   │   └── theme/                  # Personal theme registry & ThemeProvider context
 │   └── vite.config.ts              # Vite config + /api proxy to Hocuspocus
 ├── server/                         # Hocuspocus WebSocket & snapshot server
 │   └── src/
 │       ├── index.ts                # Server entry point and metrics timer
 │       ├── createServer.ts         # Hocuspocus hooks, routes, and transport metrics
 │       ├── persistence.ts          # Atomic file-backed Yjs state storage
-│       ├── restore.ts              # CRDT transaction for content restoration
-│       └── history.ts              # In-memory snapshot ring buffer (max 50 per document)
+│       ├── restore.ts              # CRDT transaction for content and font restoration
+│       ├── documentSettings.ts     # Document-wide settings stored in Yjs
+│       ├── historyContent.ts       # Content hashing, author names, safe preview HTML
+│       ├── versionHistory.ts       # Change tracking and version workflow
+│       └── history.ts              # File-backed version history (max 200 per document)
 ├── tests/                          # Automated verification & benchmarks
 │   ├── src/
 │   │   ├── crdt-convergence.test.ts
@@ -164,8 +172,12 @@ crdt-collaborative-editor/
 │   │   ├── server-persistence.test.ts
 │   │   ├── property-based.test.ts
 │   │   ├── history.test.ts
+│   │   ├── scale-benchmark.test.ts
 │   │   └── benchmarks/
 │   │       ├── convergence-benchmark.ts # Entry point and orchestration
+│   │       ├── scale-benchmark.ts   # 10/50/100-client rich-text workload
+│   │       ├── scale-workload.ts    # Paced edits and per-client delivery timing
+│   │       ├── scale-report.ts      # Trial summaries and scale reports
 │   │       ├── runtime.ts           # Isolated server, providers, event-driven waits
 │   │       ├── measurements.ts      # Latency, throughput, traffic, memory/load
 │   │       ├── quality-cases.ts     # Collects grouped conflict scenarios
@@ -211,7 +223,7 @@ pnpm test:e2e
 
 The Chromium suite covers live editing, connection status, formatting, undo/redo,
 disconnect/reconnect, an offline IndexedDB edit surviving reload and merging
-with a second tab, and existing theme, outline, presence, and font behavior.
+with a second tab, history preview and restore, renaming a contributor, and editor font controls.
 
 ### Live WebSocket Benchmarks
 
@@ -230,5 +242,30 @@ Set `BENCHMARK_TRIALS` to change repeated trial count,
 The server runs in a separate process for the benchmark. Each memory workload
 also runs in its own Node process. Values are absolute heap/RSS after forced GC
 with the workload replicas retained; they include the Node runtime. The server stores current Yjs
-state in `server/data/` by default (override with `CRDT_DATA_DIR`). Snapshot
-history is still an in-memory ring buffer and resets when the server restarts.
+state in `server/data/` by default (override with `CRDT_DATA_DIR`). Version history lives in
+`server/data/history/`, retains the latest 200 distinct content states per document, and survives restarts.
+The server records a version after 2.5 seconds of inactivity, or at most every 30 seconds during
+continuous edits. Profile/name changes persist without creating a new content version. The history
+panel groups versions in ten-minute windows and previews a version before restoration.
+Contributor IDs live in browser tab storage and display names live in the shared Yjs document.
+They support renameable attribution for collaboration, but are not an authenticated audit log.
+
+For concurrent rich-text load:
+
+```bash
+pnpm test:benchmark:scale
+```
+
+This runs 10, 50, and 100 WebSocket clients against one shared document, with three fresh-document
+trials per client count. After one warm-up edit per client, each trial submits rich-text edits for
+five seconds at a target rate of 100 edits/s. One edit atomically inserts and formats a token
+(bold, italic, or font size) and writes a delivery marker. The marker lets the benchmark record
+when each remote `Y.Doc` applies the edit without polling the whole document.
+
+The JSON and Markdown reports in `tests/reports/scale-report.*` include receiver latency p50/p95/p99,
+latency until all peers receive each edit, delivered edits/s inside the fixed window, per-trial
+results, scheduler lag, and wire traffic. Set `BENCHMARK_SCALE_CLIENTS` (comma-separated),
+`BENCHMARK_SCALE_TRIALS`, `BENCHMARK_SCALE_DURATION_MS`, or `BENCHMARK_SCALE_RATE` to adjust the run.
+The clients share one Node process and clock, each with its own `Y.Doc` and WebSocket provider;
+delivery markers add instrumentation traffic. Browser rendering and geographically distributed
+clients are outside this benchmark.
