@@ -95,8 +95,16 @@ test('preview, cancel, stale confirmation, explicit review and undo restore work
   await expect(modal.getByRole('button', { name: 'Khôi phục phiên bản này' })).toBeDisabled();
   await expect.poll(() => content(bob)).toBe('Bob changed after preview');
   await modal.getByRole('button', { name: 'Xem lại thay đổi' }).click();
-  await expect(modal.frameLocator('iframe').locator('body')).toHaveText('Original');
-  await modal.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+  await expect(modal).toBeHidden();
+  await expect(panel).toBeHidden();
+  await expect.poll(() => content(page)).toBe('Bob changed after preview');
+  await expect(page.locator('.tiptap-editor')).toBeFocused();
+  await page.getByRole('button', { name: 'Công cụ khác', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
+  await panel.locator('.history-version').last().click();
+  await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
+  await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
   expect(await modal.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await modal.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
   await expect.poll(() => content(page)).toBe('Original');
@@ -167,6 +175,52 @@ test('an unacknowledged online edit is kept separately at the restore boundary',
   Y.applyUpdate(serverCopy, (await new FileDocumentPersistence(directory).load(name))!);
   expect(serverCopy.getXmlFragment('default').toString()).not.toContain('pending online edit');
   serverCopy.destroy();
+});
+
+test('acknowledging an earlier edit does not mark a later unsent edit as synced or follow a restore', async ({ page }) => {
+  const name = `acknowledgement-restore-${Date.now()}`;
+  let holdIncoming = false;
+  let holdOutgoing = false;
+  let heldOutgoing = 0;
+  const incoming: Array<() => void> = [];
+  await page.routeWebSocket('**', (socket) => {
+    const upstream = socket.connectToServer();
+    upstream.onMessage((message) => {
+      if (holdIncoming) incoming.push(() => socket.send(message));
+      else socket.send(message);
+    });
+    socket.onMessage((message) => {
+      if (holdOutgoing) heldOutgoing += 1;
+      else upstream.send(message);
+    });
+  });
+  await open(page, name, 'Alice');
+  await page.locator('.tiptap-editor').fill('Original');
+  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  const original = (await versions(name))[0];
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  holdIncoming = true;
+  await page.locator('.tiptap-editor').press('End');
+  await page.keyboard.insertText(' accepted first');
+  await expect.poll(() => runtime.server.documents.get(name)?.getXmlFragment('default').toString())
+    .toContain('Original accepted first');
+  await expect.poll(() => incoming.length).toBeGreaterThan(0);
+  holdOutgoing = true;
+  await page.keyboard.insertText(' pending second');
+  expect(heldOutgoing).toBeGreaterThan(0);
+  holdIncoming = false;
+  incoming.splice(0).forEach((deliver) => deliver());
+  expect((await restore(name, original.id)).ok).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Tài liệu đã được khôi phục' })).toBeVisible();
+  await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
+  const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+  const recovered = new Y.Doc();
+  try {
+    Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
+    expect(recovered.getXmlFragment('default').toString()).toContain('Original accepted first pending second');
+  } finally { recovered.destroy(); }
 });
 
 test('a partial-save warning survives the editor switching to the restored document', async ({ page }) => {

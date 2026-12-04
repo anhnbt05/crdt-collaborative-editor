@@ -4,7 +4,9 @@ Preview là snapshot chỉ đọc, ghi rõ thời điểm. Restore cần xác nh
 
 Mốc kiểm tra restore là token do preview trả về cho đúng tài liệu. Thay đổi nội dung, định dạng hoặc font làm token cũ hết hiệu lực; presence và đổi tên hiển thị không làm token cũ đi. Token không sống qua restart server. Server kiểm tra lại sau I/O sao lưu, rồi chặn các update cũ ngay tại thời điểm apply trong khi lưu trạng thái mới. Hai restore cùng token chỉ có tối đa một thành công, kể cả đích có nội dung giống nhau. Giao diện báo conflict, giữ preview và yêu cầu **Xem lại thay đổi** trước một lần xác nhận mới; không tự thử lại.
 
-API từ chối trước mutation với HTTP 409 và `{ok:false, applied:false, error}`: `missing-or-invalid-precondition`, `stale-preview`, `snapshot-not-found` hoặc `restore-generation-exhausted`. Lỗi contract vẫn có reason riêng. Quy tắc giống nhau với tài liệu đã tải và unloaded. Preview mới được lấy chủ động sau khi người dùng xem lại tài liệu chung.
+API từ chối trước mutation với HTTP 409 và `{ok:false, applied:false, error}`: `missing-or-invalid-precondition`, `stale-preview`, `snapshot-not-found` hoặc `restore-generation-exhausted`. Lỗi contract vẫn có reason riêng. Quy tắc giống nhau với tài liệu đã tải và unloaded. **Xem lại thay đổi** đóng preview/lịch sử và đưa focus về tài liệu chung; người dùng mở lại lịch sử, chọn snapshot để lấy preview mới trước khi xác nhận tiếp.
+
+Dấu vân tay nội dung dùng cấu trúc node, thuộc tính, text/mark và font, không dùng chuỗi XML có thể nhầm văn bản chứa thẻ với định dạng thật. Snapshot cũ vẫn đọc được; lần lưu đầu sau nâng cấp có thể tạo thêm một snapshot vì định dạng hash đã đổi.
 
 Mỗi restore được lưu tăng mốc restore do server quản lý. Mốc và state được ghi cùng một file atomic. Trong lúc chuẩn bị commit, các connection cũ chuyển read-only; khi commit, server đóng chúng với mã 4410, reason `document-restored`, trước khi phát nội dung mới. Incoming message đang chờ cũng phải qua kiểm tra mốc; metadata CRDT không thể sửa mốc. Reconnect sai/thiếu mốc bị đóng 4410, reason `restore-generation-mismatch`, trước initial sync. [Hợp đồng protocol 2](compatibility.md) quy định baseline và rollout.
 

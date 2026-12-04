@@ -86,6 +86,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     quarantineSave.current = null;
     const markDisconnected = () => {
       accepted = false;
+      if (providerRef.current) providerRef.current.isConnected = false;
       setStatus('disconnected');
       setIsSynced(false);
       setConnectedUsers([]);
@@ -146,6 +147,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
           if (status === 'connected') setStatus('connected');
           else if (status === 'connecting') {
             accepted = false;
+            if (providerRef.current) providerRef.current.isConnected = false;
             setStatus('connecting');
             setIsSynced(false);
           } else markDisconnected();
@@ -177,6 +179,8 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
           });
         },
       });
+      // Hocuspocus 2 starts true; pre-open queued updates would be counted again by initial sync.
+      provider.isConnected = false;
       providerRef.current = provider;
       provider.setAwarenessField('user', latestUserRef.current);
       const trackLocalEdit = (_update: Uint8Array, origin: unknown) => {

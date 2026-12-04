@@ -55,6 +55,53 @@ describe('version history', () => {
     doc.destroy();
   });
 
+  it('rejects literal markup edits after preview and preserves their exact pre-restore snapshot', async () => {
+    const service = new VersionHistoryService(new FileDocumentPersistence(directory), history);
+    const doc = new Y.Doc();
+    try {
+      await service.load('literal-markup', doc);
+      seedRichDocument(doc, [{ text: 'historical target' }]);
+      await service.save('literal-markup', doc);
+      const targetId = (await history.list('literal-markup'))[0].id;
+      doc.transact(() => {
+        doc.getXmlFragment('default').delete(0, 1);
+        seedRichDocument(doc, [{ text: 'x' }]);
+        firstParagraphText(doc).format(0, 1, { bold: {} });
+      });
+      await service.save('literal-markup', doc);
+      const selected = await service.preview('literal-markup', targetId, doc);
+      const formattedXml = doc.getXmlFragment('default').toString();
+      doc.transact(() => {
+        doc.getXmlFragment('default').delete(0, 1);
+        seedRichDocument(doc, [{ text: '<bold>x</bold>' }]);
+      });
+      expect(doc.getXmlFragment('default').toString()).toBe(formattedXml);
+      await expect(service.restore('literal-markup', targetId, doc, 'alice', CURRENT_CONTRACT, selected.precondition))
+        .rejects.toMatchObject({ reason: 'stale-preview' });
+      const reviewed = await service.preview('literal-markup', targetId, doc);
+      expect(reviewed.precondition).not.toBe(selected.precondition);
+      await service.restore('literal-markup', targetId, doc, 'alice', CURRENT_CONTRACT, reviewed.precondition);
+      const beforeRestore = (await history.list('literal-markup'))[1];
+      expect(renderHistoryPreview((await history.getUpdate('literal-markup', beforeRestore.id))!).html)
+        .toBe('<p>&lt;bold&gt;x&lt;/bold&gt;</p>');
+      const backupPreview = await service.preview('literal-markup', beforeRestore.id, doc);
+      await service.restore('literal-markup', beforeRestore.id, doc, 'alice', CURRENT_CONTRACT, backupPreview.precondition);
+      expect(firstParagraphText(doc).toDelta()).toEqual([{ insert: '<bold>x</bold>' }]);
+    } finally { doc.destroy(); }
+  });
+
+  it('hashes equivalent formatting independently of attribute key insertion order', () => {
+    const first = new Y.Doc();
+    const second = new Y.Doc();
+    try {
+      seedRichDocument(first, [{ text: 'same' }]);
+      seedRichDocument(second, [{ text: 'same' }]);
+      firstParagraphText(first).format(0, 4, { bold: {}, fontSize: { size: 18 } });
+      firstParagraphText(second).format(0, 4, { fontSize: { size: 18 }, bold: {} });
+      expect(contentHash(first)).toBe(contentHash(second));
+    } finally { first.destroy(); second.destroy(); }
+  });
+
   it('returns no snapshot for an unknown id or document', async () => {
     expect(await history.getUpdate('doc-a', 'missing')).toBeUndefined();
     expect(await history.list('other')).toEqual([]);

@@ -1,14 +1,27 @@
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
-import { DEFAULT_FONT_ID, documentFontId } from './documentSettings';
+import { documentFontId } from './documentSettings';
 
 const PROFILE_MAP = 'userProfiles';
 
+function contentNode(node: Y.XmlElement | Y.XmlText | Y.XmlHook): unknown {
+  if (node instanceof Y.XmlText) return ['text', node.toDelta()];
+  if (node instanceof Y.XmlElement) {
+    return ['element', node.nodeName, node.getAttributes(), node.toArray().map(contentNode)];
+  }
+  return ['hook', node.hookName, node.toJSON()];
+}
+
 export function contentHash(document: Y.Doc): string {
-  const hash = createHash('sha256').update(document.getXmlFragment('default').toString());
-  const fontId = documentFontId(document);
-  if (fontId !== DEFAULT_FONT_ID) hash.update('\0').update(fontId);
-  return hash.digest('hex');
+  // XML toString does not escape literal text, so it cannot distinguish text from formatting.
+  const content = [document.getXmlFragment('default').toArray().map(contentNode), documentFontId(document)];
+  const serialized = JSON.stringify(content, (_key, value) => {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+    }
+    return value;
+  });
+  return createHash('sha256').update(serialized).digest('hex');
 }
 
 export function authorNames(document: Y.Doc, ids: string[]): string[] {

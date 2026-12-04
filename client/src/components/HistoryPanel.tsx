@@ -24,7 +24,6 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [review, setReview] = useState(0);
   const [restoreFailure, setRestoreFailure] = useState<string | null>(null);
   const [reviewRequired, setReviewRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,7 +107,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
         }
       });
     return () => controller.abort();
-  }, [docName, selectedId, review]);
+  }, [docName, selectedId]);
 
   const groups = useMemo(() => {
     const grouped = new Map<number, HistoryEntry[]>();
@@ -127,6 +126,11 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
   const previewError = previewFailure?.id === selectedId ? previewFailure.message : null;
   const closeModal = useCallback(() => { setExpandedModal(false); setConfirming(false); }, []);
   const requestRestore = () => { setExpandedModal(true); setConfirming(true); };
+  const reviewLiveDocument = () => {
+    closeModal();
+    onClose();
+    document.querySelector<HTMLElement>('.tiptap-editor')?.focus();
+  };
 
   const restore = async () => {
     if (!selected || !previewResult || previewResult.id !== selected.id || restoring || reviewRequired || !confirming) return;
@@ -236,7 +240,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
                 )}
               </div>
               {restoreFailure && <p className="history-error" role="alert">{restoreFailure}</p>}
-              {reviewRequired && <button type="button" className="history-restore-btn" onClick={() => setReview((value) => value + 1)}>Xem lại thay đổi</button>}
+              {reviewRequired && <button type="button" className="history-restore-btn" onClick={reviewLiveDocument}>Xem lại thay đổi</button>}
               <button type="button" className="history-restore-btn" onClick={requestRestore}
                 disabled={preview === null || restoring || reviewRequired}>
                 <RotateCcw size={13} /> {restoring ? 'Đang khôi phục...' : 'Khôi phục phiên bản này'}
@@ -248,7 +252,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
       {expandedModal && selected && preview !== null && (
         <HistoryPreviewModal entry={selected} html={preview} fontId={previewFontId} restoring={restoring}
           confirming={confirming} error={restoreFailure} reviewRequired={reviewRequired}
-          onReview={() => setReview((value) => value + 1)} onCancel={() => setConfirming(false)} onConfirm={() => void restore()}
+          onReview={reviewLiveDocument} onCancel={() => setConfirming(false)} onConfirm={() => void restore()}
           onClose={closeModal} onRestore={requestRestore} />
       )}
     </>

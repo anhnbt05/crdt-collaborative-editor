@@ -566,9 +566,9 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.history-empty')).toContainText('Chưa có phiên bản');
 
     await editor.fill('Phiên bản tự lưu đầu tiên');
-    await expect(page.locator('.history-version')).toHaveCount(1, { timeout: 15000 });
+    await expect(page.locator('.history-count')).toHaveText('1', { timeout: 15000 });
     await editor.fill('Phiên bản tự lưu thứ hai');
-    await expect(page.locator('.history-version')).toHaveCount(2, { timeout: 15000 });
+    await expect(page.locator('.history-count')).toHaveText('2', { timeout: 15000 });
   });
 
   test('xem trước, đổi tên người sửa và khôi phục phiên bản', async ({ page }) => {
