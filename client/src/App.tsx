@@ -3,6 +3,7 @@ import { ThemeProvider } from './theme/ThemeContext';
 import { useSessionParams } from './hooks/useSessionParams';
 import AppHeader from './components/AppHeader';
 import Editor from './components/Editor';
+import { useAppUpdate } from './hooks/useAppUpdate';
 
 function Workspace() {
   const { userId, userName, docName, renameUser, switchDoc, buildShareUrl } = useSessionParams();
@@ -14,6 +15,7 @@ function Workspace() {
     await guard();
     if (reloadGuard.current !== guard) throw new Error('Tài liệu đã thay đổi. Hãy thử cập nhật lại.');
   }, []);
+  const appUpdate = useAppUpdate(beforeReload);
 
   return (
     <div className="app-shell">
@@ -23,10 +25,10 @@ function Workspace() {
         onRenameUser={renameUser}
         onSwitchDoc={switchDoc}
         onCopyShareUrl={buildShareUrl}
-        onBeforeReload={beforeReload}
+        appUpdate={appUpdate}
       />
       <main className="app-main">
-        <Editor key={docName} userId={userId} userName={userName} docName={docName} onReloadGuardChange={setReloadGuard} />
+        <Editor key={docName} userId={userId} userName={userName} docName={docName} onReloadGuardChange={setReloadGuard} appUpdate={appUpdate} />
       </main>
     </div>
   );

@@ -9,6 +9,7 @@ Trình soạn thảo văn bản cộng tác thời gian thực, hỗ trợ chỉ
 - Lưu nội dung vào IndexedDB, tiếp tục chỉnh sửa khi mất kết nối.
 - Hoàn tác thao tác cá nhân; xem trước và khôi phục lịch sử phiên bản.
 - Mục lục tài liệu, xuất Markdown, giao diện responsive và PWA hỗ trợ tải lại offline.
+- Kiểm tra tương thích protocol/schema; cách ly và sao lưu đầy đủ bản nháp không tương thích.
 
 ## Chạy dự án
 
@@ -37,6 +38,7 @@ Client dùng React và Tiptap/ProseMirror để soạn thảo trên một bản 
 ```text
 client/     Giao diện, editor, hooks, theme và cấu hình PWA
 server/     Đồng bộ WebSocket, lưu trữ tài liệu và API lịch sử
+shared/     Hợp đồng tương thích dùng chung giữa client và server
 tests/      Unit tests, property-based tests, E2E và benchmark
 ```
 
@@ -86,6 +88,6 @@ Nhấn logo để xem và sao chép phiên bản ứng dụng. Release lấy t�
 
 PWA thông báo khi có bản mới và chỉ tải lại sau khi người dùng chọn **Cập nhật** và bản nháp đã được ghi vào IndexedDB. **Để sau** giữ phiên hiện tại; có thể mở lại từ logo có chấm thông báo. Một tab cập nhật không tự tải lại các tab khác. Kiểm tra bản mới diễn ra mỗi phút và khi cửa sổ được focus/kết nối lại. Server phục vụ `sw.js` nên dùng `Cache-Control: no-cache` để trình duyệt phát hiện bản mới; giữ các asset có hash của bản cũ trong lúc còn tab cũ đang mở.
 
-Cơ chế này bảo vệ việc tải lại ứng dụng; kiểm tra tương thích schema giữa các phiên bản editor thuộc issue #8. Người đang dùng các build phát hành trước khi có luồng cập nhật này vẫn tuân theo behavior của build cũ cho tới lần tải lại đầu tiên.
+Server kiểm tra protocol/schema trước khi nhận thay đổi, độc lập với release/build của ứng dụng. Các tab trước issue #8 chưa gửi metadata phải tải app mới để cộng tác. Bản nháp local chưa rõ schema hoặc không tương thích được giữ riêng, có thể tải sao lưu Yjs đầy đủ; không tự nhập lại sau reload. Xem [hợp đồng tương thích và hướng dẫn phục hồi](docs/compatibility.md) trước khi triển khai hoặc thay đổi schema.
 
 Tên người tham gia phục vụ hiển thị và ghi nhận tác giả, chưa phải cơ chế xác thực. Định dạng căn lề được giữ trong tài liệu và lịch sử nhưng không được xuất sang Markdown.

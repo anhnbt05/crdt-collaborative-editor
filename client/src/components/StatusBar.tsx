@@ -41,14 +41,14 @@ export default function StatusBar({
           <span>{statusLabels[status]}</span>
         </span>
 
-        {isSynced && status === 'connected' && (
+        {isSynced && !hasPendingLocalChanges && status === 'connected' && (
           <span className="sync-badge">
             <Check size={12} strokeWidth={2.5} />
             <span>Đã đồng bộ</span>
           </span>
         )}
 
-        {hasPendingLocalChanges && status !== 'connected' && (
+        {hasPendingLocalChanges && (
           <span className="sync-badge" role="status">Đang lưu cục bộ (chờ đồng bộ)</span>
         )}
 

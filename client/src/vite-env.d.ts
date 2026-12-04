@@ -6,6 +6,8 @@ declare const __APP_RELEASE__: {
   development: boolean;
 };
 
+declare const __COLLABORATION_CONTRACT__: import('../../shared/compatibility').CollaborationContract;
+
 interface ImportMetaEnv {
   readonly VITE_COLLABORATION_URL?: string;
 }

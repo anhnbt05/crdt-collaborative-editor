@@ -1,0 +1,153 @@
+import * as Y from 'yjs';
+import { IndexeddbPersistence } from 'y-indexeddb';
+import { CollaborationContract, readContract, sameContract } from '../../../shared/compatibility';
+
+export interface DraftReference {
+  database: string;
+  contract: CollaborationContract | null;
+  quarantined?: boolean;
+  verified?: boolean;
+}
+
+interface DraftRegistry {
+  active: DraftReference;
+  archived: DraftReference[];
+  legacyAcknowledged: boolean;
+}
+
+function readReference(value: unknown): DraftReference {
+  if (!value || typeof value !== 'object' || !('database' in value) || typeof value.database !== 'string' ||
+    !('contract' in value) || !readContract(value.contract)) throw new Error('Thông tin bản nháp không hợp lệ. Dữ liệu vẫn được giữ trên thiết bị.');
+  return {
+    database: value.database, contract: readContract(value.contract),
+    quarantined: 'quarantined' in value && value.quarantined === true,
+    verified: 'verified' in value && value.verified === true,
+  };
+}
+
+function updateRegistry(name: string, update: (current: DraftRegistry | null) => DraftRegistry): Promise<DraftRegistry> {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open('crdt-editor-draft-registry', 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore('documents');
+    opening.onerror = () => reject(new Error('Không mở được nơi lưu bản nháp trên thiết bị.'));
+    opening.onblocked = () => reject(new Error('Nơi lưu bản nháp đang được tab khác sử dụng. Hãy thử lại.'));
+    opening.onsuccess = () => {
+      const db = opening.result;
+      const transaction = db.transaction('documents', 'readwrite');
+      const store = transaction.objectStore('documents');
+      let next: DraftRegistry;
+      let failure: unknown;
+      const request = store.get(name);
+      request.onsuccess = () => {
+        try {
+          const stored = request.result as DraftRegistry | undefined;
+          const current = stored ? {
+            active: readReference(stored.active),
+            archived: stored.archived.map(readReference),
+            legacyAcknowledged: stored.legacyAcknowledged === true,
+          } : null;
+          next = update(current);
+          store.put(next, name);
+        } catch (error) {
+          failure = error;
+          transaction.abort();
+        }
+      };
+      transaction.oncomplete = () => { db.close(); resolve(next); };
+      transaction.onabort = transaction.onerror = () => {
+        db.close();
+        reject(failure ?? new Error('Không lưu được thông tin bản nháp trên thiết bị.'));
+      };
+    };
+  });
+}
+
+async function hydrate(database: string) {
+  const document = new Y.Doc();
+  const persistence = new IndexeddbPersistence(database, document);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      persistence.whenSynced,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Chưa đọc được bản nháp trên thiết bị. Hãy thử lại.')), 8000);
+      }),
+    ]);
+    return { document, persistence };
+  } catch (error) {
+    await persistence.destroy();
+    document.destroy();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function openLocalDraft(name: string, contract: CollaborationContract, fresh = false) {
+  const registry = await updateRegistry(name, (current) => {
+    if (current && !fresh) return current;
+    return {
+      active: { database: `crdt-editor-document:${crypto.randomUUID()}`, contract },
+      archived: current ? [...current.archived, current.active] : [],
+      legacyAcknowledged: fresh,
+    };
+  });
+  // Hydrate raw Yjs only. Unknown content must never be attached to Tiptap.
+  const legacy = await hydrate(name);
+  const hasLegacy = Y.encodeStateVector(legacy.document).length > 1;
+  await legacy.persistence.destroy();
+  legacy.document.destroy();
+  const active = await hydrate(registry.active.database);
+  const blocked = !!registry.active.quarantined || !sameContract(registry.active.contract!, contract) ||
+    (hasLegacy && !registry.legacyAcknowledged);
+  const backups: DraftReference[] = [...registry.archived];
+  if (hasLegacy) backups.push({ database: name, contract: null });
+  if (blocked) backups.push(registry.active);
+  return {
+    ...active,
+    reference: registry.active,
+    blocked,
+    backups,
+    verify: () => updateRegistry(name, (current) => {
+      if (!current) throw new Error('Không tìm thấy thông tin bản nháp.');
+      return current.active.database === registry.active.database
+        ? { ...current, active: { ...current.active, verified: true } }
+        : current;
+    }),
+    quarantine: () => updateRegistry(name, (current) => {
+      if (!current) throw new Error('Không tìm thấy thông tin bản nháp.');
+      return current.active.database === registry.active.database
+        ? { ...current, active: { ...current.active, quarantined: true } }
+        : current;
+    }),
+    close: async () => { await active.persistence.destroy(); active.document.destroy(); },
+  };
+}
+
+export type LocalDraft = Awaited<ReturnType<typeof openLocalDraft>>;
+
+export async function encodeDraftBackup(docName: string, reference: DraftReference, liveDocument?: Y.Doc): Promise<string> {
+  const stored = liveDocument ? null : await hydrate(reference.database);
+  try {
+    let binary = '';
+    const document = liveDocument ?? stored!.document;
+    for (const byte of Y.encodeStateAsUpdate(document)) binary += String.fromCharCode(byte);
+    return JSON.stringify({ format: 'crdt-editor-backup-v1', docName, contract: reference.contract, update: btoa(binary) });
+  } finally {
+    if (stored) {
+      await stored.persistence.destroy();
+      stored.document.destroy();
+    }
+  }
+}
+
+export async function downloadDraftBackup(docName: string, reference: DraftReference, liveDocument?: Y.Doc): Promise<void> {
+  const data = await encodeDraftBackup(docName, reference, liveDocument);
+  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'crdt-editor-draft-backup.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+

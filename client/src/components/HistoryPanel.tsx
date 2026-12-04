@@ -126,7 +126,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
       const response = await fetch('/api/history/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName, id: selected.id, userId }),
+        body: JSON.stringify({ docName, id: selected.id, userId, contract: __COLLABORATION_CONTRACT__ }),
       });
       if (!response.ok || !(await response.json() as { applied: boolean }).applied) {
         throw new Error('Không thể khôi phục phiên bản đã chọn');

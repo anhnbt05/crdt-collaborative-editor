@@ -1,4 +1,27 @@
+.editor-session {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.draft-recovery {
+  flex-shrink: 0;
+  padding: 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-chrome);
+  color: var(--text-primary);
+}
+
+.draft-recovery h2 { margin: 0 0 8px; font-size: 15px; }
+.draft-recovery p { margin: 8px 0; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.draft-recovery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.draft-recovery-actions button { min-height: 44px; max-width: 100%; white-space: normal; }
+.draft-recovery [role='alert'] { color: var(--status-offline); }
+
 .editor-shell {
+  flex: 1;
   display: flex;
   flex-direction: column;
   height: 100%;

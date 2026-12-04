@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
@@ -17,15 +17,69 @@ import { FontSize } from '../extensions/fontSize';
 import { useDocumentFont } from '../hooks/useDocumentFont';
 import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../document/fonts';
+import { downloadDraftBackup } from '../utils/localDraft';
+import type { useAppUpdate } from '../hooks/useAppUpdate';
 
 interface EditorProps {
   userId: string;
   userName: string;
   docName: string;
   onReloadGuardChange: (guard: (() => Promise<void>) | null) => void;
+  appUpdate: ReturnType<typeof useAppUpdate>;
 }
 
-export default function Editor({ userId, userName, docName, onReloadGuardChange }: EditorProps) {
+export default function Editor({ userId, userName, docName, onReloadGuardChange, appUpdate }: EditorProps) {
+  const collaboration = useCollaboration({ docName, userId, userName });
+  const { prepareForReload, compatibility, backups, problem, error } = collaboration;
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onReloadGuardChange(prepareForReload);
+    return () => onReloadGuardChange(null);
+  }, [onReloadGuardChange, prepareForReload]);
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setActionError(null);
+    try { await action(); }
+    catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Không thực hiện được. Hãy thử lại.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="editor-session">
+      {(compatibility === 'blocked' || backups.length > 0) && (
+        <section className="draft-recovery" aria-label="Bảo vệ bản nháp">
+          <h2>{compatibility === 'blocked' ? (problem === 'server' ? 'Cần cập nhật để tiếp tục' : 'Bản nháp cần được giữ riêng') : 'Bản nháp cũ vẫn được giữ'}</h2>
+          <p>{problem === 'server'
+            ? 'Bản ứng dụng này không còn phù hợp với tài liệu. Chỉnh sửa và đồng bộ đã dừng. Hãy cập nhật ứng dụng; bản nháp của bạn được giữ riêng.'
+            : 'Bản nháp cũ chưa được nhập vào tài liệu chung. Bạn có thể tải bản sao lưu đầy đủ để phục hồi sau.'}</p>
+          <div className="draft-recovery-actions">
+            {backups.map((backup, index) => (
+              <button type="button" className="release-copy-btn" key={backup.database} disabled={busy}
+                onClick={() => void run(() => downloadDraftBackup(docName, backup,
+                  backup.database === collaboration.activeDraft?.database ? collaboration.ydoc ?? undefined : undefined))}>Tải bản sao lưu {index + 1}</button>
+            ))}
+            {compatibility === 'blocked' && problem !== 'storage' && (
+              <button type="button" className="release-copy-btn" disabled={busy || appUpdate.updating}
+                onClick={() => void run(collaboration.openServerCopy)}>Mở bản trên máy chủ</button>
+            )}
+            {compatibility === 'blocked' && (
+              <button type="button" className="release-update-btn" disabled={busy || appUpdate.updating}
+                onClick={() => void appUpdate.update()}>{appUpdate.updating ? 'Đang lưu và cập nhật…' : 'Cập nhật ứng dụng'}</button>
+            )}
+          </div>
+          {(error || actionError || appUpdate.error) && <p role="alert">{actionError || error || appUpdate.error}</p>}
+        </section>
+      )}
+      {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider
+        ? <EditorWorkspace userId={userId} userName={userName} docName={docName} collaboration={collaboration} />
+        : compatibility === 'checking' && <div className="editor-loading" role="status">Đang kiểm tra tài liệu… Cần kết nối cho lần mở đầu tiên.</div>}
+    </div>
+  );
+}
+
+function EditorWorkspace({ userId, userName, docName, collaboration }: Pick<EditorProps, 'userId' | 'userName' | 'docName'> & {
+  collaboration: ReturnType<typeof useCollaboration>;
+}) {
   const { outlineOpen, historyOpen, isCompact, toggleDrawer, closeDrawer, closeDrawers } = useEditorDrawers();
   const isBrowserOnline = useConnectionStatus();
   const {
@@ -38,14 +92,8 @@ export default function Editor({ userId, userName, docName, onReloadGuardChange 
     userColor,
     disconnect,
     reconnect,
-    prepareForReload,
-  } = useCollaboration({ docName, userId, userName });
+  } = collaboration;
   const { fontId, setDocumentFont } = useDocumentFont(ydoc);
-
-  useEffect(() => {
-    onReloadGuardChange(prepareForReload);
-    return () => onReloadGuardChange(null);
-  }, [onReloadGuardChange, prepareForReload]);
 
   const editor = useEditor(
     {

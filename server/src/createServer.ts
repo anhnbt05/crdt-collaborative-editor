@@ -12,6 +12,8 @@ import { resolve } from 'node:path';
 import { FileHistoryStore } from './history';
 import { DocumentPersistence, FileDocumentPersistence } from './persistence';
 import { VersionHistoryService } from './versionHistory';
+import { BASELINE_CONTRACT, CollaborationContract, CompatibilityError, readContract, readContractParameters, requireContract } from '../../shared/compatibility';
+import { DocumentContracts } from './documentContracts';
 
 export interface ServerMetrics {
   totalConnections: number;
@@ -66,8 +68,8 @@ function byteLength(message: unknown): number {
   return 0;
 }
 
-function replyJson(response: ServerResponse, body: unknown): never {
-  response.writeHead(200, { 'Content-Type': 'application/json' });
+function replyJson(response: ServerResponse, body: unknown, status = 200): never {
+  response.writeHead(status, { 'Content-Type': 'application/json' });
   response.end(JSON.stringify(body));
   // Hocuspocus uses a falsy rejection to skip its default HTTP response.
   throw undefined;
@@ -76,6 +78,7 @@ function replyJson(response: ServerResponse, body: unknown): never {
 export interface ServerRuntime {
   server: Hocuspocus;
   metrics: ServerMetrics;
+  contracts: DocumentContracts;
 }
 
 export interface CreateServerOptions {
@@ -84,14 +87,20 @@ export interface CreateServerOptions {
   quiet?: boolean;
   stopOnSignals?: boolean;
   persistence?: DocumentPersistence;
+  dataDirectory?: string;
 }
 
 /** Create a Hocuspocus instance with transport-level counters attached to every WebSocket. */
 export function createServer(options: CreateServerOptions = {}): ServerRuntime {
   const metrics = createMetrics();
-  const dataDirectory = resolve(process.env.CRDT_DATA_DIR ?? 'data');
+  const dataDirectory = resolve(options.dataDirectory ?? process.env.CRDT_DATA_DIR ?? 'data');
   const persistence = options.persistence ?? new FileDocumentPersistence(dataDirectory);
-  const versions = new VersionHistoryService(persistence, new FileHistoryStore(resolve(dataDirectory, 'history')));
+  const contracts = new DocumentContracts(dataDirectory);
+  const validateContract = (contract: CollaborationContract | null, name: string) => {
+    requireContract(contract, BASELINE_CONTRACT);
+    requireContract(contract, contracts.get(name));
+  };
+  const versions = new VersionHistoryService(persistence, new FileHistoryStore(resolve(dataDirectory, 'history')), (name) => contracts.get(name));
   const server = new Hocuspocus({
     port: options.port ?? 1234,
     address: options.address ?? '127.0.0.1',
@@ -101,10 +110,30 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     maxDebounce: 30000,
 
     async onConnect(data: onConnectPayload) {
+      const contract = readContractParameters(data.requestParameters);
+      validateContract(contract, data.documentName);
       metrics.totalConnections += 1;
       metrics.activeConnections += 1;
       const userId = data.requestParameters.get('userId');
-      return { userId: userId && userId.length <= 100 ? userId : undefined };
+      return { userId: userId && userId.length <= 100 ? userId : undefined, contract };
+    },
+
+    async beforeHandleMessage({ context, documentName }) {
+      validateContract(context.contract, documentName);
+    },
+
+    async connected({ connectionInstance: connection, documentName, context }) {
+      const send = connection.send.bind(connection);
+      connection.send = (message: Uint8Array) => {
+        try {
+          validateContract(context.contract, documentName);
+        } catch (error) {
+          connection.close(error instanceof CompatibilityError ? error : new CompatibilityError('contract-unavailable'));
+          return;
+        }
+        send(message);
+      };
+      connection.sendStateless(JSON.stringify({ type: 'compatibility', contract: contracts.get(documentName) }));
     },
 
     async onListen({ instance }) {
@@ -171,13 +200,21 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         const docName = typeof body.docName === 'string' ? body.docName : 'default-doc';
         const id = typeof body.id === 'string' ? body.id : '';
         const userId = typeof body.userId === 'string' && body.userId.length <= 100 ? body.userId : '';
-        const bytes = await versions.restore(docName, id, instance.documents.get(docName), userId);
+        let bytes: number | undefined;
+        try {
+          const contract = readContract(body.contract);
+          validateContract(contract, docName);
+          bytes = await versions.restore(docName, id, instance.documents.get(docName), userId, contract);
+        } catch (error) {
+          if (error instanceof CompatibilityError) replyJson(response, { ok: false, error: error.reason }, 409);
+          throw error;
+        }
         if (bytes !== undefined) metrics.persistenceBytesWritten += bytes;
         replyJson(response, { ok: true, applied: bytes !== undefined });
       }
     },
   });
 
-  return { server, metrics };
+  return { server, metrics, contracts };
 }
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, ChevronDown, Link2, Pencil } from 'lucide-react';
 import ThemePicker from './ThemePicker';
 import AppVersion from './AppVersion';
+import type { useAppUpdate } from '../hooks/useAppUpdate';
 
 interface AppHeaderProps {
   userName: string;
@@ -9,7 +10,7 @@ interface AppHeaderProps {
   onRenameUser: (nextName: string) => void;
   onSwitchDoc: (nextDoc: string) => void;
   onCopyShareUrl: () => string;
-  onBeforeReload: () => Promise<void>;
+  appUpdate: ReturnType<typeof useAppUpdate>;
 }
 
 export default function AppHeader({
@@ -18,7 +19,7 @@ export default function AppHeader({
   onRenameUser,
   onSwitchDoc,
   onCopyShareUrl,
-  onBeforeReload,
+  appUpdate,
 }: AppHeaderProps) {
   const [editingDoc, setEditingDoc] = useState(false);
   const [draftDoc, setDraftDoc] = useState(docName);
@@ -76,7 +77,7 @@ export default function AppHeader({
   return (
     <header className={headerClasses}>
       <div className="header-left">
-        <AppVersion beforeReload={onBeforeReload} />
+        <AppVersion update={appUpdate} />
         <div className="header-breadcrumb">
           <span className="brand-title">CRDT Editor</span>
           <span className="header-divider">/</span>

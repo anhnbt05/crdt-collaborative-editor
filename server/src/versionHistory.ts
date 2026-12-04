@@ -4,6 +4,7 @@ import { authorNames, contentHash, renderHistoryPreview } from './historyContent
 import { DocumentPersistence } from './persistence';
 import { restoreEditorContent } from './restore';
 import { DEFAULT_FONT_ID, documentFontId } from './documentSettings';
+import { BASELINE_CONTRACT, CollaborationContract, readContract, requireContract } from '../../shared/compatibility';
 
 export class VersionHistoryService {
   private readonly observedHashes = new Map<string, string>();
@@ -13,6 +14,7 @@ export class VersionHistoryService {
   constructor(
     private readonly persistence: DocumentPersistence,
     private readonly history: FileHistoryStore,
+    private readonly contractFor: (name: string) => Readonly<CollaborationContract> = () => BASELINE_CONTRACT,
   ) {}
 
   private async serialize<T>(name: string, task: () => Promise<T>): Promise<T> {
@@ -57,7 +59,7 @@ export class VersionHistoryService {
         await this.persistence.store(name, state);
         if (document.getXmlFragment('default').length > 0 || documentFontId(document) !== DEFAULT_FONT_ID ||
           (await this.history.list(name)).length > 0) {
-          await this.history.record({ docName: name, update: state, contentHash: hash, authorIds: [...authors] });
+          await this.history.record({ docName: name, update: state, contentHash: hash, authorIds: [...authors], contract: this.contractFor(name) });
         }
       } catch (error) {
         const pending = this.pendingAuthors.get(name) ?? new Set<string>();
@@ -95,8 +97,11 @@ export class VersionHistoryService {
     return update ? { found: true, ...renderHistoryPreview(update) } : { found: false };
   }
 
-  async restore(name: string, id: string, document: Y.Doc | undefined, userId: string): Promise<number | undefined> {
+  async restore(name: string, id: string, document: Y.Doc | undefined, userId: string, clientContract: CollaborationContract | null): Promise<number | undefined> {
     return this.serialize(name, async () => {
+      requireContract(clientContract, this.contractFor(name));
+      const entry = (await this.history.list(name)).find((item) => item.id === id);
+      if (entry) requireContract(readContract(entry.contract ?? BASELINE_CONTRACT), this.contractFor(name));
       const update = await this.history.getUpdate(name, id);
       if (!update || !document) return undefined;
       const previousState = Y.encodeStateAsUpdate(document);
@@ -105,7 +110,10 @@ export class VersionHistoryService {
         update: previousState,
         contentHash: contentHash(document),
         authorIds: [...(this.pendingAuthors.get(name) ?? [])],
+        contract: this.contractFor(name),
       });
+      requireContract(clientContract, this.contractFor(name));
+      requireContract(readContract(entry?.contract ?? BASELINE_CONTRACT), this.contractFor(name));
       restoreEditorContent(document, update);
       this.pendingAuthors.delete(name);
       this.observedHashes.set(name, contentHash(document));
@@ -117,6 +125,7 @@ export class VersionHistoryService {
         contentHash: contentHash(document),
         authorIds: userId ? [userId] : [],
         kind: 'restore',
+        contract: this.contractFor(name),
       });
       return currentState.byteLength;
     });

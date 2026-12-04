@@ -3,9 +3,13 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fontAssets } from './vite/fontAssets';
 import { appRelease } from './vite/appRelease';
+import { BASELINE_CONTRACT } from '../shared/compatibility';
 
 export default defineConfig(({ command }) => ({
-  define: { __APP_RELEASE__: JSON.stringify(appRelease(command === 'serve' ? 'development' : 'production')) },
+  define: {
+    __APP_RELEASE__: JSON.stringify(appRelease(command === 'serve' ? 'development' : 'production')),
+    __COLLABORATION_CONTRACT__: JSON.stringify(BASELINE_CONTRACT),
+  },
   plugins: [
     react(),
     fontAssets(),

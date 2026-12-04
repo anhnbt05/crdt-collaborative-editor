@@ -1,21 +1,32 @@
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
-import { mkdtemp, readFile, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createServer as createCollaborationServer, type ServerRuntime } from '../../server/src/createServer';
 
 const clientDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../../client');
 let builds: string[];
 let activeBuild: string;
 let origin: string;
 let server: Server;
+let collaboration: ServerRuntime;
+let Y: typeof import('yjs');
+let documentDirectory: string;
+let buildDirectory: string;
 
 test.beforeAll(async () => {
   test.setTimeout(180000);
-  const output = await mkdtemp(join(tmpdir(), 'crdt-pwa-builds-'));
-  builds = ['build-A', 'build-B', 'missing-metadata'].map((name) => join(output, name));
+  Y = await import('yjs');
+  documentDirectory = await mkdtemp(join(tmpdir(), 'crdt-pwa-documents-'));
+  collaboration = createCollaborationServer({ port: 0, quiet: true, stopOnSignals: false,
+    dataDirectory: documentDirectory });
+  collaboration.server.configure({ unloadImmediately: false });
+  await collaboration.server.listen();
+  buildDirectory = await mkdtemp(join(tmpdir(), 'crdt-pwa-builds-'));
+  builds = ['build-A', 'build-B', 'missing-metadata'].map((name) => join(buildDirectory, name));
   for (const [index, build] of builds.entries()) {
     if (index === 2) {
       execFileSync(process.execPath, ['--input-type=module', '-e',
@@ -60,16 +71,29 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  await collaboration?.server.destroy();
   await new Promise<void>((resolve, reject) => {
     if (!server) { resolve(); return; }
     server.close((error) => error ? reject(error) : resolve());
     server.closeAllConnections();
   });
+  if (documentDirectory) await rm(documentDirectory, { recursive: true, force: true });
+  if (buildDirectory) await rm(buildDirectory, { recursive: true, force: true });
 });
 
 test.beforeEach(() => { activeBuild = builds[0]; });
 
 async function openDocument(page: Page, name: string) {
+  await page.addInitScript((port) => {
+    const NativeWebSocket = window.WebSocket;
+    window.WebSocket = class extends NativeWebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        const target = new URL(url);
+        if (target.port === '1234') target.port = port;
+        super(target, protocols);
+      }
+    };
+  }, new URL(collaboration.server.webSocketURL).port);
   await page.goto(`${origin}/?user=Alice&doc=${name}`);
   await expect(page.locator('.tiptap-editor')).toBeVisible();
   await page.waitForFunction(async () => {
@@ -115,13 +139,14 @@ test('old and new builds keep their identity; offline update preserves the draft
   const newContext = await browser.newContext();
   try {
     const page = await oldContext.newPage();
-    await openDocument(page, `release-mobile-${Date.now()}`);
+    const name = `release-mobile-${Date.now()}`;
+    await openDocument(page, name);
     await expectBuild(page, 'build-A');
     await page.locator('.status-btn.disconnect').click();
     await page.locator('.tiptap-editor').fill('Bản nháp offline cần được giữ nguyên');
     await deployNextBuild(page);
     const freshPage = await newContext.newPage();
-    await openDocument(freshPage, `new-release-${Date.now()}`);
+    await openDocument(freshPage, name);
     await expectBuild(freshPage, 'build-B');
 
     await oldContext.setOffline(true);
@@ -142,10 +167,45 @@ test('old and new builds keep their identity; offline update preserves the draft
     await expectBuild(page, 'build-B');
     await oldContext.setOffline(false);
     await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ', { timeout: 20000 });
+    await expect(freshPage.locator('.tiptap-editor')).toContainText('Bản nháp offline cần được giữ nguyên');
   } finally {
     await oldContext.close();
     await newContext.close();
   }
+});
+
+test('an incompatible offline draft stays quarantined across a real service-worker update', async ({ page }) => {
+  const name = `pwa-incompatible-${Date.now()}`;
+  await openDocument(page, name);
+  await page.locator('.status-btn.disconnect').click();
+  await page.locator('.tiptap-editor').fill('Offline draft before schema upgrade');
+  await deployNextBuild(page);
+  collaboration.contracts.set(name, { protocolVersion: 1, schemaVersion: 2 });
+  const current = collaboration.server.documents.get(name)!;
+  const future = new Y.Doc();
+  const unknown = new Y.XmlElement('future-widget');
+  unknown.setAttribute('future-value', 'preserved on server');
+  future.getXmlFragment('default').insert(0, [unknown]);
+  Y.applyUpdate(current, Y.encodeStateAsUpdate(future));
+  future.destroy();
+  const serverState = current.getXmlFragment('default').toString();
+  await page.locator('.status-btn.reconnect').click();
+  await expect(page.getByRole('heading', { name: 'Cần cập nhật để tiếp tục' })).toBeVisible();
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByRole('button', { name: 'Cập nhật ứng dụng', exact: true }).click(),
+  ]);
+  await expectBuild(page, 'build-B');
+  await expect(page.locator('.tiptap-editor')).toHaveCount(0);
+  await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
+  const backup = JSON.parse(await readFile((await (await downloaded).path())!, 'utf8'));
+  const recovered = new Y.Doc();
+  Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
+  expect(recovered.getXmlFragment('default').toString()).toContain('Offline draft before schema upgrade');
+  recovered.destroy();
+  expect(current.getXmlFragment('default').toString()).toBe(serverState);
 });
 
 test('failed local save prevents reload; updating one tab leaves the other tab editing its old build', async ({ browser }) => {

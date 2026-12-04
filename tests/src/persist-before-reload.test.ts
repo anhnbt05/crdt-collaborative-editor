@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
 import { persistBeforeReload } from '../../client/src/utils/persistBeforeReload';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('protecting drafts before app reload', () => {
   it('commits a full offline snapshot including formatting and document settings before resolving', async () => {

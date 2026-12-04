@@ -7,6 +7,7 @@ import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 import { normalizedRichDocument } from '../crdt-structure';
 import type { WireMetrics } from './types';
+import { BASELINE_CONTRACT, contractParameters } from '../../../shared/compatibility';
 
 const serverRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../server');
 
@@ -136,6 +137,7 @@ export function providerFor(serverUrl: string, name: string, doc: Y.Doc): Hocusp
   return new HocuspocusProvider({
     url: serverUrl,
     name,
+    parameters: contractParameters(BASELINE_CONTRACT),
     document: doc,
     broadcast: false,
     quiet: true,

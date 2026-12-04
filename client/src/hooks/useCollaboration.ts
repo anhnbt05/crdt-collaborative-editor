@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { IndexeddbPersistence } from 'y-indexeddb';
 import { persistBeforeReload } from '../utils/persistBeforeReload';
+import { openLocalDraft, type LocalDraft, type DraftReference } from '../utils/localDraft';
+import { COMPATIBILITY_CLOSE_CODE, contractParameters, readContract, sameContract } from '../../../shared/compatibility';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
@@ -49,7 +50,14 @@ function collaborationUrl(): string {
 export function useCollaboration({ docName, userId, userName, userColor }: UseCollaborationOptions) {
   const ydocRef = useRef<Y.Doc | null>(null);
   const providerRef = useRef<HocuspocusProvider | null>(null);
-  const persistenceRef = useRef<IndexeddbPersistence | null>(null);
+  const draftRef = useRef<LocalDraft | null>(null);
+  const quarantineSave = useRef<Promise<unknown> | null>(null);
+  const freshRequested = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+  const [compatibility, setCompatibility] = useState<'checking' | 'allowed' | 'blocked'>('checking');
+  const [problem, setProblem] = useState<'local' | 'server' | 'storage' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [backups, setBackups] = useState<DraftReference[]>([]);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [connectedUsers, setConnectedUsers] = useState<Array<{ name: string; color: string }>>([]);
   const [isSynced, setIsSynced] = useState(false);
@@ -60,82 +68,149 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
   latestUserRef.current = { name: userName, color };
 
   useEffect(() => {
-    const ydoc = new Y.Doc();
-    ydocRef.current = ydoc;
-    const indexeddbProvider = new IndexeddbPersistence(docName, ydoc);
-    persistenceRef.current = indexeddbProvider;
+    let disposed = false;
+    let cleanup = () => {};
+    let accepted = false;
+    let blocked = false;
+    const fresh = freshRequested.current;
+    freshRequested.current = false;
+    setCompatibility('checking');
+    setProblem(null);
+    setError(null);
+    setIsSynced(false);
+    setHasPendingLocalChanges(false);
+    quarantineSave.current = null;
     const markDisconnected = () => {
+      accepted = false;
       setStatus('disconnected');
       setIsSynced(false);
       setConnectedUsers([]);
     };
-    const trackOfflineEdit = (_update: Uint8Array, origin: unknown) => {
-      if (origin !== indexeddbProvider && origin !== providerRef.current && !providerRef.current?.isConnected) {
-        setHasPendingLocalChanges(true);
+    void openLocalDraft(docName, __COLLABORATION_CONTRACT__, fresh).then(async (draft) => {
+      if (disposed) { await draft.close(); return; }
+      draftRef.current = draft;
+      ydocRef.current = draft.document;
+      setHasPendingLocalChanges(Y.encodeStateVector(draft.document).length > 1);
+      setBackups(draft.backups);
+      cleanup = () => { void draft.close(); };
+      if (draft.blocked) {
+        setCompatibility('blocked');
+        setProblem('local');
+        markDisconnected();
+        return;
       }
-    };
-    ydoc.on('update', trackOfflineEdit);
-
-    const provider = new HocuspocusProvider({
-      url: collaborationUrl(),
-      name: docName,
-      parameters: { userId },
-      document: ydoc,
-      preserveConnection: false,
-      onConnect() {
-        setStatus('connected');
-      },
-      onDisconnect() {
+      if (draft.reference.verified) setCompatibility('allowed');
+      const ydoc = draft.document;
+      const block = () => {
+        if (disposed || blocked) return;
+        blocked = true;
+        providerRef.current?.disconnect();
         markDisconnected();
-      },
-      onClose() {
-        markDisconnected();
-      },
-      onStatus({ status }: { status: string }) {
-        if (status === 'connected') setStatus('connected');
-        else if (status === 'connecting') {
-          setStatus('connecting');
+        setCompatibility('blocked');
+        setProblem('server');
+        setBackups([...draft.backups, draft.reference]);
+        quarantineSave.current = draft.quarantine().then(() => persistBeforeReload(ydoc, draft.persistence));
+        void quarantineSave.current.catch(() => {
+          if (!disposed) setError('Chưa lưu được bản nháp. Hãy tải bản sao lưu trước khi rời trang.');
+        });
+      };
+      const provider = new HocuspocusProvider({
+        url: collaborationUrl(),
+        name: docName,
+        parameters: { userId, ...contractParameters(__COLLABORATION_CONTRACT__) },
+        document: ydoc,
+        broadcast: false,
+        connect: false,
+        preserveConnection: false,
+        onConnect() { if (!blocked) setStatus('connected'); },
+        onDisconnect: markDisconnected,
+        onClose({ event }) {
+          markDisconnected();
+          if (event.code === COMPATIBILITY_CLOSE_CODE) block();
+        },
+        onStatus({ status }) {
+          if (blocked) return;
+          if (status === 'connected') setStatus('connected');
+          else if (status === 'connecting') {
+            accepted = false;
+            setStatus('connecting');
+            setIsSynced(false);
+          } else markDisconnected();
+        },
+        onStateless({ payload }) {
+          try {
+            const message = JSON.parse(payload) as { type?: string; contract?: unknown };
+            if (message.type !== 'compatibility') return;
+            const contract = readContract(message.contract);
+            if (!contract || !sameContract(contract, __COLLABORATION_CONTRACT__)) { block(); return; }
+            accepted = true;
+          } catch { block(); }
+        },
+        onSynced({ state }) {
+          if (!state || !accepted || blocked) { setIsSynced(false); return; }
+          void draft.verify().then(() => {
+            if (!disposed && !blocked) setCompatibility('allowed');
+          }).catch(() => {
+            if (!disposed) {
+              block();
+              setError('Không lưu được thông tin bản nháp trên thiết bị.');
+            }
+          });
+        },
+      });
+      providerRef.current = provider;
+      provider.setAwarenessField('user', latestUserRef.current);
+      const trackLocalEdit = (_update: Uint8Array, origin: unknown) => {
+        if (origin !== draft.persistence && origin !== provider) {
+          setHasPendingLocalChanges(true);
           setIsSynced(false);
-        } else markDisconnected();
-      },
-      onSynced({ state }: { state: boolean }) {
-        setIsSynced(state);
-        if (state) setHasPendingLocalChanges(false);
-      },
-    });
-
-    providerRef.current = provider;
-    provider.setAwarenessField('user', latestUserRef.current);
-
-    const awarenessHandler = () => {
-      const states = provider.awareness?.getStates();
-      if (states) {
+        }
+      };
+      const trackAcknowledgement = () => {
+        const synced = accepted && !blocked && provider.isConnected && provider.synced && !provider.hasUnsyncedChanges;
+        setIsSynced(synced);
+        if (synced) setHasPendingLocalChanges(false);
+      };
+      const awarenessHandler = () => {
         const users: UserPresence[] = [];
-        states.forEach((state: unknown, clientId: number) => {
-          const user = typeof state === 'object' && state !== null && 'user' in state ? state.user : undefined;
-          if (clientId !== ydoc.clientID && isUserPresence(user)) users.push(user);
+        provider.awareness?.getStates().forEach((state: Record<string, unknown>, clientId: number) => {
+          if (clientId !== ydoc.clientID && isUserPresence(state.user)) users.push(state.user);
         });
         setConnectedUsers(users);
-      }
-    };
-
-    provider.on('awarenessUpdate', awarenessHandler);
-
+      };
+      ydoc.on('update', trackLocalEdit);
+      provider.on('unsyncedChanges', trackAcknowledgement);
+      provider.on('awarenessUpdate', awarenessHandler);
+      cleanup = () => {
+        ydoc.off('update', trackLocalEdit);
+        provider.off('unsyncedChanges', trackAcknowledgement);
+        provider.off('awarenessUpdate', awarenessHandler);
+        provider.destroy();
+        void draft.close();
+      };
+      void provider.connect();
+      const profiles = ydoc.getMap<string>('userProfiles');
+      if (profiles.get(userId) !== latestUserRef.current.name) profiles.set(userId, latestUserRef.current.name);
+    }).catch((cause: unknown) => {
+      if (disposed) return;
+      setCompatibility('blocked');
+      setProblem('storage');
+      setError(cause instanceof Error ? cause.message : 'Không mở được bản nháp trên thiết bị.');
+    });
     return () => {
-      persistenceRef.current = null;
-      provider.off('awarenessUpdate', awarenessHandler);
-      ydoc.off('update', trackOfflineEdit);
-      provider.destroy();
-      indexeddbProvider.destroy();
-      ydoc.destroy();
+      disposed = true;
+      cleanup();
+      draftRef.current = null;
+      ydocRef.current = null;
+      providerRef.current = null;
     };
-  }, [docName, userId]);
+  }, [docName, userId, attempt]);
 
   useEffect(() => {
     providerRef.current?.setAwarenessField('user', { name: userName, color });
-    const profiles = ydocRef.current?.getMap<string>('userProfiles');
+    const profiles = compatibility === 'allowed' ? ydocRef.current?.getMap<string>('userProfiles') : undefined;
     if (profiles && profiles.get(userId) !== userName) profiles.set(userId, userName);
-  }, [userId, userName, color]);
+  }, [userId, userName, color, compatibility]);
 
   const disconnect = useCallback(() => {
     providerRef.current?.disconnect();
@@ -151,11 +226,17 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
   }, []);
 
   const prepareForReload = useCallback(async () => {
-    const document = ydocRef.current;
-    const persistence = persistenceRef.current;
-    if (!document || !persistence) throw new Error('Tài liệu chưa sẵn sàng để lưu.');
-    await persistBeforeReload(document, persistence);
+    const draft = draftRef.current;
+    if (!draft) throw new Error('Tài liệu chưa sẵn sàng để lưu.');
+    if (quarantineSave.current) await quarantineSave.current.catch(() => draft.quarantine());
+    await persistBeforeReload(draft.document, draft.persistence);
   }, []);
+
+  const openServerCopy = useCallback(async () => {
+    await prepareForReload();
+    freshRequested.current = true;
+    setAttempt((value) => value + 1);
+  }, [prepareForReload]);
 
   return {
     ydoc: ydocRef.current,
@@ -169,5 +250,11 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     disconnect,
     reconnect,
     prepareForReload,
+    compatibility,
+    problem,
+    error,
+    backups,
+    activeDraft: draftRef.current?.reference,
+    openServerCopy,
   };
 }

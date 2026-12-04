@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Check, Copy, RefreshCw, X } from 'lucide-react';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
-import { useAppUpdate } from '../hooks/useAppUpdate';
+import type { useAppUpdate } from '../hooks/useAppUpdate';
 
-export default function AppVersion({ beforeReload }: { beforeReload: () => Promise<void> }) {
+export default function AppVersion({ update }: { update: ReturnType<typeof useAppUpdate> }) {
   const { open, setOpen, containerRef, popoverRef } = useDismissiblePopover();
-  const update = useAppUpdate(beforeReload);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const version = __APP_RELEASE__.version?.trim() || 'Không xác định';
