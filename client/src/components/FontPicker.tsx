@@ -8,7 +8,7 @@ interface FontPickerProps {
 }
 
 export default function FontPicker({ fontId, onChange }: FontPickerProps) {
-  const { open, setOpen, containerRef } = useDismissiblePopover();
+  const { open, setOpen, containerRef, popoverRef } = useDismissiblePopover();
   const activeFont = getEditorFontDefinition(fontId);
 
   return (
@@ -30,7 +30,7 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
       </button>
 
       {open && (
-        <div className="font-popover" role="listbox" aria-label="Danh sách phông chữ">
+        <div ref={popoverRef} className="font-popover" role="listbox" aria-label="Danh sách phông chữ">
           <div className="theme-popover-header">Phông chữ tài liệu</div>
           <div className="font-list">
             {EDITOR_FONTS.map((item) => {

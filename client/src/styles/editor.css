@@ -20,8 +20,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
   padding: 6px 16px;
   background-color: var(--bg-chrome);
   border-bottom: 1px solid var(--border-subtle);
@@ -33,8 +32,39 @@
 .toolbar-group {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 2px;
+}
+
+.toolbar-group-main {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px 2px;
+}
+
+.toolbar-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: nowrap;
+}
+
+.toolbar-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.toolbar-cluster-font {
+  gap: 6px;
+}
+
+.toolbar-group-history {
+  flex-shrink: 0;
+  align-self: stretch;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-subtle);
 }
 
 .toolbar-btn {
@@ -54,6 +84,12 @@
   cursor: pointer;
   transition: background-color 0.12s, color 0.12s, border-color 0.12s;
   white-space: nowrap;
+}
+
+.toolbar-history-btn {
+  padding: 0 10px;
+  border-color: var(--border-subtle);
+  background-color: var(--bg-paper);
 }
 
 .toolbar-btn:hover:not(:disabled) {
@@ -115,6 +151,10 @@
   overflow: hidden;
 }
 
+.drawer-backdrop {
+  display: none;
+}
+
 .editor-viewport {
   flex: 1;
   min-width: 0;
@@ -151,6 +191,7 @@
   text-align: left;
   color: var(--text-primary);
   caret-color: var(--accent);
+  overflow-wrap: anywhere;
 }
 
 .tiptap-editor > *:first-child {
@@ -360,17 +401,24 @@
   position: relative;
 }
 
-.theme-popover {
+.theme-popover,
+.font-popover {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
-  width: 244px;
+  transform: translateX(var(--popover-shift-x, 0px));
+  overflow-y: auto;
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
   padding: 6px;
   z-index: 60;
+}
+
+.theme-popover {
+  right: 0;
+  width: min(244px, calc(100vw - 20px));
+  max-height: min(70dvh, 380px);
 }
 
 .theme-popover-header {
@@ -478,16 +526,9 @@
 }
 
 .font-popover {
-  position: absolute;
-  top: calc(100% + 8px);
   left: 0;
-  width: 248px;
-  background-color: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-popover);
-  padding: 6px;
-  z-index: 60;
+  width: min(248px, calc(100vw - 20px));
+  max-height: min(65dvh, 360px);
 }
 
 .font-list {
@@ -551,8 +592,8 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  height: 36px;
-  padding: 0 16px;
+  min-height: 36px;
+  padding: 4px 16px;
   border-top: 1px solid var(--border-subtle);
   background-color: var(--bg-chrome);
   font-size: 12px;
@@ -566,6 +607,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .status-indicator {
@@ -677,17 +719,46 @@
   color: var(--accent);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1120px) {
+  .toolbar {
+    padding: 6px 12px;
+    gap: 10px;
+  }
+
+  .toolbar-group-main {
+    gap: 6px 10px;
+  }
+
+  .toolbar-group-main .toolbar-label {
+    display: none;
+  }
+
+  .toolbar-separator-desktop {
+    display: none;
+  }
+
+  .toolbar-group-history {
+    padding-left: 10px;
+  }
+}
+
+@media (max-width: 900px) {
   .editor-viewport {
-    padding: 12px 10px 40px;
+    padding: 18px 16px 48px;
   }
 
   .tiptap-editor {
-    padding: 24px 20px 40px;
+    padding: 28px 32px 48px;
+    min-height: 400px;
   }
 
-  .editor-stats {
-    display: none;
+  .drawer-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.34);
+    backdrop-filter: blur(1px);
+    z-index: 15;
   }
 
   .outline-panel {
@@ -695,6 +766,172 @@
     top: 0;
     left: 0;
     bottom: 0;
+    width: min(280px, 85vw);
     box-shadow: var(--shadow-popover);
+  }
+}
+
+@media (max-width: 768px) {
+  .editor-stats {
+    display: none;
+  }
+
+  .status-bar {
+    padding: 5px 12px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0;
+    padding: 0;
+  }
+
+  .toolbar-group-main {
+    display: contents;
+  }
+
+  .toolbar-row-utility {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 6px 10px;
+    min-width: 0;
+  }
+
+  .toolbar-row-utility .toolbar-separator {
+    margin: 0 2px;
+  }
+
+  .toolbar-group-history {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 6px 10px;
+    border-left: 1px solid var(--border-subtle);
+  }
+
+  .toolbar-group-history .toolbar-label {
+    display: inline;
+  }
+
+  .toolbar-row-typography {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .toolbar-row-blocks {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 10px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .toolbar-row-typography .toolbar-separator,
+  .toolbar-row-blocks .toolbar-separator {
+    display: none;
+  }
+
+  .editor-viewport {
+    padding: 10px 8px 32px;
+    scrollbar-gutter: auto;
+  }
+
+  .editor-paper {
+    border-radius: var(--radius-md);
+  }
+
+  .tiptap-editor {
+    padding: 20px 18px 36px;
+    min-height: 280px;
+    line-height: 1.68;
+  }
+
+  .status-bar {
+    padding: 6px 10px;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+  }
+
+  .status-left {
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+  }
+
+  .status-center {
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .status-right {
+    flex-shrink: 0;
+  }
+
+  .status-btn {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 480px) {
+  .toolbar-btn {
+    min-width: 28px;
+    height: 30px;
+    padding: 0 5px;
+  }
+
+  .toolbar-history-btn {
+    padding: 0 8px;
+  }
+
+  .font-picker-trigger {
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .font-picker-value {
+    max-width: 82px;
+  }
+
+  .font-size-value {
+    min-width: 34px;
+  }
+
+  .tiptap-editor {
+    padding: 16px 14px 28px;
+    min-height: 240px;
+  }
+
+  .user-count {
+    display: none;
+  }
+
+  .avatar {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+  }
+
+  .status-indicator,
+  .sync-badge,
+  .offline-net-badge {
+    font-size: 11px;
   }
 }

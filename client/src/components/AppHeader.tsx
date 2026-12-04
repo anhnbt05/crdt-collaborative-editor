@@ -72,8 +72,16 @@ export default function AppHeader({
     }
   };
 
+  const headerClasses = [
+    'app-header',
+    editingDoc ? 'is-editing-doc' : '',
+    editingUser ? 'is-editing-user' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <header className="app-header">
+    <header className={headerClasses}>
       <div className="header-left">
         <div className="brand-mark" aria-hidden="true">
           <BrandLogo />
@@ -149,7 +157,7 @@ export default function AppHeader({
             aria-label={`Đổi tên hiển thị (hiện tại: ${userName})`}
           >
             <span className="user-pill-dot" />
-            <span>{userName}</span>
+            <span className="user-pill-name">{userName}</span>
             <Pencil size={11} className="user-pill-edit-icon" strokeWidth={2} />
           </button>
         )}

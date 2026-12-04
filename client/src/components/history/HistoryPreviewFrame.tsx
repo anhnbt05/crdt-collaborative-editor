@@ -2,6 +2,7 @@ import themeTokens from '../../styles/tokens.css?inline';
 import { useTheme } from '../../theme/ThemeContext';
 import { getThemeDefinition } from '../../theme/themes';
 import { EditorFontId, getEditorFontDefinition } from '../../document/fonts';
+import { buildPreviewFontFaceCss } from '../../document/previewFonts';
 
 interface HistoryPreviewFrameProps {
   html: string;
@@ -12,13 +13,14 @@ interface HistoryPreviewFrameProps {
 
 function previewDocument(html: string, theme: string, fontId: EditorFontId, isDark: boolean, expanded: boolean): string {
   const fontStack = getEditorFontDefinition(fontId).stack;
-  const webFont = fontId === 'google-sans' || fontId === 'spectral'
-    ? '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&amp;family=Spectral:ital,wght@0,400;0,600;0,700;1,400&amp;display=swap">'
-    : '';
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const fontFaces = buildPreviewFontFaceCss(fontId, origin);
+  // Vite may inline small font subsets as data URLs in production.
+  const fontSrcPolicy = origin && origin !== 'null' ? `font-src ${origin} data:` : "font-src 'none'";
   return `<!doctype html><html data-theme="${theme}"><head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
-${webFont}
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; ${fontSrcPolicy}">
 <style>
+${fontFaces}
 ${themeTokens}
 html {
   color-scheme: ${isDark ? 'dark' : 'light'};
@@ -77,6 +79,11 @@ pre {
 }
 pre code { background: transparent; padding: 0; }
 hr { border: none; border-top: 1px solid var(--border-strong); margin: 1em 0; }
+@media (max-width: 600px) {
+  body {
+    padding: ${expanded ? '16px 16px 28px' : '10px 12px 14px'};
+  }
+}
 </style></head><body>${html}</body></html>`;
 }
 

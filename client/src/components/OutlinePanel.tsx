@@ -7,6 +7,7 @@ interface OutlinePanelProps {
   headings: OutlineHeading[];
   activeId: string | null;
   onClose?: () => void;
+  onNavigate?: () => void;
 }
 
 export default function OutlinePanel({
@@ -14,6 +15,7 @@ export default function OutlinePanel({
   headings,
   activeId,
   onClose,
+  onNavigate,
 }: OutlinePanelProps) {
   const jumpToHeading = (pos: number) => {
     if (!editor || editor.isDestroyed) return;
@@ -22,6 +24,7 @@ export default function OutlinePanel({
     if (dom instanceof HTMLElement) {
       dom.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
+    onNavigate?.();
   };
 
   return (
