@@ -210,3 +210,48 @@ test('does not use pending local text, and keeps selected sources through missin
   await expect(body.locator('[data-change="removed"]')).toContainText('Original');
   await expect(body.locator('[data-change="added"]')).toHaveCount(0);
 });
+
+test('scrolls long comparison and preview content by keyboard, traps focus and closes with Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const name = `compare-keyboard-${Date.now()}`;
+  await seed(page, name);
+  await page.locator('.tiptap-editor').fill(Array.from({ length: 80 }, (_, index) => `Đoạn ${index + 1}`).join('\n'));
+  await expect.poll(async () => (await versions(name)).length).toBe(3);
+  const panel = await showHistory(page);
+  await panel.getByRole('button', { name: 'So sánh phiên bản' }).click();
+  const modal = page.locator('.history-comparison');
+  const frame = modal.locator('iframe');
+  const body = modal.frameLocator('iframe').locator('body');
+  await expect(body).toContainText('Đoạn 80');
+  await modal.getByRole('button', { name: 'Làm mới so sánh' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(frame).toBeFocused();
+  await page.keyboard.press('PageDown');
+  await expect.poll(() => body.evaluate((element) => element.ownerDocument.scrollingElement!.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press('Control+End');
+  await expect(body.locator('[data-change="added"]').last()).toBeInViewport();
+  await page.keyboard.press('Shift+Tab');
+  await expect(modal.getByRole('button', { name: 'Làm mới so sánh' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(modal.getByRole('button', { name: 'Đóng so sánh' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(frame).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(panel.getByRole('button', { name: 'So sánh phiên bản' })).toBeFocused();
+
+  await panel.locator('.history-version').first().click();
+  await expect(panel.frameLocator('iframe').locator('body')).toContainText('Đoạn 80');
+  await panel.getByRole('button', { name: 'Xem toàn trang', exact: true }).click();
+  const preview = page.locator('.history-modal');
+  const previewBody = preview.frameLocator('iframe').locator('body');
+  await expect(previewBody).toContainText('Đoạn 80');
+  await page.keyboard.press('Tab');
+  await expect(preview.locator('iframe')).toBeFocused();
+  await page.keyboard.press('PageDown');
+  await expect.poll(() => previewBody.evaluate((element) => element.ownerDocument.scrollingElement!.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+  await expect(panel.getByRole('button', { name: 'Xem toàn trang', exact: true })).toBeFocused();
+});

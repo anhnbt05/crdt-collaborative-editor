@@ -47,10 +47,15 @@ body {
 body:empty::before { content: 'Tài liệu trống'; color: var(--text-muted); font-style: italic; }
 p { margin: 0 0 0.7em; }
 p:last-child { margin-bottom: 0; }
-h1, h2 { color: var(--text-primary); font-weight: 700; }
+h1, h2, h3, h4, h5, h6 { color: var(--text-primary); font-weight: 700; }
 h1 { font-size: 1.55em; line-height: 1.25; letter-spacing: -0.02em; margin: 0.9em 0 0.4em; }
 h2 { font-size: 1.25em; line-height: 1.35; letter-spacing: -0.015em; font-weight: 600; margin: 0.8em 0 0.35em; }
-h1:first-child, h2:first-child { margin-top: 0; }
+h3, h4, h5, h6 { line-height: 1.4; margin: 0.8em 0 0.35em; }
+h3 { font-size: 1.12em; }
+h4 { font-size: 1em; }
+h5 { font-size: 0.9em; }
+h6 { font-size: 0.85em; }
+:is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
 ul, ol { padding-left: 1.4em; margin: 0 0 0.75em; }
 li { margin-bottom: 0.2em; }
 blockquote {
@@ -100,8 +105,17 @@ export default function HistoryPreviewFrame({ html, fontId, expanded = false, ti
   return (
     <iframe
       title={title}
-      sandbox=""
-      tabIndex={expanded ? -1 : undefined}
+      sandbox={expanded ? 'allow-same-origin' : ''}
+      onLoad={expanded ? (event) => {
+        const frame = event.currentTarget;
+        // Forward dialog keys to the focus trap; sandbox and CSP still forbid preview scripts.
+        frame.contentDocument?.addEventListener('keydown', (key) => {
+          if (key.key !== 'Tab' && key.key !== 'Escape') return;
+          if (!frame.dispatchEvent(new KeyboardEvent('keydown', {
+            key: key.key, shiftKey: key.shiftKey, bubbles: true, cancelable: true,
+          }))) key.preventDefault();
+        });
+      } : undefined}
       srcDoc={previewDocument(html, theme, fontId, isDark, expanded)}
     />
   );

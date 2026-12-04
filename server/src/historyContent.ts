@@ -56,15 +56,16 @@ function renderText(node: Y.XmlText): string {
 export function renderNode(node: Y.XmlElement | Y.XmlText | Y.XmlHook, childrenHtml?: string): string {
   if (node instanceof Y.XmlText) return renderText(node);
   if (!(node instanceof Y.XmlElement)) return '';
+  const headingLevel = Number(node.getAttribute('level'));
   const tag = node.nodeName === 'heading'
-    ? (String(node.getAttribute('level')) === '1' ? 'h1' : 'h2')
+    ? `h${Number.isInteger(headingLevel) && headingLevel >= 1 && headingLevel <= 6 ? headingLevel : 2}`
     : ({
       paragraph: 'p', bulletList: 'ul', orderedList: 'ol', listItem: 'li',
       blockquote: 'blockquote', codeBlock: 'pre', horizontalRule: 'hr', hardBreak: 'br',
     } as Record<string, string>)[node.nodeName] ?? 'div';
   if (tag === 'hr' || tag === 'br') return `<${tag}>`;
   const alignment = node.getAttribute('textAlign');
-  const style = (tag === 'p' || tag === 'h1' || tag === 'h2') &&
+  const style = (tag === 'p' || node.nodeName === 'heading') &&
     (alignment === 'center' || alignment === 'right' || alignment === 'justify')
     ? ` style="text-align:${alignment}"`
     : '';

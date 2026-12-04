@@ -4,6 +4,8 @@ Trong lịch sử, chọn một phiên bản rồi bấm **So sánh phiên bản
 
 Đây là diff văn bản theo khối: đoạn/tiêu đề cũ được đánh dấu **− Đã xóa**, nội dung mới có **+ Đã thêm**, kèm màu. Danh sách và danh sách lồng nhau giữ cấu trúc. Chưa có diff định dạng chi tiết; thông báo bằng nhau chỉ khẳng định văn bản giống nhau và nhắc định dạng có thể khác. Căn lề, dấu định dạng và font không tạo hunk riêng.
 
+Dùng Tab để chuyển giữa các điều khiển và vùng kết quả; khi vùng kết quả có focus, dùng Page Up/Page Down để cuộn. Escape đóng so sánh và trả focus về nút mở.
+
 Live được lấy từ Y.Doc server đang hoạt động, gồm chỉnh sửa đã nhận nhưng chưa flush xuống đĩa. Khi tài liệu chưa được tải, server đọc state persisted vào một Y.Doc tạm, rồi kiểm tra lại xem tài liệu có vừa được mở trong lúc đọc đĩa không. Nội dung, font, thời điểm và revision được chụp đồng bộ; không dùng bản nháp local làm nguồn thay thế.
 
 Kết quả giữ nguyên sau khi tải. Client kiểm tra revision ngay sau response và mỗi 2 giây; thay đổi nội dung/cấu trúc/định dạng/font báo **Có thay đổi mới**. Presence hoặc đổi tên không thay revision. Nếu kiểm tra revision lỗi thì UI báo chưa kiểm tra được. **Làm mới so sánh** chụp lại theo đúng hai nguồn đã chọn, chỉ thay kết quả khi tải thành công; lỗi giữ rõ lựa chọn và cho thử lại. Đổi nguồn hủy request trước để response chậm không gắn vào lựa chọn mới.

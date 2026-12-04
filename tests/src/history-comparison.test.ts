@@ -114,3 +114,37 @@ it('keeps deeply nested content readable without recursively escaping comparison
     expect(result.html).toContain('<p>Lồng sâu</p>');
   } finally { doc.destroy(); }
 });
+
+it.each([1, 2, 3, 4, 5, 6])('preserves heading level %i and alignment for equal sources', (level) => {
+  const doc = new Y.Doc();
+  try {
+    const heading = new Y.XmlElement('heading');
+    heading.setAttribute('level', String(level));
+    heading.setAttribute('textAlign', 'center');
+    const text = new Y.XmlText();
+    text.insert(0, 'Tiêu đề');
+    heading.insert(0, [text]);
+    doc.getXmlFragment('default').insert(0, [heading]);
+    const state = Y.encodeStateAsUpdate(doc);
+    expect(compareHistoryContent(state, state)).toEqual({
+      html: `<h${level} style="text-align:center">Tiêu đề</h${level}>`, hasChanges: false,
+    });
+  } finally { doc.destroy(); }
+});
+
+it('rejects unsupported nodes instead of reporting equal or empty content', () => {
+  const documents = ['old.png', 'new.png'].map((src) => {
+    const doc = new Y.Doc();
+    const image = new Y.XmlElement('image');
+    image.setAttribute('src', src);
+    const quote = new Y.XmlElement('blockquote');
+    quote.insert(0, [image]);
+    doc.getXmlFragment('default').insert(0, [quote]);
+    return doc;
+  });
+  try {
+    const [from, to] = documents.map((doc) => Y.encodeStateAsUpdate(doc));
+    expect(() => compareHistoryContent(from, to)).toThrowError(expect.objectContaining({ reason: 'unsupported-content', status: 422 }));
+    expect(() => compareHistoryContent(from, from)).toThrow('unsupported-content');
+  } finally { documents.forEach((doc) => doc.destroy()); }
+});
