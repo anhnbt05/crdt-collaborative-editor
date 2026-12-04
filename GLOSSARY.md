@@ -12,6 +12,22 @@ _Avoid_: Phiên bản mới, bản mới nhất khi không nói rõ là nội du
 Bản ghi nội dung và định dạng của tài liệu tại một thời điểm đã lưu; xem snapshot không thay đổi **Trạng thái live**.
 _Avoid_: Bản live cũ
 
+**Metadata phiên bản**:
+Thông tin mô tả và quản lý một **Snapshot lịch sử**, gồm tên và trạng thái ghim, được dùng chung giữa các cộng tác viên. Thay đổi metadata không thay đổi nội dung snapshot hoặc **Trạng thái live**.
+_Avoid_: Nội dung phiên bản, tùy chọn cá nhân
+
+**Tên phiên bản**:
+Nhãn tùy chọn do người dùng đặt cho một **Snapshot lịch sử** để dễ nhận ra; có thể trùng giữa các snapshot và độc lập với trạng thái ghim.
+_Avoid_: Tên tài liệu, ID phiên bản
+
+**Bản ghim**:
+Một **Snapshot lịch sử** được người dùng chủ động giữ lại khỏi đợt dọn lịch sử thông thường. Bỏ ghim đưa snapshot về chính sách lưu giữ thông thường.
+_Avoid_: Bản mới nhất, bản có tên
+
+**Mốc metadata phiên bản**:
+Mốc nhận diện trạng thái **Metadata phiên bản** mà một thao tác dựa vào, dùng để phát hiện cập nhật từ thông tin đã cũ; độc lập với **Mốc kiểm tra restore** và **Mốc restore**.
+_Avoid_: Phiên bản ứng dụng, mốc nội dung live
+
 **Bản chụp live để so sánh**:
 Bản ghi cố định của **Trạng thái live** được máy chủ xác nhận tại thời điểm lấy dữ liệu so sánh; không bao gồm chỉnh sửa local chưa được xác nhận.
 _Avoid_: Live đang cập nhật, bản nháp hiện tại
