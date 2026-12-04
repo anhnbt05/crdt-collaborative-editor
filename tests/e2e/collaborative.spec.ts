@@ -249,6 +249,7 @@ test.describe('Collaborative Editing E2E', () => {
     await author.locator('.history-version').last().click();
     await expect(author.frameLocator('.history-preview iframe').locator('body')).toContainText('Original content');
     await author.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+    await author.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
     await expect.poll(() => getEditorContent(author)).toBe('Original content');
     await expect.poll(() => getEditorContent(observer)).toBe('Original content');
     await context.close();
@@ -356,6 +357,7 @@ test.describe('Collaborative Editing E2E', () => {
     await expect.poll(() => panel.frameLocator('iframe').locator('body')
       .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).not.toContain('spectral');
     await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+    await reader.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
     await expect(author.locator('.font-picker-value')).toHaveText('Mặc định');
     await expect(reader.locator('.font-picker-value')).toHaveText('Mặc định');
     await firstContext.close();
@@ -607,9 +609,9 @@ test.describe('Collaborative Editing E2E', () => {
     await expect.poll(() => panel.frameLocator('iframe').locator('body')
       .evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(paperColor);
     await panel.getByRole('button', { name: 'Xem toàn trang' }).click();
-    const modal = page.getByRole('dialog', { name: /Phiên bản lúc/ });
+    const modal = page.getByRole('dialog', { name: /Bản xem trước · Chỉ đọc/ });
     await expect(modal).toBeVisible();
-    await expect(modal.locator('.history-modal-title')).not.toContainText('·');
+    await expect(modal.locator('.history-modal-title')).toContainText('Chỉ đọc');
     await expect(modal.frameLocator('iframe').locator('body')).toContainText('Phiên bản đầu');
     await expect.poll(() => modal.frameLocator('iframe').locator('body')
       .evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(paperColor);
@@ -617,6 +619,7 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(modal).toBeHidden();
     await expect(panel.getByRole('button', { name: 'Xem toàn trang' })).toBeFocused();
     await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+    await page.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
     await expect.poll(() => getEditorContent(page), { timeout: 15000 }).toBe('Phiên bản đầu');
     await expect.poll(async () => (await history()).length, { timeout: 15000 }).toBe(3);
   });

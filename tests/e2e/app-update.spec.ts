@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createCollaborationServer, type ServerRuntime } from '../../server/src/createServer';
+import { CURRENT_CONTRACT } from '../../shared/compatibility';
 
 const clientDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../../client');
 let builds: string[];
@@ -206,6 +207,46 @@ test('an incompatible offline draft stays quarantined across a real service-work
   expect(recovered.getXmlFragment('default').toString()).toContain('Offline draft before schema upgrade');
   recovered.destroy();
   expect(current.getXmlFragment('default').toString()).toBe(serverState);
+});
+
+test('a pre-restore offline draft stays separate across a real service-worker update', async ({ page }) => {
+  const name = `pwa-restore-${Date.now()}`;
+  await openDocument(page, name);
+  await page.locator('.tiptap-editor').fill('Server original');
+  const historyUrl = `${collaboration.server.httpURL}/api/history?doc=${name}`;
+  await expect.poll(async () => (await (await fetch(historyUrl)).json() as unknown[]).length, { timeout: 15000 }).toBe(1);
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  await page.locator('.status-btn.disconnect').click();
+  await page.locator('.tiptap-editor').press('End');
+  await page.keyboard.insertText(' draft before restore');
+  await deployNextBuild(page);
+  const [entry] = await (await fetch(historyUrl)).json() as Array<{ id: string }>;
+  const selected = await (await fetch(`${collaboration.server.httpURL}/api/history/preview?doc=${name}&id=${entry.id}`)).json() as { precondition: string };
+  const result = await fetch(`${collaboration.server.httpURL}/api/history/restore`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ docName: name, id: entry.id, contract: CURRENT_CONTRACT, precondition: selected.precondition }),
+  });
+  expect(result.ok).toBe(true);
+  await page.locator('.status-btn.reconnect').click();
+  await expect(page.getByRole('heading', { name: 'Tài liệu đã được khôi phục' })).toBeVisible();
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByRole('button', { name: 'Cập nhật ứng dụng', exact: true }).click(),
+  ]);
+  await expectBuild(page, 'build-B');
+  await expect(page.locator('.tiptap-editor')).toHaveCount(0);
+  await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
+  const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+  expect(backup.restoreGeneration).toBe(0);
+  const recovered = new Y.Doc();
+  Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
+  expect(recovered.getXmlFragment('default').toString()).toContain('draft before restore');
+  recovered.destroy();
+  await page.getByRole('button', { name: 'Mở bản trên máy chủ', exact: true }).click();
+  await expect(page.locator('.tiptap-editor')).toHaveText('Server original');
+  await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true })).toBeVisible();
 });
 
 test('failed local save prevents reload; updating one tab leaves the other tab editing its old build', async ({ browser }) => {

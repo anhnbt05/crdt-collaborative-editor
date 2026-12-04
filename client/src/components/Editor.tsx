@@ -33,6 +33,7 @@ export default function Editor({ userId, userName, docName, onReloadGuardChange,
   const { prepareForReload, compatibility, backups, problem, error } = collaboration;
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
   useEffect(() => {
     onReloadGuardChange(prepareForReload);
     return () => onReloadGuardChange(null);
@@ -46,10 +47,13 @@ export default function Editor({ userId, userName, docName, onReloadGuardChange,
   };
   return (
     <div className="editor-session">
+      {restoreNotice && <p className="history-error" role="alert">{restoreNotice}</p>}
       {(compatibility === 'blocked' || backups.length > 0) && (
         <section className="draft-recovery" aria-label="Bảo vệ bản nháp">
-          <h2>{compatibility === 'blocked' ? (problem === 'server' ? 'Cần cập nhật để tiếp tục' : 'Bản nháp cần được giữ riêng') : 'Bản nháp cũ vẫn được giữ'}</h2>
-          <p>{problem === 'server'
+          <h2>{compatibility === 'blocked' ? (problem === 'restore' ? 'Tài liệu đã được khôi phục' : problem === 'server' ? 'Cần cập nhật để tiếp tục' : 'Bản nháp cần được giữ riêng') : 'Bản nháp cũ vẫn được giữ'}</h2>
+          <p>{problem === 'restore'
+            ? 'Bản nháp này thuộc mốc trước khi tài liệu được khôi phục. Đồng bộ đã dừng để giữ nội dung của bạn. Hãy tải sao lưu hoặc mở bản hiện tại trên máy chủ; bản nháp cũ vẫn được giữ riêng.'
+            : problem === 'server'
             ? 'Bản ứng dụng này không còn phù hợp với tài liệu. Chỉnh sửa và đồng bộ đã dừng. Hãy cập nhật ứng dụng; bản nháp của bạn được giữ riêng.'
             : 'Bản nháp cũ chưa được nhập vào tài liệu chung. Bạn có thể tải bản sao lưu đầy đủ để phục hồi sau.'}</p>
           <div className="draft-recovery-actions">
@@ -71,14 +75,15 @@ export default function Editor({ userId, userName, docName, onReloadGuardChange,
         </section>
       )}
       {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider
-        ? <EditorWorkspace userId={userId} userName={userName} docName={docName} collaboration={collaboration} />
+        ? <EditorWorkspace userId={userId} userName={userName} docName={docName} collaboration={collaboration} onRestoreNotice={setRestoreNotice} />
         : compatibility === 'checking' && <div className="editor-loading" role="status">Đang kiểm tra tài liệu… Cần kết nối cho lần mở đầu tiên.</div>}
     </div>
   );
 }
 
-function EditorWorkspace({ userId, userName, docName, collaboration }: Pick<EditorProps, 'userId' | 'userName' | 'docName'> & {
+function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNotice }: Pick<EditorProps, 'userId' | 'userName' | 'docName'> & {
   collaboration: ReturnType<typeof useCollaboration>;
+  onRestoreNotice: (message: string) => void;
 }) {
   const { outlineOpen, historyOpen, isCompact, toggleDrawer, closeDrawer, closeDrawers } = useEditorDrawers();
   const isBrowserOnline = useConnectionStatus();
@@ -197,6 +202,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration }: Pick<Edit
             userId={userId}
             ydoc={ydoc}
             onClose={() => closeDrawer('history')}
+            onRestoreNotice={onRestoreNotice}
           />
         )}
       </div>

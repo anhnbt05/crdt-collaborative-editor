@@ -443,12 +443,25 @@
   flex-shrink: 0;
 }
 
+.history-confirm {
+  max-width: 38rem;
+  margin: auto;
+  line-height: 1.6;
+}
+
+.history-confirm .history-modal-actions {
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+}
+
 .history-modal-body {
   flex: 1;
   min-height: 0;
   padding: 20px;
   background-color: var(--bg-app);
   display: flex;
+  flex-direction: column;
+  overflow: auto;
   justify-content: center;
 }
 

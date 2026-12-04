@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BASELINE_CONTRACT, CollaborationContract, CompatibilityError, readContract } from '../../shared/compatibility';
+import { CURRENT_CONTRACT, CollaborationContract, CompatibilityError, readContract, upgradeStoredContract } from '../../shared/compatibility';
 
 /** Server-owned metadata, separate from client-writable CRDT state. */
 export class DocumentContracts {
@@ -19,13 +19,17 @@ export class DocumentContracts {
     try {
       const contract = readContract(JSON.parse(readFileSync(this.path(name), 'utf8')));
       if (!contract) throw new CompatibilityError('invalid-document-contract');
+      if (upgradeStoredContract(contract) !== contract) {
+        this.set(name, CURRENT_CONTRACT);
+        return this.loaded.get(name)!;
+      }
       const stored = Object.freeze(contract);
       this.loaded.set(name, stored);
       return stored;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      // Pre-contract documents retain schema 1, even after a future app upgrade.
-      this.set(name, BASELINE_CONTRACT);
+      // Protocol 2 adds restore fencing; existing content remains schema 1.
+      this.set(name, CURRENT_CONTRACT);
       return this.loaded.get(name)!;
     }
   }

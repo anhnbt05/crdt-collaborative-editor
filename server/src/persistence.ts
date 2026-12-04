@@ -1,13 +1,22 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readRestoreGeneration } from '../../shared/compatibility';
+
+export interface StoredDocument {
+  update: Uint8Array;
+  restoreGeneration: number;
+}
+
+const STATE_HEADER = Buffer.from('CRDT-STATE-1\n');
 
 export interface DocumentPersistence {
   load(name: string): Promise<Uint8Array | undefined>;
-  store(name: string, state: Uint8Array): Promise<void>;
+  loadRecord(name: string): Promise<StoredDocument | undefined>;
+  store(name: string, state: Uint8Array, restoreGeneration?: number): Promise<void>;
 }
 
-/** One atomic binary Yjs state file per document. File names never contain user input. */
+/** One atomic file holds Yjs state and its restore generation. File names never contain user input. */
 export class FileDocumentPersistence implements DocumentPersistence {
   private readonly pendingWrites = new Map<string, Promise<void>>();
 
@@ -18,16 +27,29 @@ export class FileDocumentPersistence implements DocumentPersistence {
   }
 
   async load(name: string): Promise<Uint8Array | undefined> {
+    return (await this.loadRecord(name))?.update;
+  }
+
+  async loadRecord(name: string): Promise<StoredDocument | undefined> {
     await this.pendingWrites.get(name);
     try {
-      return await readFile(this.path(name));
+      const stored = await readFile(this.path(name));
+      if (!stored.subarray(0, STATE_HEADER.length).equals(STATE_HEADER)) return { update: stored, restoreGeneration: 0 };
+      const record = JSON.parse(stored.subarray(STATE_HEADER.length).toString('utf8')) as Record<string, unknown>;
+      const restoreGeneration = readRestoreGeneration(record.restoreGeneration);
+      if (restoreGeneration === null || typeof record.update !== 'string') throw new Error('Invalid persisted document state');
+      return { update: Buffer.from(record.update, 'base64'), restoreGeneration };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw error;
     }
   }
 
-  async store(name: string, state: Uint8Array): Promise<void> {
+  async store(name: string, state: Uint8Array, restoreGeneration?: number): Promise<void> {
+    if (restoreGeneration !== undefined && readRestoreGeneration(restoreGeneration) === null) throw new Error('Invalid restore generation');
+    const encoded = restoreGeneration === undefined ? state : Buffer.concat([STATE_HEADER,
+      Buffer.from(JSON.stringify({ restoreGeneration, update: Buffer.from(state).toString('base64') })),
+    ]);
     const previous = this.pendingWrites.get(name);
     const write = (async () => {
       await previous?.catch(() => undefined);
@@ -35,7 +57,7 @@ export class FileDocumentPersistence implements DocumentPersistence {
       const target = this.path(name);
       const temporary = `${target}.${randomUUID()}.tmp`;
       try {
-        await writeFile(temporary, state);
+        await writeFile(temporary, encoded);
         await rename(temporary, target);
       } catch (error) {
         await rm(temporary, { force: true });

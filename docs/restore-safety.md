@@ -1,0 +1,15 @@
+# Khôi phục nội dung và bản nháp offline
+
+Preview là snapshot chỉ đọc, ghi rõ thời điểm. Restore cần xác nhận vì nó thay nội dung, định dạng và font của tài liệu chung cho mọi người. Hủy xác nhận không gửi request restore. Trước khi thay nội dung, server giữ snapshot của trạng thái live bị thay thế; người dùng có thể khôi phục lại snapshot đó.
+
+Mốc kiểm tra restore là token do preview trả về cho đúng tài liệu. Thay đổi nội dung, định dạng hoặc font làm token cũ hết hiệu lực; presence và đổi tên hiển thị không làm token cũ đi. Token không sống qua restart server. Server kiểm tra lại sau I/O sao lưu, rồi chặn các update cũ ngay tại thời điểm apply trong khi lưu trạng thái mới. Hai restore cùng token chỉ có tối đa một thành công, kể cả đích có nội dung giống nhau. Giao diện báo conflict, giữ preview và yêu cầu **Xem lại thay đổi** trước một lần xác nhận mới; không tự thử lại.
+
+API từ chối trước mutation với HTTP 409 và `{ok:false, applied:false, error}`: `missing-or-invalid-precondition`, `stale-preview`, `snapshot-not-found` hoặc `restore-generation-exhausted`. Lỗi contract vẫn có reason riêng. Quy tắc giống nhau với tài liệu đã tải và unloaded. Preview mới được lấy chủ động sau khi người dùng xem lại tài liệu chung.
+
+Mỗi restore được lưu tăng mốc restore do server quản lý. Mốc và state được ghi cùng một file atomic. Trong lúc chuẩn bị commit, các connection cũ chuyển read-only; khi commit, server đóng chúng với mã 4410, reason `document-restored`, trước khi phát nội dung mới. Incoming message đang chờ cũng phải qua kiểm tra mốc; metadata CRDT không thể sửa mốc. Reconnect sai/thiếu mốc bị đóng 4410, reason `restore-generation-mismatch`, trước initial sync. [Hợp đồng protocol 2](compatibility.md) quy định baseline và rollout.
+
+Tab online đã được xác nhận toàn bộ update sẽ lưu bản cũ, tạo Y.Doc mới và mở bản server sau restore. Tab có update chưa được xác nhận hoặc bản offline mốc cũ dừng chỉnh sửa, giữ Y.Doc riêng và cung cấp sao lưu raw Yjs. Không đưa update restore vào bản nháp rồi mới sao lưu. **Mở bản trên máy chủ** tạo namespace local mới, vẫn giữ bản cũ trong danh sách backup. Reload hay cập nhật PWA không bỏ cách ly và không tự merge lại. Khi không có restore, cùng contract/mốc vẫn tiếp tục chỉnh sửa offline và merge bình thường.
+
+Lỗi lưu backup hoặc state trả HTTP 503, `applied:false`, `restore-save-failed`, không tăng mốc hoặc thay live. Nếu state và mốc đã commit nhưng ghi dấu lịch sử lỗi, API trả 503, `applied:true`, `restore-applied-history-unavailable`; nội dung đã thay và mốc mới vẫn bắt buộc. Kiểm tra tài liệu server và lịch sử trước khi thực hiện lại; không coi response lỗi này là chưa restore. Snapshot trước restore vẫn được giữ. Hệ thống tệp không có transaction chung giữa state và index lịch sử nên đây là kết quả một phần được báo rõ.
+
+Giới hạn: giữ tối đa 200 snapshot; bản nháp local phụ thuộc chính sách IndexedDB, nên tải backup trước khi xóa site data. Token và mốc không thay thế xác thực/phân quyền, chưa chống client khai gian metadata (#12). Chỉ hỗ trợ một server process; không có migration schema, import/merge backup tự động hoặc triển khai nhiều process dùng chung dữ liệu.

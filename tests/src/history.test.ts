@@ -8,7 +8,7 @@ import { authorNames, contentHash, renderHistoryPreview } from '../../server/src
 import { FileDocumentPersistence } from '../../server/src/persistence';
 import { VersionHistoryService } from '../../server/src/versionHistory';
 import { firstParagraph, firstParagraphText, seedRichDocument } from './crdt-structure';
-import { BASELINE_CONTRACT } from '../../shared/compatibility';
+import { CURRENT_CONTRACT } from '../../shared/compatibility';
 
 describe('version history', () => {
   let directory: string;
@@ -106,7 +106,8 @@ describe('version history', () => {
     expect((await service.preview('doc-a', (await history.list('doc-a'))[0].id)).html).toBe('');
     expect((await service.preview('doc-a', (await history.list('doc-a'))[0].id)).fontId).toBe('mono');
 
-    expect(await service.restore('doc-a', originalId, doc, 'alice', BASELINE_CONTRACT)).toBeGreaterThan(0);
+    const { precondition } = await service.preview('doc-a', originalId, doc);
+    expect(await service.restore('doc-a', originalId, doc, 'alice', CURRENT_CONTRACT, precondition)).toBeGreaterThan(0);
     expect(firstParagraphText(doc).toString()).toBe('before deletion');
     expect(firstParagraph(doc).getAttribute('textAlign')).toBe('center');
     expect(doc.getMap('documentSettings').get('fontFamily')).toBe('spectral');
@@ -136,7 +137,8 @@ describe('version history', () => {
     expect(reloaded.getMap('documentSettings').get('fontFamily')).toBe('spectral');
     reloaded.destroy();
 
-    await service.restore('doc-font', originalId, doc, 'alice', BASELINE_CONTRACT);
+    const { precondition } = await service.preview('doc-font', originalId, doc);
+    await service.restore('doc-font', originalId, doc, 'alice', CURRENT_CONTRACT, precondition);
     expect(doc.getMap('documentSettings').has('fontFamily')).toBe(false);
     expect((await service.preview('doc-font', (await history.list('doc-font'))[0].id)).fontId).toBe('default');
     doc.destroy();

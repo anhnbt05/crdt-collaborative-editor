@@ -1,0 +1,215 @@
+import { test, expect, type Page } from '@playwright/test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer, type ServerRuntime } from '../../server/src/createServer';
+import { CURRENT_CONTRACT } from '../../shared/compatibility';
+import { FileDocumentPersistence } from '../../server/src/persistence';
+
+let runtime: ServerRuntime;
+let directory: string;
+let Y: typeof import('yjs');
+test.beforeAll(async () => {
+  Y = await import('yjs');
+  directory = await mkdtemp(join(tmpdir(), 'crdt-browser-restore-'));
+  runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
+  await runtime.server.listen();
+});
+test.afterAll(async () => {
+  await runtime?.server.destroy();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript((port) => {
+    const NativeWebSocket = window.WebSocket;
+    window.WebSocket = class extends NativeWebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        const target = new URL(url);
+        if (target.port === '1234') target.port = port;
+        super(target, protocols);
+      }
+    };
+  }, new URL(runtime.server.webSocketURL).port);
+  await context.route('**/api/history**', async (route) => {
+    const target = new URL(route.request().url());
+    const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });
+    await route.fulfill({ response });
+  });
+});
+
+async function open(page: Page, name: string, user: string) {
+  await page.goto(`/?doc=${name}&user=${user}`);
+  await expect(page.locator('.tiptap-editor')).toBeVisible();
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+}
+
+async function content(page: Page) {
+  return page.locator('.tiptap-editor').evaluate((element) => {
+    const copy = element.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('.collaboration-cursor__caret').forEach((caret) => caret.remove());
+    return copy.textContent;
+  });
+}
+
+async function versions(name: string) {
+  return (await (await fetch(`${runtime.server.httpURL}/api/history?doc=${name}`)).json()) as Array<{ id: string; kind: string }>;
+}
+
+async function restore(name: string, id: string) {
+  const selected = await (await fetch(`${runtime.server.httpURL}/api/history/preview?doc=${name}&id=${id}`)).json() as { precondition: string };
+  return fetch(`${runtime.server.httpURL}/api/history/restore`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ docName: name, id, contract: CURRENT_CONTRACT, precondition: selected.precondition }),
+  });
+}
+
+test('preview, cancel, stale confirmation, explicit review and undo restore work with keyboard at 320px', async ({ page, context }) => {
+  const name = `mobile-restore-${Date.now()}`;
+  const bob = await context.newPage();
+  await open(page, name, 'Alice');
+  await open(bob, name, 'Bob');
+  await page.locator('.tiptap-editor').fill('Original');
+  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  const original = (await versions(name))[0];
+  await page.locator('.tiptap-editor').fill('Live before preview');
+  await expect.poll(() => content(bob)).toBe('Live before preview');
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.getByRole('button', { name: 'Công cụ khác', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Lịch sử phiên bản', exact: true });
+  await panel.locator('.history-version').last().click();
+  await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
+  await expect(panel).toContainText('Chỉ đọc');
+  await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+  const modal = page.locator('.history-modal');
+  await expect(modal.getByRole('button', { name: 'Hủy khôi phục' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => content(bob)).toBe('Live before preview');
+  await modal.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+  await bob.locator('.tiptap-editor').fill('Bob changed after preview');
+  await modal.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(modal.getByRole('alert')).toContainText('có thay đổi mới');
+  await expect(modal.getByRole('button', { name: 'Khôi phục phiên bản này' })).toBeDisabled();
+  await expect.poll(() => content(bob)).toBe('Bob changed after preview');
+  await modal.getByRole('button', { name: 'Xem lại thay đổi' }).click();
+  await expect(modal.frameLocator('iframe').locator('body')).toHaveText('Original');
+  await modal.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+  expect(await modal.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await modal.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
+  await expect.poll(() => content(page)).toBe('Original');
+  await expect.poll(() => content(bob)).toBe('Original');
+  await expect.poll(async () => (await versions(name))[0].kind).toBe('restore');
+  const beforeRestore = (await versions(name)).find((entry) => entry.id !== original.id && entry.kind === 'edit')!;
+  expect((await restore(name, beforeRestore.id)).ok).toBe(true);
+  await expect.poll(() => content(bob)).toBe('Bob changed after preview');
+});
+
+test('offline draft survives restore, reload, lossless backup and opening the server copy', async ({ page }) => {
+  const name = `offline-restore-${Date.now()}`;
+  await page.setViewportSize({ width: 320, height: 740 });
+  await open(page, name, 'Alice');
+  await page.locator('.tiptap-editor').fill('Original');
+  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  const original = (await versions(name))[0];
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  await page.locator('.status-btn.disconnect').click();
+  await page.locator('.tiptap-editor').press('End');
+  await page.keyboard.insertText(' offline Alice');
+  expect((await restore(name, original.id)).ok).toBe(true);
+  await page.locator('.status-btn.reconnect').click();
+  await expect(page.getByRole('heading', { name: 'Tài liệu đã được khôi phục' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Bản nháp cần được giữ riêng' })).toBeVisible();
+  await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
+  const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+  expect(backup.docName).toBe(name);
+  expect(backup.restoreGeneration).toBe(0);
+  const recovered = new Y.Doc();
+  Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
+  expect(recovered.getXmlFragment('default').toString()).toContain('Original offline Alice');
+  recovered.destroy();
+  await page.getByRole('button', { name: 'Mở bản trên máy chủ', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tiptap-editor')).toHaveText('Original');
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  await page.reload();
+  await expect(page.locator('.tiptap-editor')).toHaveText('Original');
+  await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true })).toBeVisible();
+  expect(runtime.server.documents.get(name)!.getXmlFragment('default').toString()).not.toContain('offline Alice');
+});
+
+test('an unacknowledged online edit is kept separately at the restore boundary', async ({ page }) => {
+  const name = `pending-restore-${Date.now()}`;
+  await open(page, name, 'Alice');
+  await page.locator('.tiptap-editor').fill('Original');
+  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  // Hold outgoing network writes while keeping the socket open and incoming close events intact.
+  await page.evaluate(() => { WebSocket.prototype.send = () => {}; });
+  await page.locator('.tiptap-editor').press('End');
+  await page.keyboard.insertText(' pending online edit');
+  await expect(page.locator('.sync-badge')).not.toContainText('Đã đồng bộ');
+  expect((await restore(name, (await versions(name))[0].id)).ok).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Tài liệu đã được khôi phục' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
+  const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+  const recovered = new Y.Doc();
+  Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
+  expect(recovered.getXmlFragment('default').toString()).toContain('pending online edit');
+  recovered.destroy();
+  const serverCopy = new Y.Doc();
+  Y.applyUpdate(serverCopy, (await new FileDocumentPersistence(directory).load(name))!);
+  expect(serverCopy.getXmlFragment('default').toString()).not.toContain('pending online edit');
+  serverCopy.destroy();
+});
+
+test('a partial-save warning survives the editor switching to the restored document', async ({ page }) => {
+  const name = `restore-warning-${Date.now()}`;
+  await open(page, name, 'Alice');
+  await page.locator('.tiptap-editor').fill('Original');
+  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  await page.route('**/api/history/restore', async (route) => {
+    const response = await route.fetch({ url: `${runtime.server.httpURL}/api/history/restore` });
+    expect(response.ok()).toBe(true);
+    await route.fulfill({ status: 503, contentType: 'application/json',
+      body: JSON.stringify({ applied: true, error: 'restore-applied-history-unavailable' }) });
+  });
+  await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
+  await page.locator('.history-version').last().click();
+  await expect(page.frameLocator('.history-preview iframe').locator('body')).toContainText('Original');
+  await page.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+  await page.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
+  await expect(page.locator('.editor-session > [role="alert"]')).toContainText('Nội dung đã được khôi phục');
+  await expect(page.locator('.tiptap-editor')).toHaveText('Original');
+});
+
+test('competing restores share one precondition and online clients follow the single winner', async ({ page, context }) => {
+  const name = `competing-restore-${Date.now()}`;
+  const bob = await context.newPage();
+  await open(page, name, 'Alice');
+  await open(bob, name, 'Bob');
+  await page.locator('.tiptap-editor').fill('Original');
+  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  const { id } = (await versions(name))[0];
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  const selected = await (await fetch(`${runtime.server.httpURL}/api/history/preview?doc=${name}&id=${id}`)).json() as { precondition: string };
+  const request = { data: { docName: name, id, contract: CURRENT_CONTRACT, precondition: selected.precondition } };
+  const responses = await Promise.all([
+    page.request.post(`${runtime.server.httpURL}/api/history/restore`, request),
+    bob.request.post(`${runtime.server.httpURL}/api/history/restore`, request),
+  ]);
+  expect(responses.map((response) => response.status()).sort()).toEqual([200, 409]);
+  await expect.poll(() => content(page)).toBe('Original');
+  await expect.poll(() => content(bob)).toBe('Original');
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  expect((await versions(name)).filter((entry) => entry.kind === 'restore')).toHaveLength(1);
+});

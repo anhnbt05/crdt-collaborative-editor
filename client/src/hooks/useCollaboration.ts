@@ -3,7 +3,7 @@ import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { persistBeforeReload } from '../utils/persistBeforeReload';
 import { openLocalDraft, type LocalDraft, type DraftReference } from '../utils/localDraft';
-import { COMPATIBILITY_CLOSE_CODE, contractParameters, readContract, sameContract } from '../../../shared/compatibility';
+import { COMPATIBILITY_CLOSE_CODE, RESTORE_CLOSE_CODE, contractParameters, readContract, sameContract, readRestoreGeneration } from '../../../shared/compatibility';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
@@ -55,7 +55,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
   const freshRequested = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [compatibility, setCompatibility] = useState<'checking' | 'allowed' | 'blocked'>('checking');
-  const [problem, setProblem] = useState<'local' | 'server' | 'storage' | null>(null);
+  const [problem, setProblem] = useState<'local' | 'server' | 'storage' | 'restore' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [backups, setBackups] = useState<DraftReference[]>([]);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
@@ -72,6 +72,10 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     let cleanup = () => {};
     let accepted = false;
     let blocked = false;
+    // Hocuspocus starts reconnecting before delivering close; retain the last acknowledged state.
+    let canFollowRestore = false;
+    let generation: number | undefined;
+    let acceptanceSave = Promise.resolve();
     const fresh = freshRequested.current;
     freshRequested.current = false;
     setCompatibility('checking');
@@ -101,23 +105,30 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
       }
       if (draft.reference.verified) setCompatibility('allowed');
       const ydoc = draft.document;
-      const block = () => {
+      generation = draft.reference.restoreGeneration;
+      const block = (reason: 'server' | 'restore' = 'server', followRestore = false) => {
         if (disposed || blocked) return;
         blocked = true;
         providerRef.current?.disconnect();
         markDisconnected();
         setCompatibility('blocked');
-        setProblem('server');
+        setProblem(reason);
         setBackups([...draft.backups, draft.reference]);
         quarantineSave.current = draft.quarantine().then(() => persistBeforeReload(ydoc, draft.persistence));
+        if (followRestore) void quarantineSave.current.then(() => {
+          if (disposed) return;
+          freshRequested.current = true;
+          setAttempt((value) => value + 1);
+        }).catch(() => {});
         void quarantineSave.current.catch(() => {
           if (!disposed) setError('Chưa lưu được bản nháp. Hãy tải bản sao lưu trước khi rời trang.');
         });
       };
+      const parameters = { userId, ...contractParameters(__COLLABORATION_CONTRACT__), restoreGeneration: generation === undefined ? 'new' : String(generation) };
       const provider = new HocuspocusProvider({
         url: collaborationUrl(),
         name: docName,
-        parameters: { userId, ...contractParameters(__COLLABORATION_CONTRACT__) },
+        parameters,
         document: ydoc,
         broadcast: false,
         connect: false,
@@ -125,8 +136,10 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
         onConnect() { if (!blocked) setStatus('connected'); },
         onDisconnect: markDisconnected,
         onClose({ event }) {
+          if (generation === undefined) parameters.restoreGeneration = 'unknown';
           markDisconnected();
           if (event.code === COMPATIBILITY_CLOSE_CODE) block();
+          if (event.code === RESTORE_CLOSE_CODE) block('restore', event.reason === 'document-restored' && canFollowRestore);
         },
         onStatus({ status }) {
           if (blocked) return;
@@ -139,16 +152,22 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
         },
         onStateless({ payload }) {
           try {
-            const message = JSON.parse(payload) as { type?: string; contract?: unknown };
+            const message = JSON.parse(payload) as { type?: string; contract?: unknown; restoreGeneration?: unknown };
             if (message.type !== 'compatibility') return;
             const contract = readContract(message.contract);
             if (!contract || !sameContract(contract, __COLLABORATION_CONTRACT__)) { block(); return; }
+            const serverGeneration = readRestoreGeneration(message.restoreGeneration);
+            if (serverGeneration === null || (generation !== undefined && serverGeneration !== generation)) { block('restore'); return; }
+            generation = serverGeneration;
+            parameters.restoreGeneration = String(serverGeneration);
+            acceptanceSave = draft.bindGeneration(serverGeneration);
+            void acceptanceSave.catch(() => block('restore'));
             accepted = true;
           } catch { block(); }
         },
         onSynced({ state }) {
           if (!state || !accepted || blocked) { setIsSynced(false); return; }
-          void draft.verify().then(() => {
+          void acceptanceSave.then(() => draft.verify()).then(() => {
             if (!disposed && !blocked) setCompatibility('allowed');
           }).catch(() => {
             if (!disposed) {
@@ -162,12 +181,14 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
       provider.setAwarenessField('user', latestUserRef.current);
       const trackLocalEdit = (_update: Uint8Array, origin: unknown) => {
         if (origin !== draft.persistence && origin !== provider) {
+          canFollowRestore = false;
           setHasPendingLocalChanges(true);
           setIsSynced(false);
         }
       };
       const trackAcknowledgement = () => {
         const synced = accepted && !blocked && provider.isConnected && provider.synced && !provider.hasUnsyncedChanges;
+        canFollowRestore = synced;
         setIsSynced(synced);
         if (synced) setHasPendingLocalChanges(false);
       };

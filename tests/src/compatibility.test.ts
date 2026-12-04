@@ -10,6 +10,10 @@ import { waitForSynced } from './benchmarks/runtime';
 import { FileHistoryStore } from '../../server/src/history';
 import { contentHash } from '../../server/src/historyContent';
 import { firstParagraphText, normalizedRichDocument, seedRichDocument } from './crdt-structure';
+import { BASELINE_CONTRACT, CURRENT_CONTRACT, contractParameters } from '../../shared/compatibility';
+import { DocumentContracts } from '../../server/src/documentContracts';
+
+const currentParameters = { ...contractParameters(CURRENT_CONTRACT), restoreGeneration: '0' };
 
 describe('collaboration compatibility at the server boundary', () => {
   const cleanup: Array<() => Promise<unknown> | void> = [];
@@ -42,7 +46,8 @@ describe('collaboration compatibility at the server boundary', () => {
 
   it.each<Record<string, string>>([
     { protocolVersion: '1', schemaVersion: '2' },
-    { protocolVersion: '2', schemaVersion: '1' },
+    { protocolVersion: '3', schemaVersion: '1' },
+    { protocolVersion: '1', schemaVersion: '1' },
     { protocolVersion: '1', schemaVersion: '1.0' },
     { protocolVersion: 'NaN', schemaVersion: '1' },
     { protocolVersion: '1' },
@@ -57,7 +62,7 @@ describe('collaboration compatibility at the server boundary', () => {
 
   it('converges across compatible builds without losing formatting or letting CRDT metadata change the contract', async () => {
     const { server, contracts } = await start();
-    const parameters = { protocolVersion: '1', schemaVersion: '1' };
+    const parameters = currentParameters;
     const a = client(server.webSocketURL, 'different-builds', { ...parameters, buildId: 'old-build' });
     const b = client(server.webSocketURL, 'different-builds', { ...parameters, buildId: 'new-build' });
     void a.connect();
@@ -69,8 +74,19 @@ describe('collaboration compatibility at the server boundary', () => {
     await vi.waitFor(() => expect(normalizedRichDocument(b.document)).toBe(normalizedRichDocument(a.document)));
     firstParagraphText(b.document).insert(6, ' edited');
     await vi.waitFor(() => expect(firstParagraphText(a.document).toString()).toBe('<bold>shared edited</bold>'));
-    expect(contracts.get('different-builds')).toEqual({ protocolVersion: 1, schemaVersion: 1 });
+    expect(contracts.get('different-builds')).toEqual(CURRENT_CONTRACT);
     expect(b.document.getMap('documentSettings').get('fontFamily')).toBe('spectral');
+  });
+
+  it.each([undefined, 'unknown', '-1', '1', '0.0'])('rejects missing, invalid or wrong restore generation %s before loading content', async (restoreGeneration) => {
+    const { server } = await start();
+    const parameters = contractParameters(CURRENT_CONTRACT);
+    if (restoreGeneration !== undefined) parameters.restoreGeneration = restoreGeneration;
+    const provider = client(server.webSocketURL, 'wrong-generation', parameters);
+    const closed = new Promise<number>((resolve) => provider.on('close', ({ event }: { event: { code: number } }) => resolve(event.code)));
+    void provider.connect();
+    expect(await closed).toBe(4410);
+    expect(server.documents.has('wrong-generation')).toBe(false);
   });
 
   it('rejects a legacy client before its initial offline state can change the shared document', async () => {
@@ -104,6 +120,32 @@ describe('collaboration compatibility at the server boundary', () => {
     observer.destroy();
   });
 
+  it('opens raw legacy data at generation zero and restores schema-one historical snapshots with protocol two', async () => {
+    const { server, directory, contracts } = await start();
+    const original = new Y.Doc();
+    seedRichDocument(original, [{ text: 'legacy content', marks: { bold: true } }]);
+    const update = Y.encodeStateAsUpdate(original);
+    await new FileDocumentPersistence(directory).store('legacy-data', update);
+    new DocumentContracts(directory).set('legacy-data', BASELINE_CONTRACT);
+    const history = new FileHistoryStore(join(directory, 'history'));
+    await history.record({ docName: 'legacy-data', update, contentHash: contentHash(original),
+      authorIds: [], contract: BASELINE_CONTRACT });
+    original.destroy();
+    const provider = client(server.webSocketURL, 'legacy-data', currentParameters);
+    void provider.connect();
+    await waitForSynced(provider);
+    expect(firstParagraphText(provider.document).toString()).toContain('legacy content');
+    expect(contracts.get('legacy-data')).toEqual(CURRENT_CONTRACT);
+    const { id } = (await history.list('legacy-data'))[0];
+    const selected = await (await fetch(`${server.httpURL}/api/history/preview?doc=legacy-data&id=${id}`)).json() as { precondition: string };
+    const response = await fetch(`${server.httpURL}/api/history/restore`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ docName: 'legacy-data', id, contract: CURRENT_CONTRACT, precondition: selected.precondition }),
+    });
+    expect(response.status).toBe(200);
+    expect((await new FileDocumentPersistence(directory).loadRecord('legacy-data'))?.restoreGeneration).toBe(1);
+  });
+
   it('blocks an already connected client before the next update when the document contract changes', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'crdt-compatibility-'));
     cleanup.push(() => rm(directory, { recursive: true, force: true }));
@@ -114,7 +156,7 @@ describe('collaboration compatibility at the server boundary', () => {
     cleanup.push(() => document.destroy());
     const provider = new HocuspocusProvider({
       url: runtime.server.webSocketURL, name: 'live-contract', document,
-      parameters: { protocolVersion: '1', schemaVersion: '1' },
+      parameters: currentParameters,
       broadcast: false, quiet: true, preserveConnection: false,
     });
     cleanup.push(() => provider.destroy());
@@ -146,7 +188,7 @@ describe('collaboration compatibility at the server boundary', () => {
 
   it('keeps contract changes across a server restart and rejects an old client reconnecting with offline edits', async () => {
     const { server, contracts, directory } = await start();
-    const provider = client(server.webSocketURL, 'reconnect', { protocolVersion: '1', schemaVersion: '1' });
+    const provider = client(server.webSocketURL, 'reconnect', currentParameters);
     void provider.connect();
     await waitForSynced(provider);
     provider.disconnect();
@@ -157,7 +199,7 @@ describe('collaboration compatibility at the server boundary', () => {
     await next.server.listen();
     cleanup.push(() => next.server.destroy());
     expect(next.contracts.get('reconnect')).toEqual({ protocolVersion: 1, schemaVersion: 2 });
-    const old = client(next.server.webSocketURL, 'reconnect', { protocolVersion: '1', schemaVersion: '1' }, provider.document);
+    const old = client(next.server.webSocketURL, 'reconnect', currentParameters, provider.document);
     const closed = new Promise<number>((resolve) => old.on('close', ({ event }: { event: { code: number } }) => resolve(event.code)));
     void old.connect();
     expect(await closed).toBe(4409);
@@ -176,7 +218,7 @@ describe('collaboration compatibility at the server boundary', () => {
     const id = (await history.list('restore'))[0].id;
     let provider: HocuspocusProvider | undefined;
     if (loaded) {
-      provider = client(server.webSocketURL, 'restore', { protocolVersion: '1', schemaVersion: '1' });
+      provider = client(server.webSocketURL, 'restore', currentParameters);
       void provider.connect();
       await waitForSynced(provider);
       seedRichDocument(provider.document, [{ text: 'keep current' }]);
@@ -184,10 +226,10 @@ describe('collaboration compatibility at the server boundary', () => {
     }
     const response = await fetch(`${server.httpURL}/api/history/restore`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName: 'restore', id, contract: { protocolVersion: 1, schemaVersion: 1 } }),
+      body: JSON.stringify({ docName: 'restore', id, contract: CURRENT_CONTRACT, precondition: 'valid-but-wrong-snapshot-contract' }),
     });
     expect(response.status).toBe(409);
     if (provider) expect(firstParagraphText(provider.document).toString()).toBe('keep current');
-    else expect(server.documents.has('restore')).toBe(false);
+    else expect(server.documents.get('restore')?.getXmlFragment('default').length ?? 0).toBe(0);
   });
 });

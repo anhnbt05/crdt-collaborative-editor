@@ -6,9 +6,30 @@ import { openLocalDraft, encodeDraftBackup } from '../../client/src/utils/localD
 import { persistBeforeReload } from '../../client/src/utils/persistBeforeReload';
 
 describe('local drafts across app contracts', () => {
+  it('persists a draft restore generation and keeps it in an archived lossless backup', async () => {
+    const name = `restore-generation-${crypto.randomUUID()}`;
+    const draft = await openLocalDraft(name, { protocolVersion: 2, schemaVersion: 1 });
+    await draft.bindGeneration(3);
+    draft.document.getText('content').insert(0, 'before another restore');
+    await draft.verify();
+    await persistBeforeReload(draft.document, draft.persistence);
+    await draft.close();
+    const reloaded = await openLocalDraft(name, { protocolVersion: 2, schemaVersion: 1 });
+    expect(reloaded.reference.restoreGeneration).toBe(3);
+    expect(reloaded.blocked).toBe(false);
+    await reloaded.quarantine();
+    await reloaded.close();
+    const fresh = await openLocalDraft(name, { protocolVersion: 2, schemaVersion: 1 }, true);
+    try {
+      expect(fresh.reference.restoreGeneration).toBeUndefined();
+      const backup = JSON.parse(await encodeDraftBackup(name, fresh.backups[0]));
+      expect(backup.restoreGeneration).toBe(3);
+    } finally { await fresh.close(); }
+  });
   it('keeps compatible offline edits across reload and isolates them after a schema change', async () => {
     const name = `schema-change-${crypto.randomUUID()}`;
     const original = await openLocalDraft(name, { protocolVersion: 1, schemaVersion: 1 });
+    await original.bindGeneration(0);
     original.document.getText('content').insert(0, 'offline edit');
     await original.verify();
     await persistBeforeReload(original.document, original.persistence);

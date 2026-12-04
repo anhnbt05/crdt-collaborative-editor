@@ -1,12 +1,13 @@
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { CollaborationContract, readContract, sameContract } from '../../../shared/compatibility';
+import { CollaborationContract, readContract, sameContract, readRestoreGeneration } from '../../../shared/compatibility';
 
 export interface DraftReference {
   database: string;
   contract: CollaborationContract | null;
   quarantined?: boolean;
   verified?: boolean;
+  restoreGeneration?: number;
 }
 
 interface DraftRegistry {
@@ -22,6 +23,7 @@ function readReference(value: unknown): DraftReference {
     database: value.database, contract: readContract(value.contract),
     quarantined: 'quarantined' in value && value.quarantined === true,
     verified: 'verified' in value && value.verified === true,
+    restoreGeneration: 'restoreGeneration' in value ? readRestoreGeneration(value.restoreGeneration) ?? undefined : undefined,
   };
 }
 
@@ -99,27 +101,33 @@ export async function openLocalDraft(name: string, contract: CollaborationContra
   legacy.document.destroy();
   const active = await hydrate(registry.active.database);
   const blocked = !!registry.active.quarantined || !sameContract(registry.active.contract!, contract) ||
+    (registry.active.restoreGeneration === undefined && Y.encodeStateVector(active.document).length > 1) ||
     (hasLegacy && !registry.legacyAcknowledged);
   const backups: DraftReference[] = [...registry.archived];
   if (hasLegacy) backups.push({ database: name, contract: null });
   if (blocked) backups.push(registry.active);
+  const updateReference = async (change: Partial<DraftReference>) => {
+    await updateRegistry(name, (current) => {
+      if (!current) throw new Error('Không tìm thấy thông tin bản nháp.');
+      const update = (reference: DraftReference) => reference.database === registry.active.database ? { ...reference, ...change } : reference;
+      return { ...current, active: update(current.active), archived: current.archived.map(update) };
+    });
+    Object.assign(registry.active, change);
+  };
   return {
     ...active,
     reference: registry.active,
     blocked,
     backups,
-    verify: () => updateRegistry(name, (current) => {
-      if (!current) throw new Error('Không tìm thấy thông tin bản nháp.');
-      return current.active.database === registry.active.database
-        ? { ...current, active: { ...current.active, verified: true } }
-        : current;
-    }),
-    quarantine: () => updateRegistry(name, (current) => {
-      if (!current) throw new Error('Không tìm thấy thông tin bản nháp.');
-      return current.active.database === registry.active.database
-        ? { ...current, active: { ...current.active, quarantined: true } }
-        : current;
-    }),
+    bindGeneration: (restoreGeneration: number) => {
+      if (readRestoreGeneration(restoreGeneration) === null ||
+        (registry.active.restoreGeneration !== undefined && registry.active.restoreGeneration !== restoreGeneration)) {
+        return Promise.reject(new Error('Mốc của bản nháp đã thay đổi. Hãy giữ riêng bản nháp này.'));
+      }
+      return updateReference({ restoreGeneration });
+    },
+    verify: () => updateReference({ verified: true }),
+    quarantine: () => updateReference({ quarantined: true }),
     close: async () => { await active.persistence.destroy(); active.document.destroy(); },
   };
 }
@@ -132,7 +140,8 @@ export async function encodeDraftBackup(docName: string, reference: DraftReferen
     let binary = '';
     const document = liveDocument ?? stored!.document;
     for (const byte of Y.encodeStateAsUpdate(document)) binary += String.fromCharCode(byte);
-    return JSON.stringify({ format: 'crdt-editor-backup-v1', docName, contract: reference.contract, update: btoa(binary) });
+    return JSON.stringify({ format: 'crdt-editor-backup-v1', docName, contract: reference.contract,
+      restoreGeneration: reference.restoreGeneration ?? null, update: btoa(binary) });
   } finally {
     if (stored) {
       await stored.persistence.destroy();

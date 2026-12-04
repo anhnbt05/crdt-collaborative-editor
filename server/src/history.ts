@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { BASELINE_CONTRACT, CollaborationContract, sameContract } from '../../shared/compatibility';
+import { BASELINE_CONTRACT, CURRENT_CONTRACT, CollaborationContract, sameContract, upgradeStoredContract } from '../../shared/compatibility';
 
 export type HistoryKind = 'edit' | 'restore';
 
@@ -66,8 +66,8 @@ export class FileHistoryStore {
     const write = (async () => {
       await previous?.catch(() => undefined);
       const entries = await this.entries(input.docName);
-      if (entries[0]?.contentHash === input.contentHash &&
-        sameContract(entries[0].contract ?? BASELINE_CONTRACT, input.contract ?? BASELINE_CONTRACT)) return;
+      if (input.kind !== 'restore' && entries[0]?.contentHash === input.contentHash &&
+        sameContract(upgradeStoredContract(entries[0].contract ?? BASELINE_CONTRACT), input.contract ?? CURRENT_CONTRACT)) return;
 
       const directory = this.directory(input.docName);
       await mkdir(directory, { recursive: true });
@@ -83,7 +83,7 @@ export class FileHistoryStore {
         contentHash: input.contentHash,
         authorIds: [...new Set(input.authorIds.filter(Boolean))],
         kind: input.kind ?? 'edit',
-        contract: input.contract ?? BASELINE_CONTRACT,
+        contract: input.contract ?? CURRENT_CONTRACT,
       };
       const next = [entry, ...entries].slice(0, MAX_SNAPSHOTS);
       try {

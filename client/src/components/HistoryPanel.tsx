@@ -11,17 +11,22 @@ interface HistoryPanelProps {
   userId: string;
   ydoc: Y.Doc;
   onClose: () => void;
+  onRestoreNotice: (message: string) => void;
 }
 
-export default function HistoryPanel({ docName, userId, ydoc, onClose }: HistoryPanelProps) {
+export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestoreNotice }: HistoryPanelProps) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expandedGroup, setExpandedGroup] = useState<number | null>(null);
-  const [previewResult, setPreviewResult] = useState<{ id: string; html: string; fontId: EditorFontId } | null>(null);
+  const [previewResult, setPreviewResult] = useState<{ id: string; html: string; fontId: EditorFontId; precondition: string } | null>(null);
   const [previewFailure, setPreviewFailure] = useState<{ id: string; message: string } | null>(null);
   const [expandedModal, setExpandedModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [review, setReview] = useState(0);
+  const [restoreFailure, setRestoreFailure] = useState<string | null>(null);
+  const [reviewRequired, setReviewRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listRequest = useRef<AbortController | null>(null);
 
@@ -71,6 +76,9 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
   }, [ydoc, refresh]);
 
   useEffect(() => {
+    setConfirming(false);
+    setRestoreFailure(null);
+    setReviewRequired(false);
     if (!selectedId) {
       setPreviewResult(null);
       setPreviewFailure(null);
@@ -85,11 +93,11 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
     })
       .then(async (response) => {
         if (!response.ok) throw new Error('Không tải được bản xem trước');
-        return response.json() as Promise<{ found: boolean; html?: string; fontId?: string }>;
+        return response.json() as Promise<{ found: boolean; html?: string; fontId?: string; precondition?: string }>;
       })
       .then((result) => {
-        if (!result.found) throw new Error('Phiên bản này không còn tồn tại');
-        setPreviewResult({ id: selectedId, html: result.html ?? '', fontId: resolveEditorFontId(result.fontId) });
+        if (!result.found || !result.precondition) throw new Error('Phiên bản này không còn tồn tại');
+        setPreviewResult({ id: selectedId, html: result.html ?? '', fontId: resolveEditorFontId(result.fontId), precondition: result.precondition });
       })
       .catch((cause) => {
         if (!controller.signal.aborted) {
@@ -100,7 +108,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
         }
       });
     return () => controller.abort();
-  }, [docName, selectedId]);
+  }, [docName, selectedId, review]);
 
   const groups = useMemo(() => {
     const grouped = new Map<number, HistoryEntry[]>();
@@ -117,25 +125,37 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
   const preview = previewResult?.id === selectedId ? previewResult.html : null;
   const previewFontId = previewResult?.id === selectedId ? previewResult.fontId : DEFAULT_FONT;
   const previewError = previewFailure?.id === selectedId ? previewFailure.message : null;
-  const closeModal = useCallback(() => setExpandedModal(false), []);
+  const closeModal = useCallback(() => { setExpandedModal(false); setConfirming(false); }, []);
+  const requestRestore = () => { setExpandedModal(true); setConfirming(true); };
 
   const restore = async () => {
-    if (!selected || preview === null || restoring) return;
+    if (!selected || !previewResult || previewResult.id !== selected.id || restoring || reviewRequired || !confirming) return;
     setRestoring(true);
     try {
       const response = await fetch('/api/history/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName, id: selected.id, userId, contract: __COLLABORATION_CONTRACT__ }),
+        body: JSON.stringify({ docName, id: selected.id, userId, contract: __COLLABORATION_CONTRACT__, precondition: previewResult.precondition }),
       });
-      if (!response.ok || !(await response.json() as { applied: boolean }).applied) {
+      const result = await response.json() as { applied?: boolean; error?: string };
+      if (response.status === 409 && result.error === 'stale-preview') {
+        setReviewRequired(true);
+        throw new Error('Tài liệu chung có thay đổi mới. Hãy xem lại trước khi xác nhận khôi phục lần nữa.');
+      }
+      if (!response.ok || !result.applied) {
+        if (result.applied) {
+          const message = 'Nội dung đã được khôi phục, nhưng chưa ghi được dấu lịch sử. Hãy kiểm tra bản trên máy chủ trước khi thử lại.';
+          onRestoreNotice(message);
+          throw new Error(message);
+        }
         throw new Error('Không thể khôi phục phiên bản đã chọn');
       }
       closeModal();
       setSelectedId(null);
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Khôi phục thất bại');
+      setConfirming(false);
+      setRestoreFailure(cause instanceof Error ? cause.message : 'Khôi phục thất bại');
     } finally {
       setRestoring(false);
     }
@@ -195,9 +215,9 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
             <section className="history-preview">
               <div className="history-preview-heading">
                 <div className="history-preview-title">
-                  <strong>Bản xem trước</strong>
+                  <strong>Bản xem trước · Chỉ đọc</strong>
                   <span className="history-preview-meta">
-                    <time dateTime={new Date(selected.timestamp).toISOString()}>{formatTime(selected.timestamp)}</time>
+                    <time dateTime={new Date(selected.timestamp).toISOString()}>{formatTime(selected.timestamp)} · {formatDate(selected.timestamp)}</time>
                     <span>{(selected.size / 1024).toFixed(1)} KB</span>
                   </span>
                 </div>
@@ -215,8 +235,10 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
                   <HistoryPreviewFrame html={preview} fontId={previewFontId} title="Nội dung phiên bản đã chọn" />
                 )}
               </div>
-              <button type="button" className="history-restore-btn" onClick={() => void restore()}
-                disabled={preview === null || restoring}>
+              {restoreFailure && <p className="history-error" role="alert">{restoreFailure}</p>}
+              {reviewRequired && <button type="button" className="history-restore-btn" onClick={() => setReview((value) => value + 1)}>Xem lại thay đổi</button>}
+              <button type="button" className="history-restore-btn" onClick={requestRestore}
+                disabled={preview === null || restoring || reviewRequired}>
                 <RotateCcw size={13} /> {restoring ? 'Đang khôi phục...' : 'Khôi phục phiên bản này'}
               </button>
             </section>
@@ -225,7 +247,9 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
       </aside>
       {expandedModal && selected && preview !== null && (
         <HistoryPreviewModal entry={selected} html={preview} fontId={previewFontId} restoring={restoring}
-          onClose={closeModal} onRestore={() => void restore()} />
+          confirming={confirming} error={restoreFailure} reviewRequired={reviewRequired}
+          onReview={() => setReview((value) => value + 1)} onCancel={() => setConfirming(false)} onConfirm={() => void restore()}
+          onClose={closeModal} onRestore={requestRestore} />
       )}
     </>
   );

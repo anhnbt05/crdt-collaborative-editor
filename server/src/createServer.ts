@@ -11,8 +11,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import { FileHistoryStore } from './history';
 import { DocumentPersistence, FileDocumentPersistence } from './persistence';
-import { VersionHistoryService } from './versionHistory';
-import { BASELINE_CONTRACT, CollaborationContract, CompatibilityError, readContract, readContractParameters, requireContract } from '../../shared/compatibility';
+import { RestoreConflict, RestoreWriteError, VersionHistoryService } from './versionHistory';
+import { CURRENT_CONTRACT, CollaborationContract, CompatibilityError, readContract, readContractParameters, requireContract, RestoreGenerationError } from '../../shared/compatibility';
 import { DocumentContracts } from './documentContracts';
 
 export interface ServerMetrics {
@@ -97,10 +97,15 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
   const persistence = options.persistence ?? new FileDocumentPersistence(dataDirectory);
   const contracts = new DocumentContracts(dataDirectory);
   const validateContract = (contract: CollaborationContract | null, name: string) => {
-    requireContract(contract, BASELINE_CONTRACT);
+    requireContract(contract, CURRENT_CONTRACT);
     requireContract(contract, contracts.get(name));
   };
-  const versions = new VersionHistoryService(persistence, new FileHistoryStore(resolve(dataDirectory, 'history')), (name) => contracts.get(name));
+  const versions = new VersionHistoryService(persistence, new FileHistoryStore(resolve(dataDirectory, 'history')), (name) => contracts.get(name), (name, phase) => {
+    server.documents.get(name)?.getConnections().forEach((connection) => {
+      connection.readOnly = phase !== 'finish';
+      if (phase === 'commit') connection.close(new RestoreGenerationError('document-restored'));
+    });
+  });
   const server = new Hocuspocus({
     port: options.port ?? 1234,
     address: options.address ?? '127.0.0.1',
@@ -112,28 +117,38 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     async onConnect(data: onConnectPayload) {
       const contract = readContractParameters(data.requestParameters);
       validateContract(contract, data.documentName);
+      const currentGeneration = await versions.generation(data.documentName);
+      const parameter = data.requestParameters.get('restoreGeneration');
+      const restoreGeneration = parameter === 'new' ? currentGeneration
+        : parameter !== null && /^(0|[1-9]\d*)$/.test(parameter) && Number.isSafeInteger(Number(parameter)) ? Number(parameter) : -1;
+      versions.requireGeneration(data.documentName, restoreGeneration);
       metrics.totalConnections += 1;
       metrics.activeConnections += 1;
       const userId = data.requestParameters.get('userId');
-      return { userId: userId && userId.length <= 100 ? userId : undefined, contract };
+      return { userId: userId && userId.length <= 100 ? userId : undefined, contract, restoreGeneration };
     },
 
     async beforeHandleMessage({ context, documentName }) {
+      await versions.ready(documentName);
       validateContract(context.contract, documentName);
+      versions.requireGeneration(documentName, context.restoreGeneration);
     },
 
     async connected({ connectionInstance: connection, documentName, context }) {
       const send = connection.send.bind(connection);
       connection.send = (message: Uint8Array) => {
+        if (versions.isRestoring(documentName)) return;
         try {
           validateContract(context.contract, documentName);
+          versions.requireGeneration(documentName, context.restoreGeneration);
         } catch (error) {
-          connection.close(error instanceof CompatibilityError ? error : new CompatibilityError('contract-unavailable'));
+          connection.readOnly = true;
+          connection.close(error instanceof CompatibilityError || error instanceof RestoreGenerationError ? error : new CompatibilityError('contract-unavailable'));
           return;
         }
         send(message);
       };
-      connection.sendStateless(JSON.stringify({ type: 'compatibility', contract: contracts.get(documentName) }));
+      connection.sendStateless(JSON.stringify({ type: 'compatibility', contract: contracts.get(documentName), restoreGeneration: context.restoreGeneration }));
     },
 
     async onListen({ instance }) {
@@ -192,7 +207,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       if (url.pathname === '/api/history/preview' && request.method === 'GET') {
         const docName = url.searchParams.get('doc') || 'default-doc';
         const id = url.searchParams.get('id') || '';
-        replyJson(response, await versions.preview(docName, id));
+        replyJson(response, await versions.preview(docName, id, instance.documents.get(docName)));
       }
 
       if (url.pathname === '/api/history/restore' && request.method === 'POST') {
@@ -204,10 +219,20 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         try {
           const contract = readContract(body.contract);
           validateContract(contract, docName);
-          bytes = await versions.restore(docName, id, instance.documents.get(docName), userId, contract);
+          if (typeof body.precondition !== 'string' || !body.precondition) throw new RestoreConflict('missing-or-invalid-precondition');
+          const direct = await instance.openDirectConnection(docName);
+          let failed = false;
+          try { bytes = await versions.restore(docName, id, direct.document!, userId, contract, body.precondition); }
+          catch (error) { failed = true; throw error; }
+          finally {
+            try { await direct.disconnect(); }
+            catch { if (!failed) throw new RestoreWriteError(bytes !== undefined); }
+          }
         } catch (error) {
+          if (error instanceof RestoreConflict) replyJson(response, { ok: false, applied: false, error: error.reason }, 409);
+          if (error instanceof RestoreWriteError) replyJson(response, { ok: false, applied: error.applied, error: error.message }, 503);
           if (error instanceof CompatibilityError) replyJson(response, { ok: false, error: error.reason }, 409);
-          throw error;
+          replyJson(response, { ok: false, applied: bytes !== undefined, error: bytes !== undefined ? 'restore-applied-history-unavailable' : 'restore-save-failed' }, 503);
         }
         if (bytes !== undefined) metrics.persistenceBytesWritten += bytes;
         replyJson(response, { ok: true, applied: bytes !== undefined });

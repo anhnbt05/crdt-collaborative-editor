@@ -4,7 +4,22 @@ export interface CollaborationContract {
 }
 
 export const BASELINE_CONTRACT: Readonly<CollaborationContract> = { protocolVersion: 1, schemaVersion: 1 };
+export const CURRENT_CONTRACT: Readonly<CollaborationContract> = { protocolVersion: 2, schemaVersion: 1 };
 export const COMPATIBILITY_CLOSE_CODE = 4409;
+export const RESTORE_CLOSE_CODE = 4410;
+
+export function upgradeStoredContract(contract: CollaborationContract): CollaborationContract {
+  return sameContract(contract, BASELINE_CONTRACT) ? CURRENT_CONTRACT : contract;
+}
+
+export function readRestoreGeneration(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+export class RestoreGenerationError extends Error {
+  readonly code = RESTORE_CLOSE_CODE;
+  constructor(readonly reason = 'restore-generation-mismatch') { super(reason); }
+}
 
 export function readContract(value: unknown): CollaborationContract | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;

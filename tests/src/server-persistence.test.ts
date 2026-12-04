@@ -20,6 +20,11 @@ describe('server persistence and history restoration', () => {
       const restored = new Y.Doc();
       Y.applyUpdate(restored, saved!);
       expect(normalizedRichDocument(restored)).toBe(normalizedRichDocument(document));
+      expect((await new FileDocumentPersistence(directory).loadRecord(name))?.restoreGeneration).toBe(0);
+      await new FileDocumentPersistence(directory).store(name, saved!, 7);
+      const record = await new FileDocumentPersistence(directory).loadRecord(name);
+      expect(record?.restoreGeneration).toBe(7);
+      expect(record?.update).toEqual(saved);
       restored.destroy();
       document.destroy();
     } finally {
