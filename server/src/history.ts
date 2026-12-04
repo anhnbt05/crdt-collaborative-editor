@@ -2,10 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BASELINE_CONTRACT, CURRENT_CONTRACT, CollaborationContract, sameContract, upgradeStoredContract } from '../../shared/compatibility';
+import { HistoryMetadata, MAX_HISTORY_NAME_LENGTH, MAX_PINNED_SNAPSHOTS } from '../../shared/historyMetadata';
 
 export type HistoryKind = 'edit' | 'restore';
 
-export interface HistoryEntry {
+export interface HistoryEntry extends HistoryMetadata {
   id: string;
   docName: string;
   timestamp: number;
@@ -27,6 +28,15 @@ export interface RecordVersion {
 
 export const MAX_SNAPSHOTS = 200;
 
+export class HistoryMetadataError extends Error {
+  constructor(readonly reason: string, readonly status = 400) { super(reason); }
+}
+
+function retainedEntries(entries: HistoryEntry[]): HistoryEntry[] {
+  let ordinary = 0;
+  return entries.filter((entry) => entry.pinned || ++ordinary <= MAX_SNAPSHOTS);
+}
+
 export class FileHistoryStore {
   private readonly writes = new Map<string, Promise<void>>();
 
@@ -38,7 +48,8 @@ export class FileHistoryStore {
 
   private async entries(docName: string): Promise<HistoryEntry[]> {
     try {
-      return JSON.parse(await readFile(join(this.directory(docName), 'index.json'), 'utf8')) as HistoryEntry[];
+      const entries = JSON.parse(await readFile(join(this.directory(docName), 'index.json'), 'utf8')) as HistoryEntry[];
+      return entries.map((entry) => ({ ...entry, name: entry.name ?? '', pinned: entry.pinned ?? false, metadataVersion: entry.metadataVersion ?? 0 }));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw error;
@@ -47,6 +58,62 @@ export class FileHistoryStore {
 
   private async settled(docName: string): Promise<void> {
     await this.writes.get(docName);
+  }
+
+  private async serialize<T>(docName: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.writes.get(docName);
+    const current = (async () => { await previous; return task(); })();
+    const settled = current.then(() => undefined, () => undefined);
+    this.writes.set(docName, settled);
+    try { return await current; }
+    finally { if (this.writes.get(docName) === settled) this.writes.delete(docName); }
+  }
+
+  private async writeIndex(docName: string, entries: HistoryEntry[]): Promise<void> {
+    const directory = this.directory(docName);
+    const temporary = join(directory, `${randomUUID()}.tmp`);
+    try {
+      await writeFile(temporary, `${JSON.stringify(entries)}\n`, 'utf8');
+      await rename(temporary, join(directory, 'index.json'));
+    } finally { await rm(temporary, { force: true }).catch(() => undefined); }
+  }
+
+  private async removeExpired(docName: string, previous: HistoryEntry[], retained: HistoryEntry[]): Promise<void> {
+    const ids = new Set(retained.map((entry) => entry.id));
+    await Promise.all(previous.filter((entry) => !ids.has(entry.id)).map((entry) =>
+      rm(join(this.directory(docName), `${entry.id}.yjs`), { force: true }),
+    ));
+  }
+
+  async updateMetadata(docName: string, id: string, input: Record<string, unknown>): Promise<{ entry: HistoryEntry | null; cleanupFailed?: boolean }> {
+    if (!Number.isSafeInteger(input.metadataVersion) || Number(input.metadataVersion) < 0 ||
+      (!('name' in input) && !('pinned' in input)) ||
+      ('name' in input && (typeof input.name !== 'string' || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(input.name) || [...input.name.trim()].length > MAX_HISTORY_NAME_LENGTH)) ||
+      ('pinned' in input && typeof input.pinned !== 'boolean') ||
+      ('confirmRemoval' in input && typeof input.confirmRemoval !== 'boolean')) throw new HistoryMetadataError('invalid-metadata');
+    return this.serialize(docName, async () => {
+      const entries = await this.entries(docName);
+      const entry = entries.find((item) => item.id === id);
+      if (!entry) throw new HistoryMetadataError('snapshot-not-found', 404);
+      if (entry.metadataVersion !== input.metadataVersion) throw new HistoryMetadataError('metadata-conflict', 409);
+      if (entry.metadataVersion === Number.MAX_SAFE_INTEGER) throw new HistoryMetadataError('metadata-version-exhausted', 409);
+      if (input.pinned === true && !entry.pinned && entries.filter((item) => item.pinned).length >= MAX_PINNED_SNAPSHOTS) {
+        throw new HistoryMetadataError('pin-limit-reached', 409);
+      }
+      const updated = {
+        ...entry,
+        name: typeof input.name === 'string' ? input.name.trim() : entry.name,
+        pinned: typeof input.pinned === 'boolean' ? input.pinned : entry.pinned,
+        metadataVersion: entry.metadataVersion + 1,
+      };
+      const next = retainedEntries(entries.map((item) => item.id === id ? updated : item));
+      const retained = next.some((item) => item.id === id);
+      if (!retained && input.confirmRemoval !== true) throw new HistoryMetadataError('unpin-confirmation-required', 409);
+      await this.writeIndex(docName, next);
+      try { await this.removeExpired(docName, entries, next); }
+      catch { return { entry: retained ? updated : null, cleanupFailed: true }; }
+      return { entry: retained ? updated : null };
+    });
   }
 
   async list(docName: string): Promise<HistoryEntry[]> {
@@ -61,20 +128,15 @@ export class FileHistoryStore {
   }
 
   async record(input: RecordVersion): Promise<boolean> {
-    const previous = this.writes.get(input.docName);
-    let recorded = false;
-    const write = (async () => {
-      await previous?.catch(() => undefined);
+    return this.serialize(input.docName, async () => {
       const entries = await this.entries(input.docName);
       if (input.kind !== 'restore' && entries[0]?.contentHash === input.contentHash &&
-        sameContract(upgradeStoredContract(entries[0].contract ?? BASELINE_CONTRACT), input.contract ?? CURRENT_CONTRACT)) return;
+        sameContract(upgradeStoredContract(entries[0].contract ?? BASELINE_CONTRACT), input.contract ?? CURRENT_CONTRACT)) return false;
 
       const directory = this.directory(input.docName);
       await mkdir(directory, { recursive: true });
       const id = randomUUID();
       const snapshotPath = join(directory, `${id}.yjs`);
-      const indexPath = join(directory, 'index.json');
-      const temporaryIndex = join(directory, `${id}.tmp`);
       const entry: HistoryEntry = {
         id,
         docName: input.docName,
@@ -84,27 +146,18 @@ export class FileHistoryStore {
         authorIds: [...new Set(input.authorIds.filter(Boolean))],
         kind: input.kind ?? 'edit',
         contract: input.contract ?? CURRENT_CONTRACT,
+        name: '', pinned: false, metadataVersion: 0,
       };
-      const next = [entry, ...entries].slice(0, MAX_SNAPSHOTS);
+      const next = retainedEntries([entry, ...entries]);
       try {
         await writeFile(snapshotPath, input.update);
-        await writeFile(temporaryIndex, `${JSON.stringify(next)}\n`, 'utf8');
-        await rename(temporaryIndex, indexPath);
-        recorded = true;
+        await this.writeIndex(input.docName, next);
       } catch (error) {
-        await Promise.all([rm(snapshotPath, { force: true }), rm(temporaryIndex, { force: true })]);
+        await rm(snapshotPath, { force: true });
         throw error;
       }
-      await Promise.all(entries.slice(MAX_SNAPSHOTS - 1).map((old) =>
-        rm(join(directory, `${old.id}.yjs`), { force: true }),
-      ));
-    })();
-    this.writes.set(input.docName, write);
-    try {
-      await write;
-      return recorded;
-    } finally {
-      if (this.writes.get(input.docName) === write) this.writes.delete(input.docName);
-    }
+      await this.removeExpired(input.docName, entries, next);
+      return true;
+    });
   }
 }

@@ -1,0 +1,83 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import * as Y from 'yjs';
+import { afterEach, expect, it } from 'vitest';
+import { createServer } from '../../server/src/createServer';
+import { FileHistoryStore } from '../../server/src/history';
+import { FileDocumentPersistence } from '../../server/src/persistence';
+import { VersionHistoryService } from '../../server/src/versionHistory';
+import { CURRENT_CONTRACT } from '../../shared/compatibility';
+import { firstParagraphText, seedRichDocument } from './crdt-structure';
+
+const cleanup: Array<() => void | Promise<unknown>> = [];
+afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close(); });
+
+it('validates metadata over HTTP and preserves content, revision, restore approval and connection boundaries', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'crdt-http-metadata-'));
+  cleanup.push(() => rm(directory, { recursive: true, force: true }));
+  const persistence = new FileDocumentPersistence(directory);
+  const history = new FileHistoryStore(join(directory, 'history'));
+  const service = new VersionHistoryService(persistence, history);
+  const doc = new Y.Doc();
+  seedRichDocument(doc, [{ text: 'Snapshot' }]);
+  await service.save('doc', doc);
+  doc.destroy();
+  const id = (await history.list('doc'))[0].id;
+  const bytes = await history.getUpdate('doc', id);
+  const disk = await persistence.load('doc');
+  const runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  await runtime.server.listen();
+  cleanup.push(() => runtime.server.destroy());
+  const base = `${runtime.server.httpURL}/api/history`;
+  const get = async (path: string) => (await fetch(`${base}${path}`)).json();
+  const update = (body: unknown) => fetch(`${base}/metadata`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const preview = await get(`/preview?doc=doc&id=${id}`);
+  const revision = await get('/revision?doc=doc');
+  const response = await update({ docName: 'doc', id, metadataVersion: 0, name: '  <b>Bản gửi khách 👩🏽‍💻</b>  ', pinned: true });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.json()).toMatchObject({ applied: true, entry: { id, name: '<b>Bản gửi khách 👩🏽‍💻</b>', pinned: true, metadataVersion: 1 } });
+  expect(await get('?doc=doc')).toMatchObject([{ id, name: '<b>Bản gửi khách 👩🏽‍💻</b>', pinned: true, metadataVersion: 1 }]);
+  expect(await get(`/preview?doc=doc&id=${id}`)).toEqual(preview);
+  expect(await get('/revision?doc=doc')).toEqual(revision);
+  expect(await get(`/compare?doc=doc&from=${id}&to=live`)).toMatchObject({ hasChanges: false, from: { id, name: '<b>Bản gửi khách 👩🏽‍💻</b>', pinned: true } });
+  expect(await history.getUpdate('doc', id)).toEqual(bytes);
+  expect(await persistence.load('doc')).toEqual(disk);
+  expect(runtime.server.documents.size).toBe(0);
+  expect(runtime.metrics.documentsStored).toBe(0);
+  expect(runtime.metrics.totalConnections).toBe(0);
+  expect((await update({ docName: 'doc', id, name: 'Missing version' })).status).toBe(400);
+  expect((await update({ docName: 'doc', id, metadataVersion: 1, name: 'a\nb' })).status).toBe(400);
+  expect((await update({ docName: 'doc', id, metadataVersion: 1, name: 'x'.repeat(81) })).status).toBe(400);
+  expect((await update({ docName: 'doc', id, metadataVersion: 0, name: 'Stale' })).status).toBe(409);
+  expect((await update({ docName: 'other', id, metadataVersion: 1, name: 'Wrong document' })).status).toBe(404);
+
+  const edited = new Y.Doc();
+  cleanup.push(() => edited.destroy());
+  await service.load('doc', edited);
+  firstParagraphText(edited).insert(8, ' changed after approval');
+  await service.save('doc', edited);
+  const currentPreview = await get(`/preview?doc=doc&id=${id}`);
+  expect(currentPreview.precondition).not.toBe(preview.precondition);
+  const currentRevision = await get('/revision?doc=doc');
+  expect((await update({ docName: 'doc', id, metadataVersion: 1, name: 'Still pinned' })).status).toBe(200);
+  expect(await get(`/preview?doc=doc&id=${id}`)).toEqual(currentPreview);
+  expect(await get('/revision?doc=doc')).toEqual(currentRevision);
+  expect((await persistence.loadRecord('doc'))?.restoreGeneration).toBe(0);
+  const restore = (precondition: string) => fetch(`${base}/restore`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ docName: 'doc', id, contract: CURRENT_CONTRACT, precondition }),
+  });
+  const stale = await restore(preview.precondition);
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toMatchObject({ applied: false, error: 'stale-preview' });
+  expect((await persistence.loadRecord('doc'))?.restoreGeneration).toBe(0);
+  expect((await restore(currentPreview.precondition)).status).toBe(200);
+  expect((await persistence.loadRecord('doc'))?.restoreGeneration).toBe(1);
+  const restored = new Y.Doc();
+  cleanup.push(() => restored.destroy());
+  Y.applyUpdate(restored, (await persistence.load('doc'))!);
+  expect(firstParagraphText(restored).toString()).toBe('Snapshot');
+  expect((await history.list('doc')).find((entry) => entry.id === id)).toMatchObject({ name: 'Still pinned', pinned: true });
+});

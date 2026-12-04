@@ -128,17 +128,26 @@ export class VersionHistoryService {
         const stored = await this.persistence.load(name);
         if (stored) Y.applyUpdate(document, stored);
       }
-      return entries.map(({ id, docName, timestamp, size, kind, authorIds }) => ({
+      return entries.map(({ id, docName, timestamp, size, kind, authorIds, name, pinned, metadataVersion }) => ({
         id,
         docName,
         timestamp,
         size,
         kind,
+        name, pinned, metadataVersion,
         authors: authorNames(document, authorIds),
       }));
     } finally {
       if (!activeDocument) document.destroy();
     }
+  }
+
+  async updateMetadata(name: string, id: string, input: Record<string, unknown>) {
+    const result = await this.history.updateMetadata(name, id, input);
+    return {
+      ...result,
+      entry: result.entry ? { id: result.entry.id, name: result.entry.name, pinned: result.entry.pinned, metadataVersion: result.entry.metadataVersion } : null,
+    };
   }
 
   async preview(name: string, id: string, activeDocument?: Y.Doc): Promise<{ found: boolean; html?: string; fontId?: string; precondition?: string }> {
@@ -202,7 +211,7 @@ export class VersionHistoryService {
         if (id === 'live') return { metadata: { id, timestamp, authors: [], fontId: documentFontId(document) }, update: live! };
         const { update, entry } = snapshots.get(id)!;
         return {
-          metadata: { id, timestamp: entry.timestamp, authors: authorNames(document, entry.authorIds), fontId: renderHistoryPreview(update).fontId },
+          metadata: { id, timestamp: entry.timestamp, authors: authorNames(document, entry.authorIds), fontId: renderHistoryPreview(update).fontId, name: entry.name, pinned: entry.pinned },
           update,
         };
       };

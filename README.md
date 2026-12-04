@@ -44,7 +44,7 @@ shared/     Hợp đồng tương thích dùng chung giữa client và server
 tests/      Unit tests, property-based tests, E2E và benchmark
 ```
 
-Mặc định, dữ liệu server nằm trong `server/data/`; lịch sử nằm trong thư mục `history/` bên dưới và giữ tối đa 200 phiên bản cho mỗi tài liệu.
+Mặc định, dữ liệu server nằm trong `server/data/`; lịch sử nằm trong thư mục `history/` bên dưới và giữ tối đa 200 phiên bản không ghim cùng 20 bản ghim cho mỗi tài liệu. Có thể [đặt tên và ghim phiên bản](docs/history-metadata.md) để tìm lại bản quan trọng; đặt tên đơn thuần không bảo vệ bản khỏi dọn lịch sử.
 
 ## Kiểm thử
 

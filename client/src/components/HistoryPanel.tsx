@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Y from 'yjs';
-import { ChevronDown, ChevronRight, GitCompareArrows, Maximize2, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, GitCompareArrows, Maximize2, Pin, RefreshCw, RotateCcw, X } from 'lucide-react';
 import HistoryPreviewFrame from './history/HistoryPreviewFrame';
 import HistoryPreviewModal from './history/HistoryPreviewModal';
 import HistoryComparisonModal from './history/HistoryComparisonModal';
+import HistoryMetadataModal from './history/HistoryMetadataModal';
+import type { HistoryMetadataUpdate } from '../../../shared/historyMetadata';
 import { formatDate, formatTime, GROUP_MS, type HistoryEntry } from './history/historyModel';
 import { DEFAULT_FONT, EditorFontId, resolveEditorFontId } from '../document/fonts';
 
@@ -23,6 +25,8 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
   const [previewFailure, setPreviewFailure] = useState<{ id: string; message: string } | null>(null);
   const [expandedModal, setExpandedModal] = useState(false);
   const [comparisonId, setComparisonId] = useState<string | null>(null);
+  const [metadataTarget, setMetadataTarget] = useState<HistoryEntry | null>(null);
+  const [onlyPinned, setOnlyPinned] = useState(false);
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -41,7 +45,10 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
       if (!response.ok) throw new Error('Không tải được lịch sử phiên bản');
       const list = await response.json() as HistoryEntry[];
       if (controller.signal.aborted) return;
-      setEntries(list);
+      setEntries((previous) => {
+        const existing = new Map(previous.map((entry) => [entry.id, entry]));
+        return list.map((entry) => (existing.get(entry.id)?.metadataVersion ?? -1) > entry.metadataVersion ? existing.get(entry.id)! : entry);
+      });
       setSelectedId((current) => list.some((item) => item.id === current) ? current : null);
       setExpandedGroup((current) => current ?? (list[0] ? Math.floor(list[0].timestamp / GROUP_MS) * GROUP_MS : null));
       setError(null);
@@ -97,6 +104,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
         return response.json() as Promise<{ found: boolean; html?: string; fontId?: string; precondition?: string }>;
       })
       .then((result) => {
+        if (controller.signal.aborted) return;
         if (!result.found || !result.precondition) throw new Error('Phiên bản này không còn tồn tại');
         setPreviewResult({ id: selectedId, html: result.html ?? '', fontId: resolveEditorFontId(result.fontId), precondition: result.precondition });
       })
@@ -114,13 +122,14 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
   const groups = useMemo(() => {
     const grouped = new Map<number, HistoryEntry[]>();
     for (const entry of entries) {
+      if (onlyPinned && !entry.pinned) continue;
       const start = Math.floor(entry.timestamp / GROUP_MS) * GROUP_MS;
       const group = grouped.get(start) ?? [];
       group.push(entry);
       grouped.set(start, group);
     }
     return [...grouped];
-  }, [entries]);
+  }, [entries, onlyPinned]);
 
   const selected = entries.find((entry) => entry.id === selectedId);
   const preview = previewResult?.id === selectedId ? previewResult.html : null;
@@ -128,6 +137,19 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
   const previewError = previewFailure?.id === selectedId ? previewFailure.message : null;
   const closeModal = useCallback(() => { setExpandedModal(false); setConfirming(false); }, []);
   const closeComparison = useCallback(() => setComparisonId(null), []);
+  const closeMetadata = useCallback(() => setMetadataTarget(null), []);
+  const metadataUpdated = (result: HistoryMetadataUpdate) => {
+    listRequest.current?.abort();
+    listRequest.current = null;
+    setLoading(false);
+    const metadata = result.entry;
+    if (!metadata) {
+      setEntries((current) => current.filter((entry) => entry.id !== metadataTarget?.id));
+      setSelectedId((current) => current === metadataTarget?.id ? null : current);
+    } else {
+      setEntries((current) => current.map((entry) => entry.id === metadata.id && entry.metadataVersion <= metadata.metadataVersion ? { ...entry, ...metadata } : entry));
+    }
+  };
   const requestRestore = () => { setExpandedModal(true); setConfirming(true); };
   const reviewLiveDocument = () => {
     closeModal();
@@ -181,7 +203,13 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
         </div>
         <div className="history-body">
           {error && <p className="history-error" role="alert">{error}</p>}
+          <label className="history-pin-filter"><input type="checkbox" checked={onlyPinned} onChange={(event) => {
+            setOnlyPinned(event.target.checked);
+            const first = entries.find((entry) => !event.target.checked || entry.pinned);
+            if (first) setExpandedGroup(Math.floor(first.timestamp / GROUP_MS) * GROUP_MS);
+          }} />Chỉ hiện bản ghim <span>{entries.filter((entry) => entry.pinned).length}/20</span></label>
           <div className="history-list">
+            {onlyPinned && !entries.some((entry) => entry.pinned) && <p className="history-empty" role="status">Chưa có bản ghim.</p>}
             {entries.length === 0 && !error && <p className="history-empty" role="status">
               {loading ? 'Đang tải lịch sử…' : 'Chưa có phiên bản. Lịch sử tự cập nhật sau khi nội dung được lưu.'}
             </p>}
@@ -208,6 +236,8 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
                               <time className="history-version-time" dateTime={new Date(entry.timestamp).toISOString()}>{formatTime(entry.timestamp)}</time>
                               {entry.kind === 'restore' && <span className="history-version-badge">Khôi phục</span>}
                             </span>
+                            {entry.name && <span className="history-version-name">{entry.name}</span>}
+                            {entry.pinned && <span className="history-pin-label"><Pin size={11} aria-hidden="true" /> Đã ghim</span>}
                             <span className="history-version-author">{entry.authors.join(', ') || 'Người dùng không rõ'}</span>
                           </span>
                         </button>
@@ -223,6 +253,8 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
               <div className="history-preview-heading">
                 <div className="history-preview-title">
                   <strong>Bản xem trước · Chỉ đọc</strong>
+                  {selected.name && <span className="history-version-name">{selected.name}</span>}
+                  {selected.pinned && <span className="history-pin-label">Đã ghim</span>}
                   <span className="history-preview-meta">
                     <time dateTime={new Date(selected.timestamp).toISOString()}>{formatTime(selected.timestamp)} · {formatDate(selected.timestamp)}</time>
                     <span>{(selected.size / 1024).toFixed(1)} KB</span>
@@ -233,6 +265,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
                   <Maximize2 size={13} />
                 </button>
               </div>
+              <button type="button" className="history-restore-btn history-compare-btn" onClick={() => setMetadataTarget(selected)} disabled={restoring}>Đặt tên và ghim</button>
               <div className="history-preview-frame">
                 {preview === null ? (
                   <p className="history-preview-loading" role={previewError ? 'alert' : undefined}>
@@ -262,6 +295,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
           onClose={closeModal} onRestore={requestRestore} />
       )}
       {comparisonId && <HistoryComparisonModal key={docName} docName={docName} entries={entries} initialId={comparisonId} onClose={closeComparison} />}
+      {metadataTarget && <HistoryMetadataModal key={`${docName}:${metadataTarget.id}`} docName={docName} entry={metadataTarget} onUpdated={metadataUpdated} onClose={closeMetadata} />}
     </>
   );
 }

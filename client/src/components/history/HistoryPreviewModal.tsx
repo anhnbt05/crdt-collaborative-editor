@@ -34,6 +34,8 @@ export default function HistoryPreviewModal({ entry, html, fontId, restoring, co
         <div className="history-modal-header">
           <div className="history-modal-title">
             <strong id="history-modal-title">{confirming ? 'Xác nhận khôi phục' : 'Bản xem trước · Chỉ đọc'} — {formatTime(entry.timestamp)} ngày {formatDate(entry.timestamp)}</strong>
+            {entry.name && <span className="history-version-name">{entry.name}</span>}
+            {entry.pinned && <span className="history-pin-label">Đã ghim</span>}
             <span className="history-modal-meta">
               <span>{entry.authors.join(', ') || 'Người dùng không rõ'}</span>
               <span>{(entry.size / 1024).toFixed(1)} KB</span>

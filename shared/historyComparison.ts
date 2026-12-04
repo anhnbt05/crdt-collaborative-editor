@@ -3,6 +3,8 @@ export interface ComparisonSource {
   timestamp: number;
   authors: string[];
   fontId: string;
+  name?: string;
+  pinned?: boolean;
 }
 
 export interface HistoryComparison {

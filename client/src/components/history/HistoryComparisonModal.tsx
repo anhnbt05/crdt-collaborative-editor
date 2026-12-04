@@ -21,7 +21,7 @@ function sourceTime(timestamp: number): string {
 function sourceDetails(source: ComparisonSource): string {
   return source.id === 'live'
     ? `Live trên máy chủ · Chụp lúc ${sourceTime(source.timestamp)}`
-    : `${sourceTime(source.timestamp)} · ${source.authors.join(', ') || 'Người dùng không rõ'}`;
+    : `${source.name ? `${source.name} · ` : ''}${source.pinned ? 'Đã ghim · ' : ''}${sourceTime(source.timestamp)} · ${source.authors.join(', ') || 'Người dùng không rõ'}`;
 }
 
 export default function HistoryComparisonModal({ docName, entries, initialId, onClose }: Props) {
@@ -90,7 +90,7 @@ export default function HistoryComparisonModal({ docName, entries, initialId, on
     <option value="live" disabled={other === 'live'}>Live trên máy chủ</option>
     {!entries.some((entry) => entry.id === selected) && selected !== 'live' && <option value={selected}>Phiên bản đã chọn (không còn trong danh sách)</option>}
     {entries.map((entry) => <option key={entry.id} value={entry.id}>
-      {sourceTime(entry.timestamp)} · {entry.authors.join(', ') || 'Người dùng không rõ'} · {entry.id.slice(0, 8)}
+      {entry.name ? `${entry.name} · ` : ''}{entry.pinned ? 'Đã ghim · ' : ''}{sourceTime(entry.timestamp)} · {entry.authors.join(', ') || 'Người dùng không rõ'} · {entry.id.slice(0, 8)}
     </option>)}
   </>;
 

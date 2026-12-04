@@ -9,7 +9,7 @@ import {
 } from '@hocuspocus/server';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
-import { FileHistoryStore } from './history';
+import { FileHistoryStore, HistoryMetadataError } from './history';
 import { DocumentPersistence, FileDocumentPersistence } from './persistence';
 import { RestoreConflict, RestoreWriteError, VersionHistoryService } from './versionHistory';
 import { CURRENT_CONTRACT, CollaborationContract, CompatibilityError, readContract, readContractParameters, requireContract, RestoreGenerationError } from '../../shared/compatibility';
@@ -48,11 +48,16 @@ function createMetrics(): ServerMetrics {
 
 function readJsonBody(request: IncomingMessage): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    let data = '';
-    request.on('data', (chunk: Buffer) => { data += chunk.toString(); });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    request.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= 65536) chunks.push(chunk);
+    });
     request.on('error', reject);
     request.on('end', () => {
       try {
+        const data = size <= 65536 ? Buffer.concat(chunks).toString('utf8') : '';
         const body: unknown = data ? JSON.parse(data) : {};
         resolve(body !== null && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {});
       } catch {
@@ -209,6 +214,21 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         const docName = url.searchParams.get('doc') || 'default-doc';
         const id = url.searchParams.get('id') || '';
         replyJson(response, await versions.preview(docName, id, instance.documents.get(docName)));
+      }
+
+      if (url.pathname === '/api/history/metadata' && request.method === 'POST') {
+        let result: Awaited<ReturnType<VersionHistoryService['updateMetadata']>>;
+        try {
+          const body = await readJsonBody(request);
+          if (typeof body.docName !== 'string' || !body.docName || typeof body.id !== 'string' || !body.id) {
+            throw new HistoryMetadataError('invalid-metadata');
+          }
+          result = await versions.updateMetadata(body.docName, body.id, body);
+        } catch (error) {
+          if (error instanceof HistoryMetadataError) replyJson(response, { applied: false, error: error.reason }, error.status);
+          replyJson(response, { applied: false, error: 'metadata-save-failed' }, 503);
+        }
+        replyJson(response, { applied: true, ...result });
       }
 
       if ((url.pathname === '/api/history/compare' || url.pathname === '/api/history/revision') && request.method === 'GET') {
