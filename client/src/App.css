@@ -60,6 +60,8 @@ input {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
+  width: 100%;
   overflow: hidden;
   background-color: var(--bg-app);
 }
@@ -82,6 +84,7 @@ input {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -142,6 +145,7 @@ input {
   color: var(--text-primary);
   cursor: pointer;
   transition: background-color 0.14s, border-color 0.14s;
+  min-width: 0;
   max-width: 220px;
 }
 
@@ -160,11 +164,14 @@ input {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .inline-edit-input {
   height: 28px;
-  width: 150px;
+  width: clamp(96px, 26vw, 150px);
+  min-width: 0;
   padding: 0 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--accent);
@@ -175,7 +182,7 @@ input {
 }
 
 .inline-edit-input.mono {
-  width: 170px;
+  width: clamp(104px, 30vw, 170px);
   font-family: var(--font-mono);
 }
 
@@ -189,6 +196,7 @@ input {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .header-right {
@@ -203,6 +211,8 @@ input {
   align-items: center;
   gap: 6px;
   height: 28px;
+  max-width: 190px;
+  min-width: 0;
   padding: 0 9px 0 8px;
   border-radius: var(--radius-full);
   background-color: var(--bg-subtle);
@@ -214,6 +224,12 @@ input {
   transition: background-color 0.14s, border-color 0.14s;
 }
 
+.user-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .user-pill:hover {
   background-color: var(--bg-hover);
   border-color: var(--border-strong);
@@ -222,6 +238,7 @@ input {
 .user-pill-edit-icon {
   color: var(--text-muted);
   opacity: 0.7;
+  flex-shrink: 0;
 }
 
 .user-pill:hover .user-pill-edit-icon {
@@ -234,6 +251,7 @@ input {
   height: 8px;
   border-radius: 50%;
   background-color: var(--accent);
+  flex-shrink: 0;
 }
 
 .header-action-btn {
@@ -271,10 +289,96 @@ input {
   flex-direction: column;
 }
 
+@media (max-width: 768px) {
+  .app-header {
+    padding: 0 12px;
+    gap: 10px;
+  }
+
+  .doc-switcher-trigger {
+    max-width: 160px;
+  }
+
+  .user-pill {
+    max-width: 132px;
+  }
+}
+
 @media (max-width: 640px) {
   .brand-title,
   .header-divider,
   .header-action-label {
     display: none;
+  }
+
+  .header-right {
+    gap: 6px;
+  }
+
+  .header-action-btn {
+    padding: 0 8px;
+  }
+
+  .doc-switcher-trigger {
+    max-width: 150px;
+    padding: 0 6px;
+  }
+
+  .user-pill {
+    max-width: 112px;
+    padding: 0 8px 0 7px;
+  }
+}
+
+@media (max-width: 480px) {
+  .app-header {
+    height: 48px;
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .doc-switcher-trigger {
+    max-width: 120px;
+    font-size: 12px;
+  }
+
+  .user-pill {
+    max-width: 94px;
+    font-size: 12px;
+  }
+
+  .app-header.is-editing-doc .user-pill {
+    display: none;
+  }
+
+  .app-header.is-editing-doc .inline-edit-form {
+    width: 100%;
+  }
+
+  .app-header.is-editing-doc .inline-edit-input.mono {
+    width: 100%;
+    max-width: 190px;
+  }
+
+  .app-header.is-editing-user .header-left {
+    display: none;
+  }
+
+  .app-header.is-editing-user .header-right {
+    flex: 1;
+    justify-content: flex-end;
+  }
+
+  .app-header.is-editing-user .inline-edit-form {
+    flex: 1;
+  }
+
+  .app-header.is-editing-user .inline-edit-input {
+    width: 100%;
   }
 }

@@ -5,7 +5,7 @@ import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 
 export default function ThemePicker() {
   const { theme, setTheme } = useTheme();
-  const { open, setOpen, containerRef } = useDismissiblePopover();
+  const { open, setOpen, containerRef, popoverRef } = useDismissiblePopover();
   const activeTheme = getThemeDefinition(theme);
 
   return (
@@ -29,7 +29,7 @@ export default function ThemePicker() {
       </button>
 
       {open && (
-        <div className="theme-popover" role="listbox" aria-label="Danh sách chủ đề">
+        <div ref={popoverRef} className="theme-popover" role="listbox" aria-label="Danh sách chủ đề">
           <div className="theme-popover-header">Chủ đề giao diện</div>
           <div className="theme-list">
             {THEMES.map((item) => {

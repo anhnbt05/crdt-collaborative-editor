@@ -346,6 +346,12 @@ test.describe('Collaborative Editing E2E', () => {
     await panel.locator('.history-version').first().click();
     await expect.poll(() => panel.frameLocator('iframe').locator('body')
       .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).toContain('spectral');
+    const loadedFonts = await panel.frameLocator('iframe').locator('body').evaluate(async () => {
+      const faces = await document.fonts.load('16px Spectral', 'Tiếng Việt có dấu');
+      return faces.map((face) => face.status);
+    });
+    expect(loadedFonts.length).toBeGreaterThan(0);
+    expect(loadedFonts.every((status) => status === 'loaded')).toBe(true);
     await panel.locator('.history-version').last().click();
     await expect.poll(() => panel.frameLocator('iframe').locator('body')
       .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).not.toContain('spectral');

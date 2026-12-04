@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
@@ -15,6 +15,7 @@ import StatusBar from './StatusBar';
 import { downloadMarkdown } from '../utils/markdown';
 import { FontSize } from '../extensions/fontSize';
 import { useDocumentFont } from '../hooks/useDocumentFont';
+import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../document/fonts';
 
 interface EditorProps {
@@ -24,8 +25,7 @@ interface EditorProps {
 }
 
 export default function Editor({ userId, userName, docName }: EditorProps) {
-  const [outlineOpen, setOutlineOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const { outlineOpen, historyOpen, isCompact, toggleDrawer, closeDrawer, closeDrawers } = useEditorDrawers();
   const isBrowserOnline = useConnectionStatus();
   const {
     ydoc,
@@ -97,19 +97,24 @@ export default function Editor({ userId, userName, docName }: EditorProps) {
         fontId={fontId}
         onFontChange={setDocumentFont}
         outlineOpen={outlineOpen}
-        onToggleOutline={() => setOutlineOpen((v) => !v)}
+        onToggleOutline={() => toggleDrawer('outline')}
         historyOpen={historyOpen}
-        onToggleHistory={() => setHistoryOpen((v) => !v)}
+        onToggleHistory={() => toggleDrawer('history')}
         onExportMarkdown={() => editor && downloadMarkdown(editor.getJSON(), docName)}
       />
 
       <div className="editor-workspace">
+        {isCompact && (outlineOpen || historyOpen) && (
+          <div className="drawer-backdrop" onClick={closeDrawers} aria-hidden="true" />
+        )}
+
         {outlineOpen && (
           <OutlinePanel
             editor={editor}
             headings={outline.headings}
             activeId={outline.activeId}
-            onClose={() => setOutlineOpen(false)}
+            onClose={() => closeDrawer('outline')}
+            onNavigate={isCompact ? () => closeDrawer('outline') : undefined}
           />
         )}
 
@@ -126,7 +131,7 @@ export default function Editor({ userId, userName, docName }: EditorProps) {
             docName={docName}
             userId={userId}
             ydoc={ydoc}
-            onClose={() => setHistoryOpen(false)}
+            onClose={() => closeDrawer('history')}
           />
         )}
       </div>
