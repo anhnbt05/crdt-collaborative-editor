@@ -53,7 +53,7 @@ function renderText(node: Y.XmlText): string {
   }).join('');
 }
 
-function renderNode(node: Y.XmlElement | Y.XmlText | Y.XmlHook): string {
+export function renderNode(node: Y.XmlElement | Y.XmlText | Y.XmlHook, childrenHtml?: string): string {
   if (node instanceof Y.XmlText) return renderText(node);
   if (!(node instanceof Y.XmlElement)) return '';
   const tag = node.nodeName === 'heading'
@@ -68,7 +68,9 @@ function renderNode(node: Y.XmlElement | Y.XmlText | Y.XmlHook): string {
     (alignment === 'center' || alignment === 'right' || alignment === 'justify')
     ? ` style="text-align:${alignment}"`
     : '';
-  return `<${tag}${style}>${node.toArray().map(renderNode).join('')}</${tag}>`;
+  const start = tag === 'ol' ? Number(node.getAttribute('start')) : 1;
+  const numbering = Number.isSafeInteger(start) && start > 1 ? ` start="${start}"` : '';
+  return `<${tag}${style}${numbering}>${childrenHtml ?? node.toArray().map((child) => renderNode(child)).join('')}</${tag}>`;
 }
 
 export function renderHistoryPreview(encodedSnapshot: Uint8Array): { html: string; fontId: string } {
@@ -76,7 +78,7 @@ export function renderHistoryPreview(encodedSnapshot: Uint8Array): { html: strin
   try {
     Y.applyUpdate(document, encodedSnapshot);
     return {
-      html: document.getXmlFragment('default').toArray().map(renderNode).join(''),
+      html: document.getXmlFragment('default').toArray().map((node) => renderNode(node)).join(''),
       fontId: documentFontId(document),
     };
   } finally {

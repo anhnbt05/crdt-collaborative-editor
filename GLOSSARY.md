@@ -1,6 +1,6 @@
 # CRDT Collaborative Editor
 
-Các khái niệm về nội dung tài liệu và khôi phục trong một phiên cộng tác.
+Các khái niệm về nội dung tài liệu, so sánh và khôi phục trong một phiên cộng tác.
 
 ## Language
 
@@ -11,6 +11,18 @@ _Avoid_: Phiên bản mới, bản mới nhất khi không nói rõ là nội du
 **Snapshot lịch sử**:
 Bản ghi nội dung và định dạng của tài liệu tại một thời điểm đã lưu; xem snapshot không thay đổi **Trạng thái live**.
 _Avoid_: Bản live cũ
+
+**Bản chụp live để so sánh**:
+Bản ghi cố định của **Trạng thái live** được máy chủ xác nhận tại thời điểm lấy dữ liệu so sánh; không bao gồm chỉnh sửa local chưa được xác nhận.
+_Avoid_: Live đang cập nhật, bản nháp hiện tại
+
+**Nguồn so sánh**:
+Một **Snapshot lịch sử** hoặc **Bản chụp live để so sánh**, được chọn làm phía Từ hoặc Đến trong một lần so sánh.
+_Avoid_: Bản cũ/bản mới khi không rõ chiều so sánh
+
+**So sánh nội dung**:
+Việc xem các khối nội dung được thêm hoặc xóa khi đi từ **Nguồn so sánh** Từ sang **Nguồn so sánh** Đến, không thay đổi **Trạng thái live**.
+_Avoid_: Restore, theo dõi chỉnh sửa theo tác giả
 
 **Restore**:
 Thao tác có chủ đích đưa nội dung của một **Snapshot lịch sử** thành **Trạng thái live**, ảnh hưởng tới những người đang cộng tác.

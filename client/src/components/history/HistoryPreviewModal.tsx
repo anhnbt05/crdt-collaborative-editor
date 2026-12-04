@@ -4,6 +4,7 @@ import { RotateCcw, X } from 'lucide-react';
 import HistoryPreviewFrame from './HistoryPreviewFrame';
 import { formatDate, formatTime, type HistoryEntry } from './historyModel';
 import { EditorFontId } from '../../document/fonts';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 interface HistoryPreviewModalProps {
   entry: HistoryEntry;
@@ -21,40 +22,8 @@ interface HistoryPreviewModalProps {
 }
 
 export default function HistoryPreviewModal({ entry, html, fontId, restoring, confirming, error, reviewRequired, onReview, onCancel, onConfirm, onClose, onRestore }: HistoryPreviewModalProps) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const { dialogRef, closeRef } = useDialogFocus(onClose);
   const cancelRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeRef.current?.focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-      if (event.key !== 'Tab') return;
-
-      const buttons = [...(dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
-      const first = buttons[0];
-      const last = buttons.at(-1);
-      if (!first || !last) return;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      previousFocus?.focus();
-    };
-  }, [onClose]);
 
   useEffect(() => { (confirming ? cancelRef : closeRef).current?.focus(); }, [confirming]);
 

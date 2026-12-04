@@ -14,6 +14,7 @@ import { DocumentPersistence, FileDocumentPersistence } from './persistence';
 import { RestoreConflict, RestoreWriteError, VersionHistoryService } from './versionHistory';
 import { CURRENT_CONTRACT, CollaborationContract, CompatibilityError, readContract, readContractParameters, requireContract, RestoreGenerationError } from '../../shared/compatibility';
 import { DocumentContracts } from './documentContracts';
+import { HistoryComparisonError } from './historyComparison';
 
 export interface ServerMetrics {
   totalConnections: number;
@@ -69,7 +70,7 @@ function byteLength(message: unknown): number {
 }
 
 function replyJson(response: ServerResponse, body: unknown, status = 200): never {
-  response.writeHead(status, { 'Content-Type': 'application/json' });
+  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   response.end(JSON.stringify(body));
   // Hocuspocus uses a falsy rejection to skip its default HTTP response.
   throw undefined;
@@ -208,6 +209,26 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         const docName = url.searchParams.get('doc') || 'default-doc';
         const id = url.searchParams.get('id') || '';
         replyJson(response, await versions.preview(docName, id, instance.documents.get(docName)));
+      }
+
+      if ((url.pathname === '/api/history/compare' || url.pathname === '/api/history/revision') && request.method === 'GET') {
+        const docName = url.searchParams.get('doc') || 'default-doc';
+        let result: unknown;
+        try {
+          const getDocument = () => {
+            const document = instance.documents.get(docName);
+            // Hocuspocus registers documents before their persisted state has loaded.
+            return document?.isLoading ? undefined : document;
+          };
+          result = url.pathname.endsWith('/revision')
+            ? await versions.revision(docName, getDocument)
+            : await versions.compare(docName, url.searchParams.get('from') || '', url.searchParams.get('to') || '', getDocument);
+        } catch (error) {
+          if (error instanceof HistoryComparisonError) replyJson(response, { error: error.reason }, error.status);
+          if (error instanceof CompatibilityError) replyJson(response, { error: error.reason }, 409);
+          replyJson(response, { error: 'comparison-unavailable' }, 503);
+        }
+        replyJson(response, result);
       }
 
       if (url.pathname === '/api/history/restore' && request.method === 'POST') {

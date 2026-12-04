@@ -8,6 +8,7 @@ Trình soạn thảo văn bản cộng tác thời gian thực, hỗ trợ chỉ
 - Cộng tác qua WebSocket, hiển thị con trỏ và trạng thái người tham gia.
 - Lưu nội dung vào IndexedDB, tiếp tục chỉnh sửa khi mất kết nối.
 - Hoàn tác thao tác cá nhân; xem trước và khôi phục lịch sử phiên bản.
+- So sánh chỉ đọc theo khối giữa hai phiên bản hoặc với live trên server; giữ kết quả cố định và báo khi có thay đổi mới. Xem [hợp đồng so sánh](docs/history-comparison.md).
 - Mục lục tài liệu, xuất Markdown, giao diện responsive và PWA hỗ trợ tải lại offline.
 - Kiểm tra tương thích protocol/schema; cách ly và sao lưu đầy đủ bản nháp không tương thích.
 - Khôi phục có xác nhận và kiểm tra thay đổi đồng thời; giữ riêng bản nháp offline thuộc mốc trước restore.

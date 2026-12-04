@@ -79,6 +79,12 @@ pre {
 }
 pre code { background: transparent; padding: 0; }
 hr { border: none; border-top: 1px solid var(--border-strong); margin: 1em 0; }
+.comparison-block { padding: 8px 12px; margin: 6px 0; border: 1px solid; border-left-width: 4px; border-radius: 5px; }
+.comparison-block[data-change="added"] { border-color: var(--status-online); background: color-mix(in srgb, var(--status-online) 12%, var(--bg-paper)); }
+.comparison-block[data-change="removed"] { border-color: var(--status-offline); background: color-mix(in srgb, var(--status-offline) 10%, var(--bg-paper)); }
+.comparison-label { display: block; margin-bottom: 4px; font: 600 12px/1.5 system-ui, sans-serif; }
+.comparison-block[data-change="added"] > .comparison-label { color: var(--status-online); }
+.comparison-block[data-change="removed"] > .comparison-label { color: var(--status-offline); }
 @media (max-width: 600px) {
   body {
     padding: ${expanded ? '16px 16px 28px' : '10px 12px 14px'};

@@ -1,0 +1,212 @@
+import { test, expect, type Page } from '@playwright/test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer, type ServerRuntime } from '../../server/src/createServer';
+import type { HistoryEntry } from '../../client/src/components/history/historyModel';
+
+let runtime: ServerRuntime;
+let directory: string;
+let Y: typeof import('yjs');
+test.beforeAll(async () => {
+  Y = await import('yjs');
+  directory = await mkdtemp(join(tmpdir(), 'crdt-browser-comparison-'));
+  runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
+  await runtime.server.listen();
+});
+test.afterAll(async () => {
+  await runtime?.server.destroy();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript((port) => {
+    const Native = window.WebSocket;
+    window.WebSocket = class extends Native {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        const target = new URL(url);
+        if (target.port === '1234') target.port = port;
+        super(target, protocols);
+      }
+    };
+  }, new URL(runtime.server.webSocketURL).port);
+  await context.route('**/api/history**', async (route) => {
+    const target = new URL(route.request().url());
+    const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });
+    await route.fulfill({ response });
+  });
+});
+
+async function open(page: Page, name: string, user = 'Alice') {
+  await page.goto(`/?doc=${name}&user=${user}`);
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+}
+async function versions(name: string) {
+  const response = await fetch(`${runtime.server.httpURL}/api/history?${new URLSearchParams({ doc: name })}`);
+  return await response.json() as HistoryEntry[];
+}
+async function showHistory(page: Page) {
+  const more = page.getByRole('button', { name: 'Công cụ khác', exact: true });
+  if (await more.isVisible()) await more.click();
+  await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Lịch sử phiên bản', exact: true });
+  await panel.locator('.history-version').last().click();
+  await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
+  return panel;
+}
+async function seed(page: Page, name: string) {
+  await open(page, name);
+  await page.locator('.tiptap-editor').fill('Original');
+  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  await page.locator('.tiptap-editor').fill('Live before compare');
+  await expect.poll(async () => (await versions(name)).length).toBe(2);
+  return (await versions(name)).at(-1)!.id;
+}
+
+test('readonly comparison works at 320px, freezes live, ignores profiles and preserves restore conflict', async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const name = `compare-mobile-${Date.now()}`;
+  const originalId = await seed(page, name);
+  const bob = await context.newPage();
+  await open(bob, name, 'Bob');
+  const panel = await showHistory(page);
+  const before = Y.encodeStateAsUpdate(runtime.server.documents.get(name)!);
+  const snapshots = await versions(name);
+  let restoreRequests = 0;
+  page.on('request', (request) => { if (request.url().includes('/api/history/restore')) restoreRequests += 1; });
+  await panel.getByRole('button', { name: 'So sánh phiên bản' }).focus();
+  await page.keyboard.press('Enter');
+  const modal = page.getByRole('dialog', { name: 'So sánh nội dung · Chỉ đọc', exact: true });
+  const body = modal.frameLocator('iframe').locator('body');
+  await expect(body).toContainText('Live before compare');
+  await expect(body).toContainText('− Đã xóa');
+  await expect(body).toContainText('+ Đã thêm');
+  await expect(modal.getByRole('button', { name: 'Đóng so sánh' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(modal.getByLabel('Từ', { exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(modal.getByLabel('Đến', { exact: true })).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await body.evaluate((element) => element.scrollWidth <= element.ownerDocument.documentElement.clientWidth)).toBe(true);
+  await body.evaluate(() => document.fonts.ready);
+  await expect(body.locator('[data-change="removed"]')).toBeInViewport();
+  await body.screenshot({ path: test.info().outputPath('comparison-content.png') });
+  await page.screenshot({ path: test.info().outputPath('comparison-mobile.png') });
+  expect(Y.encodeStateAsUpdate(runtime.server.documents.get(name)!)).toEqual(before);
+  expect(await versions(name)).toEqual(snapshots);
+  expect(restoreRequests).toBe(0);
+  runtime.server.documents.get(name)!.getMap('userProfiles').set('comparison-profile', 'Renamed');
+  await page.waitForResponse((response) => response.url().includes('/api/history/revision'));
+  await expect(modal.getByText(/Có thay đổi mới/)).toHaveCount(0);
+  await bob.locator('.tiptap-editor').fill('Bob changed after capture');
+  await expect(modal.getByText(/Có thay đổi mới/)).toBeVisible();
+  await expect(body).toContainText('Live before compare');
+  await expect(body).not.toContainText('Bob changed after capture');
+  await modal.getByRole('button', { name: 'Làm mới so sánh' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(body).toContainText('Bob changed after capture');
+  await expect(modal.getByText(/Có thay đổi mới/)).toHaveCount(0);
+  await modal.getByLabel('Đến', { exact: true }).selectOption(originalId);
+  await expect(modal.getByText('Văn bản giống nhau; định dạng có thể khác.')).toBeVisible();
+  await modal.getByLabel('Từ', { exact: true }).selectOption('live');
+  await expect(body.locator('[data-change="removed"]')).toContainText('Bob changed after capture');
+  await expect(body.locator('[data-change="added"]')).toContainText('Original');
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(panel.getByRole('button', { name: 'So sánh phiên bản' })).toBeFocused();
+  expect(restoreRequests).toBe(0);
+  await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+  await page.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
+  await expect(page.locator('.history-modal').getByRole('alert')).toContainText('có thay đổi mới');
+  expect(restoreRequests).toBe(1);
+});
+
+test('detects live changes during loading and rejects older responses after source changes', async ({ page, context }) => {
+  const name = `compare-race-${Date.now()}`;
+  const id = await seed(page, name);
+  const bob = await context.newPage();
+  await open(bob, name, 'Bob');
+  const panel = await showHistory(page);
+  let release!: () => void;
+  let captured!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const reached = new Promise<void>((resolve) => { captured = resolve; });
+  let hold = true;
+  await page.route('**/api/history/compare?**', async (route) => {
+    const url = new URL(route.request().url());
+    const response = await route.fetch({ url: `${runtime.server.httpURL}${url.pathname}${url.search}` });
+    if (hold) { hold = false; captured(); await gate; }
+    await route.fulfill({ response });
+  });
+  await panel.getByRole('button', { name: 'So sánh phiên bản' }).click();
+  await reached;
+  await bob.locator('.tiptap-editor').fill('Changed while loading');
+  await expect.poll(() => runtime.server.documents.get(name)!.getXmlFragment('default').toString()).toContain('Changed while loading');
+  release();
+  const modal = page.locator('.history-comparison');
+  await expect(modal.frameLocator('iframe').locator('body')).toContainText('Live before compare');
+  await expect(modal.getByText(/Có thay đổi mới/)).toBeVisible();
+  let releaseOld!: () => void;
+  let oldCaptured!: () => void;
+  const oldGate = new Promise<void>((resolve) => { releaseOld = resolve; });
+  const oldReached = new Promise<void>((resolve) => { oldCaptured = resolve; });
+  await page.route('**/api/history/compare?**', async (route) => {
+    const url = new URL(route.request().url());
+    const response = await route.fetch({ url: `${runtime.server.httpURL}${url.pathname}${url.search}` });
+    if (url.searchParams.get('to') === 'live') { oldCaptured(); await oldGate; }
+    await route.fulfill({ response });
+  });
+  await modal.getByRole('button', { name: 'Làm mới so sánh' }).click();
+  await oldReached;
+  await modal.getByLabel('Đến', { exact: true }).selectOption(id);
+  await expect(modal.getByText('Văn bản giống nhau; định dạng có thể khác.')).toBeVisible();
+  releaseOld();
+  await expect(modal.getByLabel('Đến', { exact: true })).toHaveValue(id);
+  await expect(modal.frameLocator('iframe').locator('body')).toHaveText('Original');
+  await expect(modal.getByText(/Có thay đổi mới/)).toHaveCount(0);
+});
+
+test('does not use pending local text, and keeps selected sources through missing/error/retry and empty live', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const name = `compare-pending-${Date.now()}`;
+  const id = await seed(page, name);
+  await page.evaluate(() => { WebSocket.prototype.send = () => {}; });
+  await page.locator('.tiptap-editor').press('End');
+  await page.keyboard.insertText(' unsent local draft');
+  const panel = await showHistory(page);
+  let status = 503;
+  await page.route('**/api/history/compare?**', async (route) => {
+    if (status !== 200) await route.fulfill({ status, json: { error: status === 404 ? 'snapshot-not-found' : 'comparison-unavailable' } });
+    else await route.fallback();
+  });
+  await panel.getByRole('button', { name: 'So sánh phiên bản' }).click();
+  const modal = page.locator('.history-comparison');
+  await expect(modal.getByRole('alert')).toContainText('Không tải được');
+  await expect(modal.locator('iframe')).toHaveCount(0);
+  await expect(modal.getByText('Văn bản giống nhau; định dạng có thể khác.')).toHaveCount(0);
+  status = 404;
+  await modal.getByRole('button', { name: 'Thử lại so sánh' }).click();
+  await expect(modal.getByRole('alert')).toContainText('hết hạn');
+  await expect(modal.getByLabel('Từ', { exact: true })).toHaveValue(id);
+  status = 200;
+  await modal.getByRole('button', { name: 'Thử lại so sánh' }).focus();
+  await page.keyboard.press('Enter');
+  const body = modal.frameLocator('iframe').locator('body');
+  await expect(body).toContainText('Live before compare');
+  await expect(body).not.toContainText('unsent local draft');
+  status = 503;
+  await modal.getByRole('button', { name: 'Làm mới so sánh' }).click();
+  await expect(modal.getByRole('alert')).toContainText('Đang giữ kết quả của lần tải trước');
+  await expect(body).toContainText('Live before compare');
+  await expect(modal.getByLabel('Từ', { exact: true })).toHaveValue(id);
+  status = 200;
+  await modal.getByRole('button', { name: 'Thử lại so sánh' }).click();
+  await expect(modal.getByRole('alert')).toHaveCount(0);
+  await expect(modal.getByRole('button', { name: 'Làm mới so sánh' })).toBeEnabled();
+  const active = runtime.server.documents.get(name)!;
+  active.getXmlFragment('default').delete(0, active.getXmlFragment('default').length);
+  await expect(modal.getByText(/Có thay đổi mới/)).toBeVisible();
+  await modal.getByRole('button', { name: 'Làm mới so sánh' }).click();
+  await expect(body.locator('[data-change="removed"]')).toContainText('Original');
+  await expect(body.locator('[data-change="added"]')).toHaveCount(0);
+});

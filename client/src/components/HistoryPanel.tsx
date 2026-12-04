@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Y from 'yjs';
-import { ChevronDown, ChevronRight, Maximize2, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, GitCompareArrows, Maximize2, RefreshCw, RotateCcw, X } from 'lucide-react';
 import HistoryPreviewFrame from './history/HistoryPreviewFrame';
 import HistoryPreviewModal from './history/HistoryPreviewModal';
+import HistoryComparisonModal from './history/HistoryComparisonModal';
 import { formatDate, formatTime, GROUP_MS, type HistoryEntry } from './history/historyModel';
 import { DEFAULT_FONT, EditorFontId, resolveEditorFontId } from '../document/fonts';
 
@@ -21,6 +22,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
   const [previewResult, setPreviewResult] = useState<{ id: string; html: string; fontId: EditorFontId; precondition: string } | null>(null);
   const [previewFailure, setPreviewFailure] = useState<{ id: string; message: string } | null>(null);
   const [expandedModal, setExpandedModal] = useState(false);
+  const [comparisonId, setComparisonId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -125,6 +127,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
   const previewFontId = previewResult?.id === selectedId ? previewResult.fontId : DEFAULT_FONT;
   const previewError = previewFailure?.id === selectedId ? previewFailure.message : null;
   const closeModal = useCallback(() => { setExpandedModal(false); setConfirming(false); }, []);
+  const closeComparison = useCallback(() => setComparisonId(null), []);
   const requestRestore = () => { setExpandedModal(true); setConfirming(true); };
   const reviewLiveDocument = () => {
     closeModal();
@@ -241,6 +244,9 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
               </div>
               {restoreFailure && <p className="history-error" role="alert">{restoreFailure}</p>}
               {reviewRequired && <button type="button" className="history-restore-btn" onClick={reviewLiveDocument}>Xem lại thay đổi</button>}
+              <button type="button" className="history-restore-btn history-compare-btn" onClick={() => setComparisonId(selected.id)} disabled={restoring}>
+                <GitCompareArrows size={14} /> So sánh phiên bản
+              </button>
               <button type="button" className="history-restore-btn" onClick={requestRestore}
                 disabled={preview === null || restoring || reviewRequired}>
                 <RotateCcw size={13} /> {restoring ? 'Đang khôi phục...' : 'Khôi phục phiên bản này'}
@@ -255,6 +261,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
           onReview={reviewLiveDocument} onCancel={() => setConfirming(false)} onConfirm={() => void restore()}
           onClose={closeModal} onRestore={requestRestore} />
       )}
+      {comparisonId && <HistoryComparisonModal key={docName} docName={docName} entries={entries} initialId={comparisonId} onClose={closeComparison} />}
     </>
   );
 }

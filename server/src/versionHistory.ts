@@ -6,6 +6,8 @@ import { DocumentPersistence } from './persistence';
 import { restoreEditorContent } from './restore';
 import { DEFAULT_FONT_ID, documentFontId } from './documentSettings';
 import { BASELINE_CONTRACT, CURRENT_CONTRACT, CollaborationContract, readContract, requireContract, upgradeStoredContract, RestoreGenerationError } from '../../shared/compatibility';
+import type { ComparisonSource, HistoryComparison } from '../../shared/historyComparison';
+import { compareHistoryContent, HistoryComparisonError } from './historyComparison';
 
 export class RestoreConflict extends Error {
   constructor(readonly reason: string) { super(reason); }
@@ -151,6 +153,67 @@ export class VersionHistoryService {
       }
       return { found: true, ...renderHistoryPreview(update), precondition: this.checkpoint(name, document) };
     } finally { if (!activeDocument) document.destroy(); }
+  }
+
+  private async readLive<T>(name: string, getDocument: () => Y.Doc | undefined, read: (document: Y.Doc) => T): Promise<T> {
+    await this.ready(name);
+    const active = getDocument();
+    if (active) return read(active);
+    const generation = this.generations.get(name);
+    const stored = await this.persistence.load(name);
+    await this.ready(name);
+    // A collaborator may have opened the document while disk I/O was pending.
+    const opened = getDocument();
+    if (opened) return read(opened);
+    if (generation !== this.generations.get(name)) return this.readLive(name, getDocument, read);
+    const document = new Y.Doc();
+    try {
+      if (stored) Y.applyUpdate(document, stored);
+      return read(document);
+    } finally { document.destroy(); }
+  }
+
+  async revision(name: string, getDocument: () => Y.Doc | undefined): Promise<{ revision: string }> {
+    return this.readLive(name, getDocument, (document) => ({ revision: contentHash(document) }));
+  }
+
+  async compare(name: string, from: string, to: string, getDocument: () => Y.Doc | undefined): Promise<HistoryComparison> {
+    if (!from || !to || (from === 'live' && to === 'live')) throw new HistoryComparisonError('invalid-sources');
+    const entries = await this.history.list(name);
+    const snapshots = new Map<string, { update: Uint8Array; entry: HistoryEntry }>();
+    for (const id of new Set([from, to].filter((value) => value !== 'live'))) {
+      const entry = entries.find((item) => item.id === id);
+      if (!entry) throw new HistoryComparisonError('snapshot-not-found', 404);
+      const contract = readContract(entry.contract ?? BASELINE_CONTRACT);
+      requireContract(contract ? upgradeStoredContract(contract) : null, this.contractFor(name));
+      let update: Uint8Array | undefined;
+      try { update = await this.history.getUpdate(name, id); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new HistoryComparisonError('snapshot-not-found', 404);
+        throw error;
+      }
+      if (!update) throw new HistoryComparisonError('snapshot-not-found', 404);
+      snapshots.set(id, { update, entry });
+    }
+    return this.readLive(name, getDocument, (document) => {
+      const timestamp = Date.now();
+      const live = from === 'live' || to === 'live' ? Y.encodeStateAsUpdate(document) : null;
+      const source = (id: string): { metadata: ComparisonSource; update: Uint8Array } => {
+        if (id === 'live') return { metadata: { id, timestamp, authors: [], fontId: documentFontId(document) }, update: live! };
+        const { update, entry } = snapshots.get(id)!;
+        return {
+          metadata: { id, timestamp: entry.timestamp, authors: authorNames(document, entry.authorIds), fontId: renderHistoryPreview(update).fontId },
+          update,
+        };
+      };
+      const left = source(from);
+      const right = source(to);
+      return {
+        from: left.metadata, to: right.metadata,
+        ...compareHistoryContent(left.update, right.update),
+        liveRevision: live ? contentHash(document) : null,
+      };
+    });
   }
 
   async restore(name: string, id: string, document: Y.Doc | undefined, userId: string, clientContract: CollaborationContract | null, precondition?: unknown): Promise<number | undefined> {
