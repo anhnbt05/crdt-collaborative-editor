@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 // Keep in sync with the drawer breakpoint in editor.css and history.css.
-const COMPACT_DRAWER_QUERY = '(max-width: 900px)';
+const COMPACT_DRAWER_QUERY = '(max-width: 1279px)';
 
 type Drawer = 'outline' | 'history';
 

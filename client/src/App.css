@@ -28,6 +28,16 @@ input {
   color: inherit;
 }
 
+button {
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Custom sleek scrollbars across all scrollable containers */
 * {
   scrollbar-width: thin;
@@ -134,7 +144,7 @@ input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 34px;
   padding: 0 8px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -147,6 +157,11 @@ input {
   transition: background-color 0.14s, border-color 0.14s;
   min-width: 0;
   max-width: 220px;
+}
+
+.doc-switcher-trigger svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
 }
 
 .doc-switcher-trigger span {
@@ -210,7 +225,7 @@ input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 34px;
   max-width: 190px;
   min-width: 0;
   padding: 0 9px 0 8px;
@@ -258,7 +273,7 @@ input {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 34px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
@@ -305,6 +320,18 @@ input {
 }
 
 @media (max-width: 640px) {
+  .doc-switcher-trigger,
+  .user-pill,
+  .header-action-btn,
+  .inline-edit-input,
+  .inline-edit-submit {
+    min-height: 40px;
+  }
+
+  .inline-edit-input {
+    font-size: 16px;
+  }
+
   .brand-title,
   .header-divider,
   .header-action-label {

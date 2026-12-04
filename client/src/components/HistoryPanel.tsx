@@ -25,11 +25,11 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
   const [error, setError] = useState<string | null>(null);
   const listRequest = useRef<AbortController | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (showLoading = true) => {
     listRequest.current?.abort();
     const controller = new AbortController();
     listRequest.current = controller;
-    setLoading(true);
+    if (showLoading) setLoading(true);
     try {
       const response = await fetch(`/api/history?doc=${encodeURIComponent(docName)}`, { signal: controller.signal });
       if (!response.ok) throw new Error('Không tải được lịch sử phiên bản');
@@ -44,13 +44,23 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
         setError(cause instanceof Error ? cause.message : 'Không tải được lịch sử phiên bản');
       }
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted) {
+        listRequest.current = null;
+        setLoading(false);
+      }
     }
   }, [docName]);
 
   useEffect(() => {
     void refresh();
-    return () => listRequest.current?.abort();
+    // Saving finishes after the editor update, so refresh while the panel is open.
+    const timer = window.setInterval(() => {
+      if (!listRequest.current) void refresh(false);
+    }, 3000);
+    return () => {
+      window.clearInterval(timer);
+      listRequest.current?.abort();
+    };
   }, [refresh]);
 
   useEffect(() => {
@@ -58,19 +68,6 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
     const onProfileChange = () => { void refresh(); };
     profiles.observe(onProfileChange);
     return () => profiles.unobserve(onProfileChange);
-  }, [ydoc, refresh]);
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const onUpdate = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => { void refresh(); }, 3500);
-    };
-    ydoc.on('update', onUpdate);
-    return () => {
-      ydoc.off('update', onUpdate);
-      clearTimeout(timer);
-    };
   }, [ydoc, refresh]);
 
   useEffect(() => {
@@ -158,7 +155,9 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose }: History
         <div className="history-body">
           {error && <p className="history-error" role="alert">{error}</p>}
           <div className="history-list">
-            {entries.length === 0 && !loading && <p className="history-empty">Lịch sử sẽ xuất hiện sau khi nội dung được thay đổi.</p>}
+            {entries.length === 0 && !error && <p className="history-empty" role="status">
+              {loading ? 'Đang tải lịch sử…' : 'Chưa có phiên bản. Lịch sử tự cập nhật sau khi nội dung được lưu.'}
+            </p>}
             {groups.map(([start, versions]) => (
               <section className="history-group" key={start}>
                 <button type="button" className="history-group-trigger" aria-expanded={expandedGroup === start}

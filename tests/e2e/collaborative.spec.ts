@@ -556,6 +556,19 @@ test.describe('Collaborative Editing E2E', () => {
     await context.close();
   });
 
+  test('lịch sử tự cập nhật sau khi bản lưu đầu tiên và các bản tiếp theo hoàn tất', async ({ page }) => {
+    await page.goto(`${BASE_URL}?user=Alice&doc=history-auto-refresh-${Date.now()}`);
+    const editor = page.locator('.tiptap-editor');
+    await expect(editor).toBeVisible();
+    await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
+    await expect(page.locator('.history-empty')).toContainText('Chưa có phiên bản');
+
+    await editor.fill('Phiên bản tự lưu đầu tiên');
+    await expect(page.locator('.history-version')).toHaveCount(1, { timeout: 15000 });
+    await editor.fill('Phiên bản tự lưu thứ hai');
+    await expect(page.locator('.history-version')).toHaveCount(2, { timeout: 15000 });
+  });
+
   test('xem trước, đổi tên người sửa và khôi phục phiên bản', async ({ page }) => {
     const docName = `history-preview-${Date.now()}`;
     await page.goto(`${BASE_URL}?user=Alice&doc=${docName}`);

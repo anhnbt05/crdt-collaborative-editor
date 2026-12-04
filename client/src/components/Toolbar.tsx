@@ -14,6 +14,7 @@ import {
   ListOrdered,
   ListTree,
   Minus,
+  MoreHorizontal,
   Plus,
   Redo2,
   Undo2,
@@ -23,6 +24,7 @@ import ToolbarButton from './toolbar/ToolbarButton';
 import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '../extensions/fontSize';
 import type { EditorFontId } from '../document/fonts';
 import { useToolbarState } from '../hooks/useToolbarState';
+import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 
 const ALIGNMENT_OPTIONS = [
   { value: 'left', label: 'Căn trái', icon: AlignLeft },
@@ -53,6 +55,7 @@ export default function Toolbar({
   onExportMarkdown,
 }: ToolbarProps) {
   const state = useToolbarState(editor);
+  const { open, setOpen, containerRef, popoverRef } = useDismissiblePopover();
   if (!editor || !state) return null;
 
   const { canUndo, canRedo, activeSize, activeAlignment } = state;
@@ -64,46 +67,6 @@ export default function Toolbar({
   return (
     <div className="toolbar" role="toolbar" aria-label="Công cụ định dạng văn bản">
       <div className="toolbar-group toolbar-group-main">
-        <div className="toolbar-row toolbar-row-utility">
-          <div className="toolbar-cluster">
-            <ToolbarButton onClick={onExportMarkdown} label="Tải Markdown">
-              <Download size={15} strokeWidth={1.9} />
-              <span className="toolbar-label">Markdown</span>
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={onToggleOutline}
-              label="Mục lục tài liệu"
-              active={outlineOpen}
-            >
-              <ListTree size={15} strokeWidth={1.9} />
-              <span className="toolbar-label">Mục lục</span>
-            </ToolbarButton>
-          </div>
-
-          <div className="toolbar-separator" />
-
-          <div className="toolbar-cluster">
-            <ToolbarButton
-              onClick={() => editor.chain().focus().undo().run()}
-              disabled={!canUndo}
-              title="Hoàn tác (Ctrl+Z)"
-              label="Hoàn tác"
-            >
-              <Undo2 size={15} strokeWidth={1.9} />
-            </ToolbarButton>
-            <ToolbarButton
-              onClick={() => editor.chain().focus().redo().run()}
-              disabled={!canRedo}
-              title="Làm lại (Ctrl+Y / Ctrl+Shift+Z)"
-              label="Làm lại"
-            >
-              <Redo2 size={15} strokeWidth={1.9} />
-            </ToolbarButton>
-          </div>
-        </div>
-
-        <div className="toolbar-separator toolbar-separator-desktop" />
-
         <div className="toolbar-row toolbar-row-typography">
           <div className="toolbar-cluster toolbar-cluster-font">
             <FontPicker fontId={fontId} onChange={onFontChange} />
@@ -223,16 +186,70 @@ export default function Toolbar({
         </div>
       </div>
 
-      <div className="toolbar-group toolbar-group-history">
+      <div className="toolbar-more-wrapper" ref={containerRef}>
         <ToolbarButton
-          onClick={onToggleHistory}
-          className="toolbar-history-btn"
-          label="Lịch sử phiên bản"
-          active={historyOpen}
+          className="toolbar-more-trigger"
+          label="Công cụ khác"
+          aria-expanded={open}
+          aria-controls="additional-editor-tools"
+          active={open}
+          onClick={() => setOpen((current) => !current)}
         >
-          <History size={14} strokeWidth={1.9} />
-          <span className="toolbar-label">Lịch sử</span>
+          <MoreHorizontal size={18} />
         </ToolbarButton>
+        <div id="additional-editor-tools" className={`toolbar-more-popover ${open ? 'is-open' : ''}`} ref={popoverRef}>
+          <div className="toolbar-row toolbar-row-utility">
+            <div className="toolbar-cluster">
+              <ToolbarButton onClick={() => { onExportMarkdown?.(); setOpen(false); }} label="Tải Markdown">
+                <Download size={15} strokeWidth={1.9} />
+                <span className="toolbar-label">Markdown</span>
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={() => { onToggleOutline?.(); setOpen(false); }}
+                label="Mục lục tài liệu"
+                active={outlineOpen}
+              >
+                <ListTree size={15} strokeWidth={1.9} />
+                <span className="toolbar-label">Mục lục</span>
+              </ToolbarButton>
+            </div>
+
+            <div className="toolbar-separator" />
+
+            <div className="toolbar-cluster">
+              <ToolbarButton
+                onClick={() => editor.chain().focus().undo().run()}
+                disabled={!canUndo}
+                title="Hoàn tác (Ctrl+Z)"
+                label="Hoàn tác"
+              >
+                <Undo2 size={15} strokeWidth={1.9} />
+                <span className="toolbar-utility-label">Hoàn tác</span>
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={() => editor.chain().focus().redo().run()}
+                disabled={!canRedo}
+                title="Làm lại (Ctrl+Y / Ctrl+Shift+Z)"
+                label="Làm lại"
+              >
+                <Redo2 size={15} strokeWidth={1.9} />
+                <span className="toolbar-utility-label">Làm lại</span>
+              </ToolbarButton>
+            </div>
+          </div>
+
+          <div className="toolbar-group toolbar-group-history">
+            <ToolbarButton
+              onClick={() => { onToggleHistory?.(); setOpen(false); }}
+              className="toolbar-history-btn"
+              label="Lịch sử phiên bản"
+              active={historyOpen}
+            >
+              <History size={16} strokeWidth={1.9} />
+              <span className="toolbar-label">Lịch sử</span>
+            </ToolbarButton>
+          </div>
+        </div>
       </div>
     </div>
   );

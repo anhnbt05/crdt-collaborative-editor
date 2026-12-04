@@ -71,6 +71,10 @@ export default function Editor({ userId, userName, docName }: EditorProps) {
       editorProps: {
         attributes: {
           class: 'tiptap-editor',
+          role: 'textbox',
+          'aria-label': 'Nội dung tài liệu',
+          'aria-multiline': 'true',
+          'aria-placeholder': 'Bắt đầu viết nội dung của bạn…',
         },
       },
     },
@@ -87,7 +91,7 @@ export default function Editor({ userId, userName, docName }: EditorProps) {
   const outline = useDocumentOutline(editor);
 
   if (!ydoc || !provider) {
-    return <div className="editor-loading">Đang khởi tạo tài liệu...</div>;
+    return <div className="editor-loading" role="status">Đang khởi tạo tài liệu…</div>;
   }
 
   return (
@@ -122,6 +126,12 @@ export default function Editor({ userId, userName, docName }: EditorProps) {
           <article className="editor-paper">
             <div className="editor-content-wrapper">
               <EditorContent editor={editor} />
+              {editor?.isEmpty && (
+                <div className="editor-empty-hint" aria-hidden="true">
+                  <p>Bắt đầu viết nội dung của bạn…</p>
+                  <span>Dùng H1 hoặc H2 để tạo mục lục cho tài liệu.</span>
+                </div>
+              )}
             </div>
           </article>
         </div>

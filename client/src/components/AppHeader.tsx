@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Link2, Pencil } from 'lucide-react';
+import { Check, ChevronDown, Link2, Pencil } from 'lucide-react';
 import ThemePicker from './ThemePicker';
 
 interface AppHeaderProps {
@@ -116,9 +116,11 @@ export default function AppHeader({
               type="button"
               className="doc-switcher-trigger"
               onClick={openDocEditor}
-              title="Nhấn để chuyển hoặc tạo tài liệu khác"
+              title="Mở hoặc tạo tài liệu khác"
+              aria-label={`Mở hoặc tạo tài liệu (hiện tại: ${docName})`}
             >
               <span>{docName}</span>
+              <ChevronDown size={13} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -167,6 +169,7 @@ export default function AppHeader({
           className={`header-action-btn ${copied ? 'is-active' : ''}`}
           onClick={handleCopy}
           title="Sao chép liên kết cộng tác cho tài liệu này"
+          aria-label={copied ? 'Đã sao chép liên kết' : 'Chia sẻ tài liệu'}
         >
           {copied ? <Check size={14} strokeWidth={2} /> : <Link2 size={14} strokeWidth={1.8} />}
           <span className="header-action-label">{copied ? 'Đã chép' : 'Chia sẻ'}</span>

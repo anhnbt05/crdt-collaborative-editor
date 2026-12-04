@@ -17,6 +17,7 @@ export function useDismissiblePopover<
       if (e.key === 'Escape') {
         e.preventDefault();
         setOpen(false);
+        containerRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
       }
     };
     const handleClickOutside = (e: PointerEvent) => {
