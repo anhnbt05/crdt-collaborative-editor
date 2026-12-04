@@ -22,9 +22,10 @@ interface EditorProps {
   userId: string;
   userName: string;
   docName: string;
+  onReloadGuardChange: (guard: (() => Promise<void>) | null) => void;
 }
 
-export default function Editor({ userId, userName, docName }: EditorProps) {
+export default function Editor({ userId, userName, docName, onReloadGuardChange }: EditorProps) {
   const { outlineOpen, historyOpen, isCompact, toggleDrawer, closeDrawer, closeDrawers } = useEditorDrawers();
   const isBrowserOnline = useConnectionStatus();
   const {
@@ -37,8 +38,14 @@ export default function Editor({ userId, userName, docName }: EditorProps) {
     userColor,
     disconnect,
     reconnect,
+    prepareForReload,
   } = useCollaboration({ docName, userId, userName });
   const { fontId, setDocumentFont } = useDocumentFont(ydoc);
+
+  useEffect(() => {
+    onReloadGuardChange(prepareForReload);
+    return () => onReloadGuardChange(null);
+  }, [onReloadGuardChange, prepareForReload]);
 
   const editor = useEditor(
     {

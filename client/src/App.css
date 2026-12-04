@@ -119,6 +119,158 @@ input:focus-visible {
   display: block;
 }
 
+.app-version-wrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.app-version-wrapper .brand-mark {
+  position: relative;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.release-update-dot {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.release-popover,
+.release-update-banner {
+  width: min(320px, calc(100vw - 20px));
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-popover);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.release-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  transform: translateX(var(--popover-shift-x, 0px));
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
+}
+
+.release-environment {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.release-popover dl {
+  margin: 14px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+}
+
+.release-popover dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.release-popover dt {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.release-popover dd {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  text-align: right;
+}
+
+.release-popover p,
+.release-update-banner p {
+  margin: 8px 0 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.release-copy-btn,
+.release-update-btn,
+.release-dismiss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.release-copy-btn:hover,
+.release-dismiss-btn:hover {
+  background: var(--bg-hover);
+}
+
+.release-update-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.release-update-btn:disabled,
+.release-copy-btn:disabled,
+.release-dismiss-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.release-popover-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.release-update-banner {
+  position: fixed;
+  right: 10px;
+  bottom: max(54px, env(safe-area-inset-bottom));
+  z-index: 70;
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+}
+
+.release-update-heading,
+.release-update-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.release-dismiss-btn {
+  min-width: 40px;
+  margin: -8px -8px -8px 0;
+  border-color: transparent;
+  background: transparent;
+}
+
 .header-breadcrumb {
   display: flex;
   align-items: center;
@@ -320,6 +472,11 @@ input:focus-visible {
 }
 
 @media (max-width: 640px) {
+  .app-version-wrapper .brand-mark {
+    width: 40px;
+    height: 40px;
+  }
+
   .doc-switcher-trigger,
   .user-pill,
   .header-action-btn,

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { IndexeddbPersistence } from 'y-indexeddb';
+import { persistBeforeReload } from '../utils/persistBeforeReload';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
@@ -48,6 +49,7 @@ function collaborationUrl(): string {
 export function useCollaboration({ docName, userId, userName, userColor }: UseCollaborationOptions) {
   const ydocRef = useRef<Y.Doc | null>(null);
   const providerRef = useRef<HocuspocusProvider | null>(null);
+  const persistenceRef = useRef<IndexeddbPersistence | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
   const [connectedUsers, setConnectedUsers] = useState<Array<{ name: string; color: string }>>([]);
   const [isSynced, setIsSynced] = useState(false);
@@ -61,6 +63,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     const ydoc = new Y.Doc();
     ydocRef.current = ydoc;
     const indexeddbProvider = new IndexeddbPersistence(docName, ydoc);
+    persistenceRef.current = indexeddbProvider;
     const markDisconnected = () => {
       setStatus('disconnected');
       setIsSynced(false);
@@ -119,6 +122,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     provider.on('awarenessUpdate', awarenessHandler);
 
     return () => {
+      persistenceRef.current = null;
       provider.off('awarenessUpdate', awarenessHandler);
       ydoc.off('update', trackOfflineEdit);
       provider.destroy();
@@ -146,6 +150,13 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     providerRef.current?.connect();
   }, []);
 
+  const prepareForReload = useCallback(async () => {
+    const document = ydocRef.current;
+    const persistence = persistenceRef.current;
+    if (!document || !persistence) throw new Error('Tài liệu chưa sẵn sàng để lưu.');
+    await persistBeforeReload(document, persistence);
+  }, []);
+
   return {
     ydoc: ydocRef.current,
     provider: providerRef.current,
@@ -157,5 +168,6 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     userColor: color,
     disconnect,
     reconnect,
+    prepareForReload,
   };
 }

@@ -84,6 +84,7 @@ test.describe('Responsive editor', () => {
       await page.locator('.status-btn.reconnect').click();
 
       for (const [label, selector] of [
+        ['Phiên bản ứng dụng', '.release-popover'],
         ['Chọn phông chữ tài liệu', '.font-popover'],
         ['Chọn chủ đề giao diện', '.theme-popover'],
       ]) {
@@ -181,6 +182,25 @@ test.describe('Responsive editor', () => {
     await editor.fill('');
     await expect(hint).toBeVisible();
     await expect(editor).toHaveText('');
+  });
+
+  test('app version identifies development and reports clipboard errors without hiding metadata', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByRole('button', { name: 'Phiên bản ứng dụng', exact: true }).click();
+    const details = page.getByRole('region', { name: 'Thông tin phiên bản ứng dụng' });
+    await expect(details).toContainText('Development');
+    await expect(page.getByTestId('app-release-version')).not.toBeEmpty();
+    await expect(page.getByTestId('app-release-build')).not.toBeEmpty();
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => Promise.reject(new Error('Clipboard denied')) },
+      });
+    });
+    await page.getByRole('button', { name: 'Sao chép phiên bản', exact: true }).click();
+    await expect(details.getByRole('alert')).toContainText('Không sao chép được');
+    await expect(page.getByTestId('app-release-build')).toBeVisible();
+    await expectViewportFit(page);
   });
 
   test('mobile tools dismiss with Escape and outside input and keep editing actions available', async ({ page }) => {

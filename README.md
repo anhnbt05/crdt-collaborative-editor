@@ -54,6 +54,7 @@ pnpm --filter tests exec playwright install chromium
 | --- | --- |
 | `pnpm test:unit` | Kiểm tra hội tụ CRDT, lưu trữ, lịch sử và các trường hợp sinh ngẫu nhiên |
 | `pnpm test:e2e` | Kiểm tra cộng tác nhiều tab, offline, định dạng, lịch sử và responsive |
+| `pnpm test:e2e:pwa` | Build hai bản production và kiểm tra cập nhật PWA, offline và nhiều tab với service worker thật |
 | `pnpm test:benchmark` | Đo độ trễ, lưu lượng đồng bộ và khả năng hội tụ qua WebSocket |
 | `pnpm test:benchmark:scale` | Đo tải với 10, 50 và 100 client đồng thời |
 
@@ -80,5 +81,11 @@ pnpm --filter server start
 Lệnh build kiểm tra TypeScript và tạo ứng dụng web trong `client/dist/`. Phục vụ thư mục này qua HTTPS, chuyển tiếp `/api` đến server và cấu hình địa chỉ WebSocket phù hợp. Service worker precache ứng dụng và font để hỗ trợ tải lại offline sau lần truy cập đầu tiên.
 
 Font `.woff` và `.woff2` cần header `Access-Control-Allow-Origin: *` để tải trong iframe xem trước lịch sử. Vite dev và preview đã cấu hình header này.
+
+Nhấn logo để xem và sao chép phiên bản ứng dụng. Release lấy từ `client/package.json`; mã build lấy từ Git commit khi build (thêm `-dirty` nếu còn thay đổi chưa commit), hoặc biến `APP_BUILD_ID` do CI cung cấp. Nếu build từ source không có Git và không cung cấp mã build, giao diện ghi `Không xác định`. Development được đánh dấu riêng. Thông tin này nằm trong artifact, khác với phiên bản nội dung trong lịch sử tài liệu.
+
+PWA thông báo khi có bản mới và chỉ tải lại sau khi người dùng chọn **Cập nhật** và bản nháp đã được ghi vào IndexedDB. **Để sau** giữ phiên hiện tại; có thể mở lại từ logo có chấm thông báo. Một tab cập nhật không tự tải lại các tab khác. Kiểm tra bản mới diễn ra mỗi phút và khi cửa sổ được focus/kết nối lại. Server phục vụ `sw.js` nên dùng `Cache-Control: no-cache` để trình duyệt phát hiện bản mới; giữ các asset có hash của bản cũ trong lúc còn tab cũ đang mở.
+
+Cơ chế này bảo vệ việc tải lại ứng dụng; kiểm tra tương thích schema giữa các phiên bản editor thuộc issue #8. Người đang dùng các build phát hành trước khi có luồng cập nhật này vẫn tuân theo behavior của build cũ cho tới lần tải lại đầu tiên.
 
 Tên người tham gia phục vụ hiển thị và ghi nhận tác giả, chưa phải cơ chế xác thực. Định dạng căn lề được giữ trong tài liệu và lịch sử nhưng không được xuất sang Markdown.

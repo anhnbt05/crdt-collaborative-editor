@@ -2,14 +2,16 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fontAssets } from './vite/fontAssets';
+import { appRelease } from './vite/appRelease';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  define: { __APP_RELEASE__: JSON.stringify(appRelease(command === 'serve' ? 'development' : 'production')) },
   plugins: [
     react(),
     fontAssets(),
     VitePWA({
-      registerType: 'autoUpdate',
-      injectRegister: 'auto',
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['favicon.svg', 'logo.png', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
         name: 'CRDT Collaborative Editor',
@@ -44,7 +46,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        skipWaiting: true,
+        skipWaiting: false,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api(?:\/|$)/],
         // Document and user query parameters share the same offline app shell.
@@ -62,4 +64,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

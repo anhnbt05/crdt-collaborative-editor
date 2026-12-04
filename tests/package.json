@@ -7,6 +7,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:pwa": "playwright test --config playwright.pwa.config.ts",
     "test:benchmark": "node --expose-gc --import tsx src/benchmarks/convergence-benchmark.ts",
     "test:benchmark:scale": "node --import tsx src/benchmarks/scale-benchmark.ts"
   },

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, ChevronDown, Link2, Pencil } from 'lucide-react';
 import ThemePicker from './ThemePicker';
+import AppVersion from './AppVersion';
 
 interface AppHeaderProps {
   userName: string;
@@ -8,16 +9,7 @@ interface AppHeaderProps {
   onRenameUser: (nextName: string) => void;
   onSwitchDoc: (nextDoc: string) => void;
   onCopyShareUrl: () => string;
-}
-
-function BrandLogo() {
-  return (
-    <img
-      src="/logo.png"
-      alt="CRDT Editor"
-      className="brand-logo-img"
-    />
-  );
+  onBeforeReload: () => Promise<void>;
 }
 
 export default function AppHeader({
@@ -26,6 +18,7 @@ export default function AppHeader({
   onRenameUser,
   onSwitchDoc,
   onCopyShareUrl,
+  onBeforeReload,
 }: AppHeaderProps) {
   const [editingDoc, setEditingDoc] = useState(false);
   const [draftDoc, setDraftDoc] = useState(docName);
@@ -83,9 +76,7 @@ export default function AppHeader({
   return (
     <header className={headerClasses}>
       <div className="header-left">
-        <div className="brand-mark" aria-hidden="true">
-          <BrandLogo />
-        </div>
+        <AppVersion beforeReload={onBeforeReload} />
         <div className="header-breadcrumb">
           <span className="brand-title">CRDT Editor</span>
           <span className="header-divider">/</span>

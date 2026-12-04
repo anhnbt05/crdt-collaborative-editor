@@ -10,6 +10,7 @@
     "test": "pnpm --filter tests test",
     "test:unit": "pnpm --filter tests test:unit",
     "test:e2e": "pnpm --filter tests test:e2e",
+    "test:e2e:pwa": "pnpm --filter tests test:e2e:pwa",
     "test:benchmark": "pnpm --filter tests test:benchmark",
     "test:benchmark:scale": "pnpm --filter tests test:benchmark:scale"
   },
