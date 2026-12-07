@@ -33,7 +33,7 @@ async function clickTool(page: Page, name: string) {
 }
 
 async function expectToolbarLayout(page: Page, mobile: boolean) {
-  const labels = ['In đậm', 'In nghiêng', 'Tiêu đề 1', 'Tiêu đề 2', 'Căn đều hai bên', 'Danh sách đánh số'];
+  const labels = ['In đậm', 'In nghiêng', 'Tiêu đề 1', 'Tiêu đề 2', mobile ? 'Chọn căn lề đoạn văn' : 'Căn đều hai bên', 'Danh sách đánh số'];
   const [bold, italic, h1, h2, justify, orderedList] = await Promise.all(
     labels.map((name) => page.getByRole('button', { name, exact: true })
       .evaluate((element) => {
@@ -48,7 +48,7 @@ async function expectToolbarLayout(page: Page, mobile: boolean) {
   }
   if (mobile) {
     expect(bold.y).toBeLessThan(h1.y);
-    expect(await page.locator('.toolbar').evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(110);
+    expect(await page.locator('.toolbar').evaluate((element) => element.getBoundingClientRect().height)).toBeLessThanOrEqual(96);
     for (const name of labels) {
       const size = await page.getByRole('button', { name, exact: true }).evaluate((element) => {
         const { width, height } = element.getBoundingClientRect();
@@ -101,7 +101,7 @@ test.describe('Responsive editor', () => {
       }
 
       for (const [trigger, label] of [
-        ['.doc-switcher-trigger', 'Tên tài liệu'],
+        ['.doc-switcher-trigger', 'Liên kết hoặc mã tài liệu'],
         ['.user-pill', 'Tên hiển thị của bạn'],
       ]) {
         await page.locator(trigger).click();
@@ -175,7 +175,7 @@ test.describe('Responsive editor', () => {
       await expect(page.locator('.user-pill')).toContainText(`Keyboard ${width}`);
 
       for (const [trigger, label] of [
-        ['.doc-switcher-trigger', 'Tên tài liệu'],
+        ['.doc-switcher-trigger', 'Liên kết hoặc mã tài liệu'],
         ['.user-pill', 'Tên hiển thị của bạn'],
       ]) {
         await page.locator(trigger).click();
@@ -191,7 +191,7 @@ test.describe('Responsive editor', () => {
 
       const doc = `keyboard-${width}-${Date.now()}`;
       await page.locator('.doc-switcher-trigger').click();
-      await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).fill(doc);
+      await page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu', exact: true }).fill(doc);
       await page.keyboard.press('Tab');
       await expect(page.getByRole('button', { name: 'Mở tài liệu', exact: true })).toBeFocused();
       await page.keyboard.press('Enter');
@@ -301,7 +301,7 @@ test.describe('Responsive editor', () => {
 
   test('app version identifies development and reports clipboard errors without hiding metadata', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await expect(page).toHaveTitle('SyncWrite');
+    await expect(page).toHaveTitle(/ · SyncWrite$/);
     await expect(page.locator('.brand-title')).toHaveText('SyncWrite');
     await expect(page.locator('.brand-logo-img')).toHaveJSProperty('naturalWidth', 128);
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.png');

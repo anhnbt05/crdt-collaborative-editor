@@ -45,7 +45,7 @@ export default function StatusBar({
   return (
     <footer className="status-bar">
       <div className="status-left">
-        <span className="status-indicator" title={connectionLabel}>
+        <span className={'status-indicator ' + (!isSyncPaused && isBrowserOnline && status === 'connected' ? 'is-online' : '')} title={connectionLabel}>
           <span className={`status-dot ${status}`} aria-hidden="true" />
           <span>{connectionLabel}</span>
         </span>
@@ -118,12 +118,12 @@ export default function StatusBar({
 
       <div className="status-right">
         {!isSyncPaused ? (
-          <button type="button" className="status-btn disconnect" onClick={onDisconnect}>
+          <button type="button" className="status-btn disconnect" onClick={onDisconnect} title="Tạm ngắt đồng bộ">
             <WifiOff size={12} strokeWidth={2} />
             <span>Tạm ngắt đồng bộ</span>
           </button>
         ) : (
-          <button type="button" className="status-btn reconnect" onClick={onReconnect}>
+          <button type="button" className="status-btn reconnect" onClick={onReconnect} title="Tiếp tục đồng bộ">
             <Wifi size={12} strokeWidth={2} />
             <span>Tiếp tục đồng bộ</span>
           </button>

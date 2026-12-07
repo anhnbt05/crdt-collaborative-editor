@@ -4,12 +4,15 @@ import ThemePicker from './ThemePicker';
 import AppVersion from './AppVersion';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
+import DocumentActions from './DocumentActions';
+import { getDocumentTitle } from '../utils/documentName';
 
 interface AppHeaderProps {
   userName: string;
   docName: string;
   onRenameUser: (nextName: string) => void;
   onSwitchDoc: (nextDoc: string) => void;
+  onGoHome: () => void;
   onCopyShareUrl: () => string;
   appUpdate: ReturnType<typeof useAppUpdate>;
 }
@@ -19,11 +22,12 @@ export default function AppHeader({
   docName,
   onRenameUser,
   onSwitchDoc,
+  onGoHome,
   onCopyShareUrl,
   appUpdate,
 }: AppHeaderProps) {
   const { open: editingDoc, setOpen: setEditingDoc, closePopover: closeDocEditor, containerRef: docContainerRef, popoverRef: docPopoverRef } = useDismissiblePopover();
-  const [draftDoc, setDraftDoc] = useState(docName);
+  const docTitle = getDocumentTitle(docName);
 
   const [editingUser, setEditingUser] = useState(false);
   const [draftUser, setDraftUser] = useState(userName);
@@ -36,11 +40,12 @@ export default function AppHeader({
   useEffect(() => {
     setCopied(false);
     setShareOpen(false);
+    setEditingDoc(false);
     return () => {
       copyRequest.current++;
       window.clearTimeout(copyTimer.current);
     };
-  }, [docName, setShareOpen]);
+  }, [docName, setShareOpen, setEditingDoc]);
   useEffect(() => {
     if (shareOpen) sharePopoverRef.current?.querySelector('input')?.focus({ preventScroll: true });
   }, [shareOpen, sharePopoverRef]);
@@ -50,16 +55,7 @@ export default function AppHeader({
   }, [editingDoc, docPopoverRef]);
 
   const openDocEditor = () => {
-    setDraftDoc(docName);
     setEditingDoc((open) => !open);
-  };
-
-  const submitDoc = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (draftDoc.trim()) {
-      onSwitchDoc(draftDoc.trim());
-    }
-    closeDocEditor();
   };
 
   const openUserEditor = () => {
@@ -103,35 +99,32 @@ export default function AppHeader({
       <div className="header-left">
         <AppVersion update={appUpdate} />
         <div className="header-breadcrumb">
-          <span className="brand-title">SyncWrite</span>
-          <span className="header-divider">/</span>
-          <div className="doc-switcher-wrapper" ref={docContainerRef}
+          <button type="button" className="brand-title" onClick={onGoHome} aria-label="Trang bắt đầu SyncWrite">SyncWrite</button>
+          {docName && <span className="header-divider">/</span>}
+          {docName && <div className="doc-switcher-wrapper" ref={docContainerRef}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setEditingDoc(false);
             }}>
             <button type="button" className="doc-switcher-trigger" onClick={openDocEditor}
-              title="Mở tài liệu hoặc tạo tài liệu mới" aria-label={`Mở hoặc tạo tài liệu (hiện tại: ${docName})`}
+              title={docTitle} aria-label={'Mở hoặc tạo tài liệu (hiện tại: ' + docTitle + ')' }
               aria-expanded={editingDoc} aria-controls="document-actions">
-              <span>{docName}</span>
+              <span>{docTitle}</span>
               <ChevronDown size={13} aria-hidden="true" />
             </button>
             {editingDoc && (
               <div id="document-actions" className="release-popover document-popover" ref={docPopoverRef}>
-                <form className="inline-edit-form" onSubmit={submitDoc}>
-                  <label htmlFor="document-name">Mở tài liệu</label>
-                  <input id="document-name" type="text" className="inline-edit-input mono"
-                    value={draftDoc} onChange={(event) => setDraftDoc(event.target.value)} name="document"
-                    autoComplete="off" spellCheck={false} aria-label="Tên tài liệu" aria-describedby="document-open-help" />
-                  <p id="document-open-help">Nhập tên tài liệu cần mở. Tên chưa tồn tại sẽ mở một tài liệu trống.</p>
-                  <button type="submit" className="inline-edit-submit" disabled={!draftDoc.trim()}>Mở tài liệu</button>
-                </form>
-                <button type="button" className="release-copy-btn document-create-btn" onClick={() => {
-                  onSwitchDoc(`tai-lieu-${crypto.randomUUID()}`);
+                <p className="document-current-title">{docTitle}</p>
+                <DocumentActions docName={docName} initialMode="open" onOpen={(name) => {
+                  onSwitchDoc(name);
                   closeDocEditor();
-                }}>Tạo tài liệu mới</button>
+                }} />
+                <button type="button" className="document-home-btn" onClick={() => {
+                  onGoHome();
+                  closeDocEditor();
+                }}>Về trang bắt đầu</button>
               </div>
             )}
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -181,7 +174,7 @@ export default function AppHeader({
           </button>
         )}
 
-        <div className="share-link-wrapper" ref={shareRef}>
+        {docName && <div className="share-link-wrapper" ref={shareRef}>
           <button
             type="button"
             className={`header-action-btn ${copied ? 'is-active' : ''}`}
@@ -201,7 +194,7 @@ export default function AppHeader({
                 onFocus={(event) => event.currentTarget.select()} />
             </div>
           )}
-        </div>
+        </div>}
 
         <ThemePicker />
       </div>

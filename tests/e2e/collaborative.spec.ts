@@ -209,8 +209,8 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.doc-switcher-trigger')).toHaveText(firstDoc);
 
     await page.locator('.doc-switcher-trigger').click();
-    await page.getByRole('textbox', { name: 'Tên tài liệu' }).fill(secondDoc);
-    await page.getByRole('textbox', { name: 'Tên tài liệu' }).press('Enter');
+    await page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu' }).fill(secondDoc);
+    await page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu' }).press('Enter');
     await expect(page.locator('.doc-switcher-trigger')).toHaveText(secondDoc);
 
     await page.goBack();
@@ -226,16 +226,19 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
 
     await page.locator('.doc-switcher-trigger').click();
-    await expect(page.getByText('Nhập tên tài liệu cần mở.', { exact: false })).toBeVisible();
-    await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).fill('   ');
+    await expect(page.getByText('Nhập tên tài liệu cần mở', { exact: false })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu', exact: true }).fill('   ');
     await expect(page.getByRole('button', { name: 'Mở tài liệu', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Tạo tài liệu mới', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Tên tài liệu mới', exact: true }).fill('Kế hoạch nhóm');
+    await page.getByRole('button', { name: 'Tạo tài liệu', exact: true }).click();
     const created = new URL(page.url()).searchParams.get('doc');
-    expect(created).toMatch(/^tai-lieu-[0-9a-f-]{36}$/);
+    expect(created).toMatch(/^Kế hoạch nhóm~[0-9a-f-]{36}$/);
+    await expect(page.locator('.doc-switcher-trigger')).toHaveText('Kế hoạch nhóm');
     await expect(page.locator('.tiptap-editor')).toHaveText('');
 
     await page.locator('.doc-switcher-trigger').click();
-    await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).fill(`  ${original}  `);
+    await page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu', exact: true }).fill(`  ${original}  `);
     await page.getByRole('button', { name: 'Mở tài liệu', exact: true }).click();
     await expect(page.locator('.doc-switcher-trigger')).toHaveText(original);
     await expect(page.locator('.tiptap-editor')).toHaveText('Nội dung tài liệu ban đầu');

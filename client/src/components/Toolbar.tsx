@@ -1,9 +1,5 @@
 import type { Editor } from '@tiptap/react';
 import {
-  AlignCenter,
-  AlignJustify,
-  AlignLeft,
-  AlignRight,
   Bold,
   Download,
   Heading1,
@@ -25,13 +21,7 @@ import { MAX_FONT_SIZE, MIN_FONT_SIZE } from '../extensions/fontSize';
 import type { EditorFontId } from '../document/fonts';
 import { useToolbarState } from '../hooks/useToolbarState';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
-
-const ALIGNMENT_OPTIONS = [
-  { value: 'left', label: 'Căn trái', icon: AlignLeft },
-  { value: 'center', label: 'Căn giữa', icon: AlignCenter },
-  { value: 'right', label: 'Căn phải', icon: AlignRight },
-  { value: 'justify', label: 'Căn đều hai bên', icon: AlignJustify },
-] as const;
+import AlignmentControl from './AlignmentControl';
 
 interface ToolbarProps {
   editor: Editor | null;
@@ -142,26 +132,11 @@ export default function Toolbar({
 
           <div className="toolbar-separator" />
 
-          <div className="alignment-control" role="group" aria-label="Căn lề đoạn văn">
-            {ALIGNMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
-              <ToolbarButton
-                key={value}
-                preserveEditorFocus
-                onClick={() => {
-                  const chain = editor.chain().focus();
-                  if (value === 'left') {
-                    chain.unsetTextAlign().run();
-                  } else {
-                    chain.setTextAlign(value).run();
-                  }
-                }}
-                label={label}
-                active={activeAlignment === value}
-              >
-                <Icon size={15} strokeWidth={1.9} />
-              </ToolbarButton>
-            ))}
-          </div>
+          <AlignmentControl value={activeAlignment} onChange={(value) => {
+            const chain = editor.chain().focus();
+            if (value === 'left') chain.unsetTextAlign().run();
+            else chain.setTextAlign(value).run();
+          }} />
 
           <div className="toolbar-separator" />
 

@@ -29,7 +29,7 @@ function readInitialUser(): string {
 
 function readInitialDoc(): string {
   const params = new URLSearchParams(window.location.search);
-  return params.get('doc')?.trim() || 'default-doc';
+  return params.get('doc')?.trim() || '';
 }
 
 export function useSessionParams() {
@@ -65,10 +65,11 @@ export function useSessionParams() {
   const switchDoc = useCallback(
     (nextDoc: string) => {
       const trimmed = nextDoc.trim();
-      if (!trimmed || trimmed === docName) return;
+      if (trimmed === docName) return;
 
       const url = new URL(window.location.href);
-      url.searchParams.set('doc', trimmed);
+      if (trimmed) url.searchParams.set('doc', trimmed);
+      else url.searchParams.delete('doc');
       if (!url.searchParams.get('user')) {
         url.searchParams.set('user', userName);
       }

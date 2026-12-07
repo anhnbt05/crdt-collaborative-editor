@@ -11,7 +11,9 @@ export function useDismissiblePopover<
   const popoverRef = useRef<P | null>(null);
   const closePopover = useCallback(() => {
     setOpen(false);
-    containerRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    window.requestAnimationFrame(() => {
+      containerRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    });
   }, []);
 
   useEffect(() => {
@@ -75,7 +77,8 @@ export function useDismissiblePopover<
 
     adjustPosition();
     if (popover.getAttribute('role') === 'listbox') {
-      const selected = popover.querySelector<HTMLElement>('[aria-selected="true"]');
+      const selected = popover.querySelector<HTMLElement>('[aria-selected="true"]')
+        ?? popover.querySelector<HTMLElement>('[role="option"][tabindex="0"]');
       selected?.focus({ preventScroll: true });
       selected?.scrollIntoView({ block: 'nearest' });
     }

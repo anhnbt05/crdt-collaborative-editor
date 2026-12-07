@@ -120,7 +120,7 @@ test('missing release metadata stays readable and can be copied at 320px', async
   activeBuild = builds[2];
   await page.setViewportSize({ width: 320, height: 640 });
   await openDocument(page, `missing-metadata-${Date.now()}`);
-  await expect(page).toHaveTitle('SyncWrite');
+  await expect(page).toHaveTitle(/ · SyncWrite$/);
   const manifestUrl = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = await (await page.request.get(new URL(manifestUrl!, page.url()).href)).json();
   expect(manifest.name).toBe('SyncWrite');

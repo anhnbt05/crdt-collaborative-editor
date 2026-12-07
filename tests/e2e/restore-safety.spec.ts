@@ -148,6 +148,7 @@ test('offline draft survives restore, reload, lossless backup and opening the se
   await page.reload();
   await expect(page.locator('.tiptap-editor')).toHaveText('Original');
   await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true })).toBeVisible();
+  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
   expect(runtime.server.documents.get(name)!.getXmlFragment('default').toString()).not.toContain('offline Alice');
 });
 
