@@ -1,6 +1,7 @@
 {
   "name": "crdt-collaborative-editor",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@10.34.1",
   "scripts": {
     "dev": "pnpm --parallel --filter server --filter client dev",
