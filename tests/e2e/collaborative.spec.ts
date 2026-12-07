@@ -226,7 +226,7 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
 
     await page.locator('.doc-switcher-trigger').click();
-    await expect(page.getByText('Nhập tên tài liệu cần mở', { exact: false })).toBeVisible();
+    await expect(page.getByText('Dán liên kết cộng tác hoặc nhập mã đầy đủ', { exact: false })).toBeVisible();
     await page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu', exact: true }).fill('   ');
     await expect(page.getByRole('button', { name: 'Mở tài liệu', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Tạo tài liệu mới', exact: true }).click();
@@ -534,7 +534,7 @@ test.describe('Collaborative Editing E2E', () => {
     await expect.poll(latestPreview, { timeout: 15000 }).toContain('<h1 style="text-align:center">');
 
     await author.locator('.tiptap-editor h1').click();
-    await author.keyboard.press('End');
+    await author.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
     await author.keyboard.press('Enter');
     await author.keyboard.type('Another paragraph');
     await author.getByRole('button', { name: 'Căn phải' }).click();

@@ -203,6 +203,7 @@ test.describe('Responsive editor', () => {
 
   test('pickers support arrow navigation and restore focus after selection', async ({ page }) => {
     for (const label of ['Chọn phông chữ tài liệu', 'Chọn chủ đề giao diện']) {
+      await page.setViewportSize({ width: 1280, height: 720 });
       const trigger = page.getByRole('button', { name: label, exact: true });
       await trigger.focus();
       await page.keyboard.press('Enter');
@@ -237,6 +238,8 @@ test.describe('Responsive editor', () => {
       await expect(page.getByRole('option', { selected: true })).toBeInViewport();
       await expectViewportFit(page);
       await page.keyboard.press('Escape');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await expect(trigger).toBeFocused();
     }
   });
 
