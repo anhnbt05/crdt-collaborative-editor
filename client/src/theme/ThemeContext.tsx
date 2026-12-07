@@ -28,6 +28,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const themeDef = getThemeDefinition(theme);
     root.setAttribute('data-theme', theme);
     root.style.colorScheme = themeDef.isDark ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeDef.themeColor);
   }, [theme]);
 
   useEffect(() => {

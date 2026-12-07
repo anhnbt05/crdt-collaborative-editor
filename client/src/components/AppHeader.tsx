@@ -88,6 +88,9 @@ export default function AppHeader({
                 className="inline-edit-input mono"
                 value={draftDoc}
                 onChange={(e) => setDraftDoc(e.target.value)}
+                name="document"
+                autoComplete="off"
+                spellCheck={false}
                 onBlur={() => setEditingDoc(false)}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') setEditingDoc(false);
@@ -126,6 +129,9 @@ export default function AppHeader({
               className="inline-edit-input"
               value={draftUser}
               onChange={(e) => setDraftUser(e.target.value)}
+              name="name"
+              autoComplete="nickname"
+              spellCheck={false}
               onBlur={() => setEditingUser(false)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setEditingUser(false);

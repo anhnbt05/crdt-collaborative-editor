@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
@@ -10,7 +10,6 @@ import { useDocumentOutline } from '../hooks/useDocumentOutline';
 import { useEditorStats } from '../hooks/useEditorStats';
 import Toolbar from './Toolbar';
 import OutlinePanel from './OutlinePanel';
-import HistoryPanel from './HistoryPanel';
 import StatusBar from './StatusBar';
 import { downloadMarkdown } from '../utils/markdown';
 import { FontSize } from '../extensions/fontSize';
@@ -19,6 +18,8 @@ import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../document/fonts';
 import { downloadDraftBackup } from '../utils/localDraft';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
+
+const HistoryPanel = lazy(() => import('./HistoryPanel'));
 
 interface EditorProps {
   userId: string;
@@ -102,6 +103,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
 
   const editor = useEditor(
     {
+      immediatelyRender: false,
       extensions: [
         StarterKit.configure({
           // Tiptap history disabled: Collaboration extension supplies Yjs-based undo/redo.
@@ -177,6 +179,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
             editor={editor}
             headings={outline.headings}
             activeId={outline.activeId}
+            isCompact={isCompact}
             onClose={() => closeDrawer('outline')}
             onNavigate={isCompact ? () => closeDrawer('outline') : undefined}
           />
@@ -197,13 +200,16 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
         </div>
 
         {historyOpen && (
-          <HistoryPanel
-            docName={docName}
-            userId={userId}
-            ydoc={ydoc}
-            onClose={() => closeDrawer('history')}
-            onRestoreNotice={onRestoreNotice}
-          />
+          <Suspense fallback={<aside className="history-panel history-panel-loading" role="status">Đang tải lịch sử…</aside>}>
+            <HistoryPanel
+              docName={docName}
+              userId={userId}
+              ydoc={ydoc}
+              isCompact={isCompact}
+              onClose={() => closeDrawer('history')}
+              onRestoreNotice={onRestoreNotice}
+            />
+          </Suspense>
         )}
       </div>
 

@@ -18,7 +18,7 @@ export const EDITOR_FONTS: EditorFontDefinition[] = [
     id: 'default',
     label: 'Mặc định',
     category: 'Sans',
-    stack: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    stack: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   },
   {
     id: 'google-sans',

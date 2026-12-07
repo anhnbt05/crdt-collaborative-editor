@@ -4,13 +4,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type ServerRuntime } from '../../server/src/createServer';
 import type { HistoryEntry } from '../../client/src/components/history/historyModel';
+import { FileHistoryStore } from '../../server/src/history';
+import { FileDocumentPersistence } from '../../server/src/persistence';
+import { VersionHistoryService } from '../../server/src/versionHistory';
+import { seedRichDocument } from '../src/crdt-structure';
 
 let runtime: ServerRuntime;
 let directory: string;
 let Y: typeof import('yjs');
+let seedService: VersionHistoryService;
 test.beforeAll(async () => {
   Y = await import('yjs');
   directory = await mkdtemp(join(tmpdir(), 'crdt-browser-comparison-'));
+  seedService = new VersionHistoryService(new FileDocumentPersistence(directory), new FileHistoryStore(join(directory, 'history')));
   runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
   runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
   await runtime.server.listen();
@@ -55,9 +61,13 @@ async function showHistory(page: Page) {
   return panel;
 }
 async function seed(page: Page, name: string) {
+  const document = new Y.Doc();
+  try {
+    seedRichDocument(document, [{ text: 'Original' }]);
+    await seedService.save(name, document);
+  } finally { document.destroy(); }
   await open(page, name);
-  await page.locator('.tiptap-editor').fill('Original');
-  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  await expect(page.locator('.tiptap-editor')).toHaveText('Original');
   await page.locator('.tiptap-editor').fill('Live before compare');
   await expect.poll(async () => (await versions(name)).length).toBe(2);
   return (await versions(name)).at(-1)!.id;

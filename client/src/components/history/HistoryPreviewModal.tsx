@@ -43,7 +43,7 @@ export default function HistoryPreviewModal({ entry, html, fontId, restoring, co
           </div>
           <div className="history-modal-actions">
             {!confirming && <button type="button" className="history-restore-btn is-compact" onClick={onRestore} disabled={restoring || reviewRequired}>
-              <RotateCcw size={13} /> {restoring ? 'Đang khôi phục...' : 'Khôi phục phiên bản này'}
+              <RotateCcw size={13} /> {restoring ? 'Đang khôi phục…' : 'Khôi phục phiên bản này'}
             </button>}
             <button ref={closeRef} type="button" className="toolbar-btn" onClick={onClose}
               title="Đóng xem trước" aria-label="Đóng xem trước">
@@ -59,7 +59,7 @@ export default function HistoryPreviewModal({ entry, html, fontId, restoring, co
             <p>Bản ngay trước khôi phục sẽ được giữ trong lịch sử. Những bản nháp chưa đồng bộ sẽ được giữ riêng để sao lưu.</p>
             <div className="history-modal-actions">
               <button ref={cancelRef} type="button" className="history-restore-btn" onClick={onCancel} disabled={restoring}>Hủy khôi phục</button>
-              <button type="button" className="history-restore-btn" onClick={onConfirm} disabled={restoring}>{restoring ? 'Đang khôi phục...' : 'Xác nhận khôi phục'}</button>
+              <button type="button" className="history-restore-btn" onClick={onConfirm} disabled={restoring}>{restoring ? 'Đang khôi phục…' : 'Xác nhận khôi phục'}</button>
             </div>
           </div> : <div className="history-modal-paper">
             <HistoryPreviewFrame html={html} fontId={fontId} expanded title="Xem toàn trang phiên bản đã chọn" />

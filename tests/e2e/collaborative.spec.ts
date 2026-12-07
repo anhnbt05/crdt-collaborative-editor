@@ -262,10 +262,12 @@ test.describe('Collaborative Editing E2E', () => {
     await page.getByRole('option', { name: /Dracula/i }).click();
 
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dracula');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#21222c');
 
     await page.reload();
     await page.waitForSelector('.tiptap-editor', { timeout: 15000 });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dracula');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#21222c');
   });
 
   test('mục lục tự cập nhật từ H1 và H2', async ({ page }) => {

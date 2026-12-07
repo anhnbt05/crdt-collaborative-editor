@@ -17,7 +17,7 @@ interface StatusBarProps {
 
 const statusLabels: Record<ConnectionStatus, string> = {
   connected: 'Đã kết nối',
-  connecting: 'Đang kết nối...',
+  connecting: 'Đang kết nối…',
   disconnected: 'Mất kết nối (offline)',
 };
 
@@ -70,6 +70,8 @@ export default function StatusBar({
             className="avatar"
             style={{ backgroundColor: userColor }}
             title={`${userName} (bạn)`}
+            role="img"
+            aria-label={`${userName} (bạn)`}
           >
             {userName[0]?.toUpperCase() || '?'}
           </span>
@@ -79,6 +81,8 @@ export default function StatusBar({
               className="avatar"
               style={{ backgroundColor: user.color }}
               title={user.name}
+              role="img"
+              aria-label={user.name}
             >
               {user.name[0]?.toUpperCase() || '?'}
             </span>

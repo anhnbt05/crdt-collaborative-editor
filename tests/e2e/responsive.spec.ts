@@ -77,6 +77,10 @@ test.describe('Responsive editor', () => {
       await page.setViewportSize(viewport);
       await expectViewportFit(page);
       await expectToolbarLayout(page, viewport.width <= 640);
+      if (viewport.width <= 640) {
+        const statusButton = await page.locator('.status-btn').boundingBox();
+        expect(statusButton?.height).toBeGreaterThanOrEqual(44);
+      }
 
       await page.locator('.status-btn.disconnect').click();
       await expect(page.locator('.status-btn.reconnect')).toBeVisible();
@@ -111,6 +115,8 @@ test.describe('Responsive editor', () => {
 
       await clickTool(page, 'Mục lục tài liệu');
       await expect(outline).toBeVisible();
+      await expect(outline).toHaveAttribute('aria-modal', 'true');
+      await expect(outline.getByRole('button', { name: 'Đóng mục lục' })).toBeFocused();
       await expect(backdrop).toBeVisible();
       await backdrop.click({ position: { x: viewport.width - 10, y: 40 } });
       await expect(outline).toBeHidden();
@@ -118,6 +124,8 @@ test.describe('Responsive editor', () => {
       await clickTool(page, 'Mục lục tài liệu');
       await clickTool(page, 'Lịch sử phiên bản');
       await expect(history).toBeVisible();
+      await expect(history).toHaveAttribute('aria-modal', 'true');
+      await expect(history.getByRole('button', { name: 'Đóng lịch sử' })).toBeFocused();
       await expect(outline).toBeHidden();
       await page.getByRole('button', { name: 'Đóng lịch sử' }).click();
       await expect(history).toBeHidden();

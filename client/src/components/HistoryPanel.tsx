@@ -8,6 +8,7 @@ import HistoryMetadataModal from './history/HistoryMetadataModal';
 import type { HistoryMetadataUpdate } from '../../../shared/historyMetadata';
 import { formatDate, formatTime, GROUP_MS, type HistoryEntry } from './history/historyModel';
 import { DEFAULT_FONT, EditorFontId, resolveEditorFontId } from '../document/fonts';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 interface HistoryPanelProps {
   docName: string;
@@ -15,9 +16,10 @@ interface HistoryPanelProps {
   ydoc: Y.Doc;
   onClose: () => void;
   onRestoreNotice: (message: string) => void;
+  isCompact?: boolean;
 }
 
-export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestoreNotice }: HistoryPanelProps) {
+export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestoreNotice, isCompact = false }: HistoryPanelProps) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expandedGroup, setExpandedGroup] = useState<number | null>(null);
@@ -34,6 +36,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
   const [reviewRequired, setReviewRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listRequest = useRef<AbortController | null>(null);
+  const { dialogRef, closeRef } = useDialogFocus(onClose, isCompact);
 
   const refresh = useCallback(async (showLoading = true) => {
     listRequest.current?.abort();
@@ -192,13 +195,19 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
 
   return (
     <>
-      <aside className="history-panel" role="dialog" aria-label="Lịch sử phiên bản">
+      <aside
+        ref={dialogRef}
+        className="history-panel"
+        role="dialog"
+        aria-modal={isCompact ? 'true' : 'false'}
+        aria-labelledby="history-panel-title"
+      >
         <div className="history-header">
-          <div className="history-title"><h3>Lịch sử phiên bản</h3><span className="history-count">{entries.length}</span></div>
+          <div className="history-title"><h3 id="history-panel-title">Lịch sử phiên bản</h3><span className="history-count">{entries.length}</span></div>
           <div className="history-actions">
             <button type="button" className="toolbar-btn" onClick={() => void refresh()} disabled={loading}
               title="Làm mới" aria-label="Làm mới lịch sử"><RefreshCw size={14} /></button>
-            <button type="button" className="toolbar-btn" onClick={onClose} title="Đóng" aria-label="Đóng lịch sử"><X size={15} /></button>
+            <button ref={closeRef} type="button" className="toolbar-btn" onClick={onClose} title="Đóng" aria-label="Đóng lịch sử"><X size={15} /></button>
           </div>
         </div>
         <div className="history-body">
@@ -269,7 +278,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
               <div className="history-preview-frame">
                 {preview === null ? (
                   <p className="history-preview-loading" role={previewError ? 'alert' : undefined}>
-                    {previewError ?? 'Đang tải bản xem trước...'}
+                    {previewError ?? 'Đang tải bản xem trước…'}
                   </p>
                 ) : (
                   <HistoryPreviewFrame html={preview} fontId={previewFontId} title="Nội dung phiên bản đã chọn" />
@@ -282,7 +291,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
               </button>
               <button type="button" className="history-restore-btn" onClick={requestRestore}
                 disabled={preview === null || restoring || reviewRequired}>
-                <RotateCcw size={13} /> {restoring ? 'Đang khôi phục...' : 'Khôi phục phiên bản này'}
+                <RotateCcw size={13} /> {restoring ? 'Đang khôi phục…' : 'Khôi phục phiên bản này'}
               </button>
             </section>
           )}

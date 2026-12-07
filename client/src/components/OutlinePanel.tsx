@@ -1,3 +1,4 @@
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Editor } from '@tiptap/react';
 import { X } from 'lucide-react';
 import { OutlineHeading } from '../hooks/useDocumentOutline';
@@ -8,6 +9,7 @@ interface OutlinePanelProps {
   activeId: string | null;
   onClose?: () => void;
   onNavigate?: () => void;
+  isCompact?: boolean;
 }
 
 export default function OutlinePanel({
@@ -16,27 +18,37 @@ export default function OutlinePanel({
   activeId,
   onClose,
   onNavigate,
+  isCompact = false,
 }: OutlinePanelProps) {
+  const { dialogRef, closeRef } = useDialogFocus(onClose ?? (() => {}), isCompact && Boolean(onClose));
   const jumpToHeading = (pos: number) => {
     if (!editor || editor.isDestroyed) return;
     editor.chain().focus().setTextSelection(pos + 1).run();
     const dom = editor.view.nodeDOM(pos);
     if (dom instanceof HTMLElement) {
-      dom.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      dom.scrollIntoView({ behavior, block: 'center' });
     }
     onNavigate?.();
   };
 
   return (
-    <aside className="outline-panel" aria-label="Mục lục tài liệu">
+    <aside
+      ref={dialogRef}
+      className="outline-panel"
+      role={isCompact ? 'dialog' : 'region'}
+      aria-modal={isCompact ? 'true' : undefined}
+      aria-labelledby="outline-panel-title"
+    >
       <div className="drawer-header">
         <div className="drawer-title">
-          <h3>Mục lục</h3>
+          <h3 id="outline-panel-title">Mục lục</h3>
           <span className="drawer-count">{headings.length}</span>
         </div>
         {onClose && (
           <button
             type="button"
+            ref={closeRef}
             className="toolbar-btn"
             onClick={onClose}
             title="Đóng mục lục"
