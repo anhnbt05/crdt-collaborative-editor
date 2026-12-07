@@ -16,11 +16,11 @@ export default defineConfig(({ command }) => ({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'logo.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+      includeAssets: ['favicon.png', 'logo.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
       manifest: {
-        name: 'CRDT Collaborative Editor',
-        short_name: 'CRDT Editor',
-        description: 'Trình soạn thảo văn bản cộng tác thời gian thực hỗ trợ offline với Yjs CRDT',
+        name: 'SyncWrite',
+        short_name: 'SyncWrite',
+        description: 'SyncWrite — Soạn thảo văn bản cộng tác thời gian thực, hỗ trợ làm việc offline.',
         lang: 'vi',
         theme_color: '#fafaf9',
         background_color: '#f4f4f2',
@@ -38,7 +38,7 @@ export default defineConfig(({ command }) => ({
             type: 'image/png',
           },
           {
-            src: 'pwa-512x512.png',
+            src: 'pwa-maskable-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',

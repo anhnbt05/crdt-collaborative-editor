@@ -79,7 +79,7 @@ export default function AppHeader({
       <div className="header-left">
         <AppVersion update={appUpdate} />
         <div className="header-breadcrumb">
-          <span className="brand-title">CRDT Editor</span>
+          <span className="brand-title">SyncWrite</span>
           <span className="header-divider">/</span>
           {editingDoc ? (
             <form className="inline-edit-form" onSubmit={submitDoc}>

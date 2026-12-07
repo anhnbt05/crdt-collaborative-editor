@@ -59,7 +59,7 @@ export function writeReport(input: ReportInput): string {
   writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 
   const lines = [
-    '# CRDT collaborative editor experiment report',
+    '# SyncWrite experiment report',
     '',
     `Generated: ${report.metadata.generatedAt}`,
     `Environment: ${report.metadata.node}, ${report.metadata.platform}`,

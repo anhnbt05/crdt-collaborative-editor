@@ -13,7 +13,7 @@ export default function AppVersion({ update }: { update: ReturnType<typeof useAp
 
   const copyVersion = async () => {
     try {
-      await navigator.clipboard.writeText(`CRDT Editor ${version}\nBuild: ${build}\n${environment}`);
+      await navigator.clipboard.writeText(`SyncWrite ${version}\nBuild: ${build}\n${environment}`);
       setCopied(true);
       setCopyError(false);
     } catch {
@@ -38,7 +38,7 @@ export default function AppVersion({ update }: { update: ReturnType<typeof useAp
       </button>
       {open && (
         <div id="app-version-details" className="release-popover" ref={popoverRef} role="region" aria-label="Thông tin phiên bản ứng dụng">
-          <strong>CRDT Editor</strong>
+          <strong>SyncWrite</strong>
           <span className="release-environment">{environment}</span>
           <dl>
             <div><dt>Phiên bản ứng dụng</dt><dd data-testid="app-release-version">{version}</dd></div>

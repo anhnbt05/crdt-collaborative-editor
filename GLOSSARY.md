@@ -1,4 +1,4 @@
-# CRDT Collaborative Editor
+# SyncWrite
 
 Các khái niệm về nội dung tài liệu, so sánh và khôi phục trong một phiên cộng tác.
 

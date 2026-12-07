@@ -194,8 +194,13 @@ test.describe('Responsive editor', () => {
 
   test('app version identifies development and reports clipboard errors without hiding metadata', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
+    await expect(page).toHaveTitle('SyncWrite');
+    await expect(page.locator('.brand-title')).toHaveText('SyncWrite');
+    await expect(page.locator('.brand-logo-img')).toHaveJSProperty('naturalWidth', 128);
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.png');
     await page.getByRole('button', { name: 'Phiên bản ứng dụng', exact: true }).click();
     const details = page.getByRole('region', { name: 'Thông tin phiên bản ứng dụng' });
+    await expect(details.locator('strong').first()).toHaveText('SyncWrite');
     await expect(details).toContainText('Development');
     await expect(page.getByTestId('app-release-version')).not.toBeEmpty();
     await expect(page.getByTestId('app-release-build')).not.toBeEmpty();

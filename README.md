@@ -1,4 +1,4 @@
-# CRDT Collaborative Editor
+# SyncWrite
 
 Trình soạn thảo văn bản cộng tác thời gian thực, hỗ trợ chỉnh sửa offline và đồng bộ khi kết nối trở lại. Dự án sử dụng Yjs CRDT để nghiên cứu tính hội tụ và chi phí đồng bộ khi nhiều người cùng chỉnh sửa tài liệu.
 

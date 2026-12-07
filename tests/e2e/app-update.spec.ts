@@ -120,6 +120,21 @@ test('missing release metadata stays readable and can be copied at 320px', async
   activeBuild = builds[2];
   await page.setViewportSize({ width: 320, height: 640 });
   await openDocument(page, `missing-metadata-${Date.now()}`);
+  await expect(page).toHaveTitle('SyncWrite');
+  const manifestUrl = await page.locator('link[rel="manifest"]').getAttribute('href');
+  const manifest = await (await page.request.get(new URL(manifestUrl!, page.url()).href)).json();
+  expect(manifest.name).toBe('SyncWrite');
+  expect(manifest.short_name).toBe('SyncWrite');
+  expect(manifest.icons).toContainEqual({ src: 'pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' });
+  await page.context().setOffline(true);
+  const cachedIcons = await page.evaluate(async (icons: Array<{ src: string }>) => {
+    return await Promise.all(['/favicon.png', '/logo.png', ...icons.map((icon) => icon.src)].map(async (url) => {
+      const response = await fetch(url);
+      return response.ok && response.headers.get('content-type') === 'image/png';
+    }));
+  }, manifest.icons);
+  expect(cachedIcons.every(Boolean)).toBe(true);
+  await page.context().setOffline(false);
   await page.getByRole('button', { name: 'Phiên bản ứng dụng', exact: true }).click();
   await expect(page.getByTestId('app-release-version')).toHaveText('Không xác định');
   await expect(page.getByTestId('app-release-build')).toHaveText('Không xác định');
@@ -132,6 +147,7 @@ test('missing release metadata stays readable and can be copied at 320px', async
   await page.getByRole('button', { name: 'Sao chép phiên bản', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Đã sao chép', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.dataset.copiedVersion)).toContain('Build: Không xác định');
+  expect(await page.evaluate(() => document.documentElement.dataset.copiedVersion)).toMatch(/^SyncWrite /);
   expect(await page.locator('.release-popover').evaluate((element) => element.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
 });
 
