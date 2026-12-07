@@ -185,7 +185,7 @@ test.describe('Responsive editor', () => {
         await expect(page.locator(trigger)).toBeFocused();
         await expect(page.locator('.inline-edit-form')).toHaveCount(0);
         await page.locator(trigger).click();
-        await page.getByRole('button', { name: 'Chia sẻ tài liệu', exact: true }).focus();
+        await page.getByRole('button', { name: 'Sao chép liên kết cộng tác', exact: true }).focus();
         await expect(page.locator('.inline-edit-form')).toHaveCount(0);
       }
 
@@ -193,7 +193,7 @@ test.describe('Responsive editor', () => {
       await page.locator('.doc-switcher-trigger').click();
       await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).fill(doc);
       await page.keyboard.press('Tab');
-      await expect(page.getByRole('button', { name: 'Mở', exact: true })).toBeFocused();
+      await expect(page.getByRole('button', { name: 'Mở tài liệu', exact: true })).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(page.locator('.doc-switcher-trigger')).toHaveText(doc);
       await expect(page.locator('.tiptap-editor')).toBeVisible();
@@ -246,7 +246,7 @@ test.describe('Responsive editor', () => {
       configurable: true,
       value: { writeText: async () => { throw new Error('denied'); } },
     }));
-    const share = page.getByRole('button', { name: 'Chia sẻ tài liệu', exact: true });
+    const share = page.getByRole('button', { name: 'Sao chép liên kết cộng tác', exact: true });
     await share.click();
     await expect(page.getByRole('alert')).toContainText('Không sao chép được');
     const link = page.getByRole('textbox', { name: 'Liên kết cộng tác', exact: true });
@@ -504,7 +504,7 @@ test.describe('Responsive editor', () => {
       await page.setViewportSize({ width: 320, height: 480 });
       await page.locator('.status-btn.disconnect').click();
       await page.locator('.tiptap-editor').fill('Bản nháp offline với trạng thái lưu cục bộ');
-      await expect(page.getByRole('status')).toContainText('Đang lưu cục bộ');
+      await expect(page.getByRole('status')).toContainText('Chờ đồng bộ lên máy chủ');
       await expectViewportFit(page);
       await expect(page.locator('.status-btn.reconnect')).toBeInViewport();
     } finally {

@@ -95,6 +95,8 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
     connectedUsers,
     isSynced,
     hasPendingLocalChanges,
+    localSaveStatus,
+    isSyncPaused,
     userColor,
     disconnect,
     reconnect,
@@ -253,6 +255,8 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
         connectedUsers={connectedUsers}
         isSynced={isSynced}
         hasPendingLocalChanges={hasPendingLocalChanges}
+        localSaveStatus={localSaveStatus}
+        isSyncPaused={isSyncPaused}
         isBrowserOnline={isBrowserOnline}
         userName={userName}
         userColor={userColor}

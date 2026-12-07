@@ -22,12 +22,11 @@ export default function AppHeader({
   onCopyShareUrl,
   appUpdate,
 }: AppHeaderProps) {
-  const [editingDoc, setEditingDoc] = useState(false);
+  const { open: editingDoc, setOpen: setEditingDoc, closePopover: closeDocEditor, containerRef: docContainerRef, popoverRef: docPopoverRef } = useDismissiblePopover();
   const [draftDoc, setDraftDoc] = useState(docName);
 
   const [editingUser, setEditingUser] = useState(false);
   const [draftUser, setDraftUser] = useState(userName);
-  const docTriggerRef = useRef<HTMLButtonElement>(null);
   const userTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [copied, setCopied] = useState(false);
@@ -46,9 +45,13 @@ export default function AppHeader({
     if (shareOpen) sharePopoverRef.current?.querySelector('input')?.focus({ preventScroll: true });
   }, [shareOpen, sharePopoverRef]);
 
+  useEffect(() => {
+    if (editingDoc) docPopoverRef.current?.querySelector('input')?.focus({ preventScroll: true });
+  }, [editingDoc, docPopoverRef]);
+
   const openDocEditor = () => {
     setDraftDoc(docName);
-    setEditingDoc(true);
+    setEditingDoc((open) => !open);
   };
 
   const submitDoc = (e: React.FormEvent) => {
@@ -56,7 +59,7 @@ export default function AppHeader({
     if (draftDoc.trim()) {
       onSwitchDoc(draftDoc.trim());
     }
-    setEditingDoc(false);
+    closeDocEditor();
   };
 
   const openUserEditor = () => {
@@ -90,7 +93,6 @@ export default function AppHeader({
 
   const headerClasses = [
     'app-header',
-    editingDoc ? 'is-editing-doc' : '',
     editingUser ? 'is-editing-user' : '',
   ]
     .filter(Boolean)
@@ -103,48 +105,33 @@ export default function AppHeader({
         <div className="header-breadcrumb">
           <span className="brand-title">SyncWrite</span>
           <span className="header-divider">/</span>
-          {editingDoc ? (
-            <form className="inline-edit-form" onSubmit={submitDoc}
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) setEditingDoc(false);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== 'Escape') return;
-                setEditingDoc(false);
-                window.requestAnimationFrame(() => docTriggerRef.current?.focus());
-              }}>
-              <input
-                type="text"
-                className="inline-edit-input mono"
-                value={draftDoc}
-                onChange={(e) => setDraftDoc(e.target.value)}
-                name="document"
-                autoComplete="off"
-                spellCheck={false}
-                autoFocus
-                aria-label="Tên tài liệu"
-              />
-              <button
-                type="submit"
-                className="inline-edit-submit"
-                onMouseDown={(e) => e.preventDefault()}
-              >
-                Mở
-              </button>
-            </form>
-          ) : (
-            <button
-              ref={docTriggerRef}
-              type="button"
-              className="doc-switcher-trigger"
-              onClick={openDocEditor}
-              title="Mở hoặc tạo tài liệu khác"
-              aria-label={`Mở hoặc tạo tài liệu (hiện tại: ${docName})`}
-            >
+          <div className="doc-switcher-wrapper" ref={docContainerRef}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setEditingDoc(false);
+            }}>
+            <button type="button" className="doc-switcher-trigger" onClick={openDocEditor}
+              title="Mở tài liệu hoặc tạo tài liệu mới" aria-label={`Mở hoặc tạo tài liệu (hiện tại: ${docName})`}
+              aria-expanded={editingDoc} aria-controls="document-actions">
               <span>{docName}</span>
               <ChevronDown size={13} aria-hidden="true" />
             </button>
-          )}
+            {editingDoc && (
+              <div id="document-actions" className="release-popover document-popover" ref={docPopoverRef}>
+                <form className="inline-edit-form" onSubmit={submitDoc}>
+                  <label htmlFor="document-name">Mở tài liệu</label>
+                  <input id="document-name" type="text" className="inline-edit-input mono"
+                    value={draftDoc} onChange={(event) => setDraftDoc(event.target.value)} name="document"
+                    autoComplete="off" spellCheck={false} aria-label="Tên tài liệu" aria-describedby="document-open-help" />
+                  <p id="document-open-help">Nhập tên tài liệu cần mở. Tên chưa tồn tại sẽ mở một tài liệu trống.</p>
+                  <button type="submit" className="inline-edit-submit" disabled={!draftDoc.trim()}>Mở tài liệu</button>
+                </form>
+                <button type="button" className="release-copy-btn document-create-btn" onClick={() => {
+                  onSwitchDoc(`tai-lieu-${crypto.randomUUID()}`);
+                  closeDocEditor();
+                }}>Tạo tài liệu mới</button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -200,10 +187,10 @@ export default function AppHeader({
             className={`header-action-btn ${copied ? 'is-active' : ''}`}
             onClick={handleCopy}
             title="Sao chép liên kết cộng tác cho tài liệu này"
-            aria-label={copied ? 'Đã sao chép liên kết' : 'Chia sẻ tài liệu'}
+            aria-label={copied ? 'Đã sao chép liên kết' : 'Sao chép liên kết cộng tác'}
           >
             {copied ? <Check size={14} strokeWidth={2} /> : <Link2 size={14} strokeWidth={1.8} />}
-            <span className="header-action-label">{copied ? 'Đã chép' : 'Chia sẻ'}</span>
+            <span className="header-action-label">{copied ? 'Đã chép' : 'Sao chép liên kết cộng tác'}</span>
           </button>
           <span className="visually-hidden" aria-live="polite">{copied ? 'Đã sao chép liên kết' : ''}</span>
           {shareOpen && (

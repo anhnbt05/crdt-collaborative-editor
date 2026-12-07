@@ -1,12 +1,15 @@
 import { Check, Wifi, WifiOff } from 'lucide-react';
 import { ConnectionStatus } from '../hooks/useCollaboration';
 import { EditorStats } from '../hooks/useEditorStats';
+import type { LocalSaveStatus } from '../hooks/useLocalSaveStatus';
 
 interface StatusBarProps {
   status: ConnectionStatus;
   connectedUsers: Array<{ name: string; color: string }>;
   isSynced: boolean;
   hasPendingLocalChanges: boolean;
+  localSaveStatus: LocalSaveStatus;
+  isSyncPaused: boolean;
   isBrowserOnline: boolean;
   userName: string;
   userColor: string;
@@ -18,7 +21,7 @@ interface StatusBarProps {
 const statusLabels: Record<ConnectionStatus, string> = {
   connected: 'Đã kết nối',
   connecting: 'Đang kết nối…',
-  disconnected: 'Mất kết nối (offline)',
+  disconnected: 'Mất kết nối · Đang thử kết nối lại',
 };
 
 const VISIBLE_REMOTE_USERS = 3;
@@ -28,6 +31,8 @@ export default function StatusBar({
   connectedUsers,
   isSynced,
   hasPendingLocalChanges,
+  localSaveStatus,
+  isSyncPaused,
   isBrowserOnline,
   userName,
   userColor,
@@ -35,12 +40,20 @@ export default function StatusBar({
   onDisconnect,
   onReconnect,
 }: StatusBarProps) {
+  const connectionLabel = isSyncPaused ? 'Đã tạm ngắt đồng bộ'
+    : !isBrowserOnline ? 'Mất mạng · Tự kết nối lại khi có mạng' : statusLabels[status];
   return (
     <footer className="status-bar">
       <div className="status-left">
-        <span className="status-indicator" title={statusLabels[status]}>
+        <span className="status-indicator" title={connectionLabel}>
           <span className={`status-dot ${status}`} aria-hidden="true" />
-          <span>{statusLabels[status]}</span>
+          <span>{connectionLabel}</span>
+        </span>
+
+        <span className={'local-save-status ' + localSaveStatus} role={localSaveStatus === 'error' ? 'alert' : undefined} aria-live="polite"
+          title={localSaveStatus === 'error' ? 'Hãy tải Markdown để sao lưu trước khi rời trang. Lần chỉnh sửa tiếp theo sẽ thử lưu lại.' : undefined}>
+          {localSaveStatus === 'saving' ? 'Đang lưu trên thiết bị…'
+            : localSaveStatus === 'saved' ? 'Đã lưu trên thiết bị' : 'Chưa lưu được trên thiết bị · Hãy tải Markdown để sao lưu'}
         </span>
 
         {isSynced && !hasPendingLocalChanges && status === 'connected' && (
@@ -51,7 +64,11 @@ export default function StatusBar({
         )}
 
         {hasPendingLocalChanges && (
-          <span className="sync-badge" role="status">Đang lưu cục bộ (chờ đồng bộ)</span>
+          <span className="sync-badge is-pending" role="status">{isSyncPaused || status !== 'connected' || !isBrowserOnline ? 'Chờ đồng bộ lên máy chủ' : 'Đang đồng bộ lên máy chủ…'}</span>
+        )}
+
+        {!isSynced && !hasPendingLocalChanges && !isSyncPaused && status === 'connected' && (
+          <span className="sync-badge is-pending" role="status">Đang đồng bộ lên máy chủ…</span>
         )}
 
         {!isBrowserOnline && (
@@ -100,15 +117,15 @@ export default function StatusBar({
       </div>
 
       <div className="status-right">
-        {status === 'connected' ? (
+        {!isSyncPaused ? (
           <button type="button" className="status-btn disconnect" onClick={onDisconnect}>
             <WifiOff size={12} strokeWidth={2} />
-            <span>Ngắt kết nối</span>
+            <span>Tạm ngắt đồng bộ</span>
           </button>
         ) : (
           <button type="button" className="status-btn reconnect" onClick={onReconnect}>
             <Wifi size={12} strokeWidth={2} />
-            <span>Kết nối lại</span>
+            <span>Tiếp tục đồng bộ</span>
           </button>
         )}
       </div>

@@ -785,6 +785,15 @@
   color: var(--status-offline);
 }
 
+.local-save-status,
+.sync-badge.is-pending {
+  color: var(--text-secondary);
+}
+
+.local-save-status.error {
+  color: var(--status-offline);
+}
+
 .editor-stats {
   display: inline-flex;
   align-items: center;
@@ -1171,6 +1180,20 @@
 }
 
 @media (max-width: 480px) {
+  .status-left {
+    grid-row: 1 / span 2;
+  }
+
+  .status-center {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: center;
+  }
+
+  .status-right {
+    grid-row: 1;
+  }
+
   .editor-paper {
     --editor-padding: 16px 14px 28px;
   }

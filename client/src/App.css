@@ -375,6 +375,44 @@ select:focus-visible {
   border-color: var(--border-subtle);
 }
 
+.doc-switcher-wrapper {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.document-popover .inline-edit-form {
+  display: grid;
+  gap: 8px;
+}
+
+.document-popover .inline-edit-input.mono {
+  width: 100%;
+}
+
+.document-popover label {
+  font-weight: 600;
+}
+
+.document-popover p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.document-popover button {
+  min-height: 44px;
+}
+
+.document-popover .inline-edit-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.document-create-btn {
+  width: 100%;
+  margin-top: 12px;
+}
+
 .inline-edit-form {
   display: inline-flex;
   align-items: center;
@@ -595,19 +633,6 @@ select:focus-visible {
   .user-pill {
     max-width: 94px;
     font-size: 12px;
-  }
-
-  .app-header.is-editing-doc .user-pill {
-    display: none;
-  }
-
-  .app-header.is-editing-doc .inline-edit-form {
-    width: 100%;
-  }
-
-  .app-header.is-editing-doc .inline-edit-input.mono {
-    width: 100%;
-    max-width: 190px;
   }
 
   .app-header.is-editing-user .header-left {

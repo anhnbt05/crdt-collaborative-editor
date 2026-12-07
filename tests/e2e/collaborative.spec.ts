@@ -142,7 +142,7 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(reconnectBtn).toBeVisible();
 
     const statusIndicator = page.locator('.status-indicator');
-    await expect(statusIndicator).toContainText('Mất kết nối');
+    await expect(statusIndicator).toContainText('Đã tạm ngắt đồng bộ');
 
     // Click reconnect
     await reconnectBtn.click();
@@ -171,7 +171,7 @@ test.describe('Collaborative Editing E2E', () => {
     await page2.locator('.tiptap-editor').click();
     await page2.keyboard.type(' Bob edited while Alice was offline');
     await expect.poll(() => getEditorContent(page2), { timeout: 10000 }).toContain('Bob edited while Alice was offline');
-    await page1.waitForTimeout(300);
+    await expect(page1.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
 
     await page1.reload();
     await page1.waitForSelector('.tiptap-editor', { timeout: 15000 });
@@ -190,7 +190,7 @@ test.describe('Collaborative Editing E2E', () => {
     await page.locator('.status-btn.disconnect').click();
     await page.locator('.tiptap-editor').click();
     await page.keyboard.type('Local export while offline');
-    await expect(page.getByRole('status')).toContainText('Đang lưu cục bộ (chờ đồng bộ)');
+    await expect(page.getByRole('status')).toContainText('Chờ đồng bộ lên máy chủ');
 
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Tải Markdown' }).click();
@@ -217,6 +217,130 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.doc-switcher-trigger')).toHaveText(firstDoc);
     await page.goForward();
     await expect(page.locator('.doc-switcher-trigger')).toHaveText(secondDoc);
+  });
+
+  test('tạo tài liệu trống riêng và mở lại tài liệu hiện tại bằng tên', async ({ page }) => {
+    const original = `document-actions-${Date.now()}`;
+    await page.goto(`${BASE_URL}?doc=${original}&user=Navigator`);
+    await page.locator('.tiptap-editor').fill('Nội dung tài liệu ban đầu');
+    await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
+
+    await page.locator('.doc-switcher-trigger').click();
+    await expect(page.getByText('Nhập tên tài liệu cần mở.', { exact: false })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).fill('   ');
+    await expect(page.getByRole('button', { name: 'Mở tài liệu', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Tạo tài liệu mới', exact: true }).click();
+    const created = new URL(page.url()).searchParams.get('doc');
+    expect(created).toMatch(/^tai-lieu-[0-9a-f-]{36}$/);
+    await expect(page.locator('.tiptap-editor')).toHaveText('');
+
+    await page.locator('.doc-switcher-trigger').click();
+    await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).fill(`  ${original}  `);
+    await page.getByRole('button', { name: 'Mở tài liệu', exact: true }).click();
+    await expect(page.locator('.doc-switcher-trigger')).toHaveText(original);
+    await expect(page.locator('.tiptap-editor')).toHaveText('Nội dung tài liệu ban đầu');
+  });
+
+  test('sao chép liên kết cộng tác giữ tên tài liệu và bỏ tên người dùng', async ({ page }) => {
+    const name = `share-${Date.now()}`;
+    await page.goto(`${BASE_URL}?doc=${name}&user=Alice`);
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (url: string) => { sessionStorage.setItem('copied-url', url); } },
+    }));
+    await page.getByRole('button', { name: 'Sao chép liên kết cộng tác', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Đã sao chép liên kết', exact: true })).toBeVisible();
+    const copied = new URL((await page.evaluate(() => sessionStorage.getItem('copied-url')))!);
+    expect(copied.searchParams.get('doc')).toBe(name);
+    expect(copied.searchParams.has('user')).toBe(false);
+  });
+
+  test('lưu trên thiết bị độc lập với xác nhận đồng bộ từ máy chủ', async ({ page }) => {
+    let holdIncoming = false;
+    const incoming: Array<() => void> = [];
+    await page.routeWebSocket('**', (socket) => {
+      const upstream = socket.connectToServer();
+      upstream.onMessage((message) => {
+        if (holdIncoming) incoming.push(() => socket.send(message));
+        else socket.send(message);
+      });
+    });
+    await page.goto(`${BASE_URL}?doc=save-ack-${Date.now()}&user=Alice`);
+    await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ');
+    holdIncoming = true;
+    await page.locator('.tiptap-editor').fill('Chờ xác nhận máy chủ');
+    await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
+    await expect(page.locator('.sync-badge')).toHaveText('Đang đồng bộ lên máy chủ…');
+    await expect.poll(() => incoming.length).toBeGreaterThan(0);
+    holdIncoming = false;
+    incoming.splice(0).forEach((deliver) => deliver());
+    await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ');
+  });
+
+  test('lưu trên thiết bị đợi transaction hoàn tất và phục hồi sau lỗi ghi', async ({ page }) => {
+    await page.goto(`${BASE_URL}?doc=local-commit-${Date.now()}&user=Alice`);
+    await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
+    await page.getByRole('button', { name: 'Tạm ngắt đồng bộ', exact: true }).click();
+    await page.evaluate(() => {
+      const state = { mode: 'hold', completions: [] as Array<() => void> };
+      Object.assign(window, { localSaveTest: state });
+      const original = IDBDatabase.prototype.transaction;
+      const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete')!;
+      IDBDatabase.prototype.transaction = function (...args) {
+        const transaction = original.apply(this, args);
+        Object.defineProperty(transaction, 'oncomplete', {
+          set(callback: ((event: Event) => void) | null) {
+            descriptor.set!.call(transaction, (event: Event) => {
+              const complete = () => callback?.call(transaction, event);
+              if (state.mode === 'hold') state.completions.push(complete);
+              else complete();
+            });
+            if (state.mode === 'abort') transaction.abort();
+          },
+        });
+        return transaction;
+      };
+    });
+    await page.locator('.tiptap-editor').fill('Lần ghi đầu');
+    await expect.poll(() => page.evaluate(() =>
+      (window as unknown as { localSaveTest: { completions: unknown[] } }).localSaveTest.completions.length,
+    )).toBeGreaterThan(0);
+    await expect(page.locator('.local-save-status')).toHaveText('Đang lưu trên thiết bị…');
+    await page.locator('.tiptap-editor').fill('Chỉnh sửa tiếp khi đang ghi');
+    await page.evaluate(() => {
+      const state = (window as unknown as { localSaveTest: { mode: string; completions: Array<() => void> } }).localSaveTest;
+      state.mode = 'abort';
+      state.completions.splice(0).forEach((complete) => complete());
+    });
+    await expect(page.locator('.local-save-status')).toContainText('Chưa lưu được trên thiết bị');
+    await expect(page.locator('.local-save-status')).toHaveAttribute('role', 'alert');
+    await page.evaluate(() => {
+      (window as unknown as { localSaveTest: { mode: string } }).localSaveTest.mode = 'normal';
+    });
+    await page.locator('.tiptap-editor').fill('Nội dung sau khi thử lại');
+    await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
+    await expect(page.locator('.sync-badge')).toHaveText('Chờ đồng bộ lên máy chủ');
+    await page.reload();
+    await expect(page.locator('.tiptap-editor')).toHaveText('Nội dung sau khi thử lại');
+  });
+
+  test('phân biệt mất mạng tự kết nối lại và người dùng tạm ngắt', async ({ page, context }) => {
+    await page.goto(`${BASE_URL}?doc=connection-intent-${Date.now()}&user=Alice`);
+    await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ');
+    await context.setOffline(true);
+    await expect(page.locator('.status-indicator')).toHaveText('Mất mạng · Tự kết nối lại khi có mạng');
+    await expect(page.getByRole('button', { name: 'Tạm ngắt đồng bộ', exact: true })).toBeVisible();
+    await page.locator('.tiptap-editor').fill('Chỉnh sửa khi mất mạng');
+    await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
+    await context.setOffline(false);
+    await expect(page.locator('.status-indicator')).toHaveText('Đã kết nối', { timeout: 15000 });
+    await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ', { timeout: 15000 });
+    await page.getByRole('button', { name: 'Tạm ngắt đồng bộ', exact: true }).click();
+    await context.setOffline(true);
+    await context.setOffline(false);
+    await expect(page.locator('.status-indicator')).toHaveText('Đã tạm ngắt đồng bộ');
+    await page.getByRole('button', { name: 'Tiếp tục đồng bộ', exact: true }).click();
+    await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ');
   });
 
   test('khôi phục snapshot thay thế nội dung mới hơn trên các client', async ({ browser }) => {

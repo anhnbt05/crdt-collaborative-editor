@@ -3,6 +3,7 @@ import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { persistBeforeReload } from '../utils/persistBeforeReload';
 import { openLocalDraft, type LocalDraft, type DraftReference } from '../utils/localDraft';
+import { useLocalSaveStatus } from './useLocalSaveStatus';
 import { COMPATIBILITY_CLOSE_CODE, RESTORE_CLOSE_CODE, contractParameters, readContract, sameContract, readRestoreGeneration } from '../../../shared/compatibility';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
@@ -62,6 +63,8 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
   const [connectedUsers, setConnectedUsers] = useState<Array<{ name: string; color: string }>>([]);
   const [isSynced, setIsSynced] = useState(false);
   const [hasPendingLocalChanges, setHasPendingLocalChanges] = useState(false);
+  const [isSyncPaused, setIsSyncPaused] = useState(false);
+  const localSaveStatus = useLocalSaveStatus(ydocRef.current, draftRef.current?.persistence);
 
   const color = userColor || COLORS[Math.abs(hashCode(userName)) % COLORS.length];
   const latestUserRef = useRef({ name: userName, color });
@@ -83,6 +86,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     setError(null);
     setIsSynced(false);
     setHasPendingLocalChanges(false);
+    setIsSyncPaused(false);
     quarantineSave.current = null;
     const markDisconnected = () => {
       accepted = false;
@@ -238,6 +242,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
   }, [userId, userName, color, compatibility]);
 
   const disconnect = useCallback(() => {
+    setIsSyncPaused(true);
     providerRef.current?.disconnect();
     setStatus('disconnected');
     setIsSynced(false);
@@ -245,6 +250,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
   }, []);
 
   const reconnect = useCallback(() => {
+    setIsSyncPaused(false);
     setStatus('connecting');
     setIsSynced(false);
     providerRef.current?.connect();
@@ -270,6 +276,8 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     connectedUsers,
     isSynced,
     hasPendingLocalChanges,
+    localSaveStatus,
+    isSyncPaused,
     userName,
     userColor: color,
     disconnect,
