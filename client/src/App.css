@@ -32,6 +32,28 @@ button {
   touch-action: manipulation;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.share-link-wrapper { position: relative; flex-shrink: 0; }
+.release-popover.share-popover { left: auto; right: 0; }
+.share-link-input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+  font-size: 16px;
+}
+
 @keyframes surface-enter {
   from { opacity: 0; translate: 0 5px; }
   to { opacity: 1; translate: 0 0; }
@@ -526,6 +548,8 @@ select:focus-visible {
   }
 
   .header-action-btn {
+    min-width: 40px;
+    justify-content: center;
     padding: 0 8px;
   }
 

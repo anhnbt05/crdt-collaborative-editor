@@ -8,7 +8,7 @@ interface FontPickerProps {
 }
 
 export default function FontPicker({ fontId, onChange }: FontPickerProps) {
-  const { open, setOpen, containerRef, popoverRef } = useDismissiblePopover();
+  const { open, setOpen, closePopover, containerRef, popoverRef } = useDismissiblePopover();
   const activeFont = getEditorFontDefinition(fontId);
 
   return (
@@ -41,10 +41,11 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
                   type="button"
                   role="option"
                   aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
                   className={`font-option ${selected ? 'is-selected' : ''}`}
                   onClick={() => {
                     onChange(item.id);
-                    setOpen(false);
+                    closePopover();
                   }}
                 >
                   <span className="font-option-label" style={{ fontFamily: item.stack }}>

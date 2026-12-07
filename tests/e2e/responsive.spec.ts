@@ -201,6 +201,72 @@ test.describe('Responsive editor', () => {
     }
   });
 
+  test('pickers support arrow navigation and restore focus after selection', async ({ page }) => {
+    for (const label of ['Chọn phông chữ tài liệu', 'Chọn chủ đề giao diện']) {
+      const trigger = page.getByRole('button', { name: label, exact: true });
+      await trigger.focus();
+      await page.keyboard.press('Enter');
+      const selected = page.getByRole('option', { selected: true });
+      await expect(selected).toBeFocused();
+      const options = page.getByRole('option');
+      await page.keyboard.press('End');
+      await expect(options.last()).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(options.first()).toBeFocused();
+      await page.keyboard.press('ArrowUp');
+      await expect(options.last()).toBeFocused();
+      await page.keyboard.press('Home');
+      await expect(options.first()).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(options.nth(1)).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(trigger).toBeFocused();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('option', { selected: true })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('listbox')).toHaveCount(0);
+      await trigger.click();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      await page.setViewportSize({ width: 320, height: 240 });
+      await trigger.click();
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+      await trigger.click();
+      await expect(page.getByRole('option', { selected: true })).toBeInViewport();
+      await expectViewportFit(page);
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test('share link stays available when clipboard access fails', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => { throw new Error('denied'); } },
+    }));
+    const share = page.getByRole('button', { name: 'Chia sẻ tài liệu', exact: true });
+    await share.click();
+    await expect(page.getByRole('alert')).toContainText('Không sao chép được');
+    const link = page.getByRole('textbox', { name: 'Liên kết cộng tác', exact: true });
+    await expect(link).toBeFocused();
+    await expectViewportFit(page);
+    const url = new URL(await link.inputValue());
+    expect(url.searchParams.get('doc')).toBe(new URL(page.url()).searchParams.get('doc'));
+    expect(url.searchParams.has('user')).toBe(false);
+    expect(await link.evaluate((element: HTMLInputElement) => element.selectionEnd! - element.selectionStart!)).toBe((await link.inputValue()).length);
+    await expectPopoverFit(page, page.locator('.share-popover'));
+    await expect(share).toBeFocused();
+    expect(await share.evaluate((element) => element.offsetWidth)).toBeGreaterThanOrEqual(40);
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async () => {} },
+    }));
+    await share.click();
+    await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Đã sao chép liên kết' })).toHaveText('Đã sao chép liên kết');
+    await expect(page.locator('.share-popover')).toHaveCount(0);
+  });
+
   test('popovers reposition on resize and dismiss on outside pointer input', async ({ page }) => {
     await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
     await page.setViewportSize({ width: 375, height: 667 });

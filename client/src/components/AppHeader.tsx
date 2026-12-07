@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Link2, Pencil } from 'lucide-react';
 import ThemePicker from './ThemePicker';
 import AppVersion from './AppVersion';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
+import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 
 interface AppHeaderProps {
   userName: string;
@@ -30,6 +31,20 @@ export default function AppHeader({
   const userTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [copied, setCopied] = useState(false);
+  const { open: shareOpen, setOpen: setShareOpen, containerRef: shareRef, popoverRef: sharePopoverRef } = useDismissiblePopover();
+  const copyTimer = useRef<number>();
+  const copyRequest = useRef(0);
+  useEffect(() => {
+    setCopied(false);
+    setShareOpen(false);
+    return () => {
+      copyRequest.current++;
+      window.clearTimeout(copyTimer.current);
+    };
+  }, [docName, setShareOpen]);
+  useEffect(() => {
+    if (shareOpen) sharePopoverRef.current?.querySelector('input')?.focus({ preventScroll: true });
+  }, [shareOpen, sharePopoverRef]);
 
   const openDocEditor = () => {
     setDraftDoc(docName);
@@ -58,13 +73,18 @@ export default function AppHeader({
   };
 
   const handleCopy = async () => {
+    const request = ++copyRequest.current;
+    window.clearTimeout(copyTimer.current);
+    setCopied(false);
     const url = onCopyShareUrl();
     try {
       await navigator.clipboard.writeText(url);
+      if (request !== copyRequest.current) return;
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      setShareOpen(false);
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard API may be unavailable in insecure contexts.
+      if (request === copyRequest.current) setShareOpen(true);
     }
   };
 
@@ -174,16 +194,27 @@ export default function AppHeader({
           </button>
         )}
 
-        <button
-          type="button"
-          className={`header-action-btn ${copied ? 'is-active' : ''}`}
-          onClick={handleCopy}
-          title="Sao chép liên kết cộng tác cho tài liệu này"
-          aria-label={copied ? 'Đã sao chép liên kết' : 'Chia sẻ tài liệu'}
-        >
-          {copied ? <Check size={14} strokeWidth={2} /> : <Link2 size={14} strokeWidth={1.8} />}
-          <span className="header-action-label">{copied ? 'Đã chép' : 'Chia sẻ'}</span>
-        </button>
+        <div className="share-link-wrapper" ref={shareRef}>
+          <button
+            type="button"
+            className={`header-action-btn ${copied ? 'is-active' : ''}`}
+            onClick={handleCopy}
+            title="Sao chép liên kết cộng tác cho tài liệu này"
+            aria-label={copied ? 'Đã sao chép liên kết' : 'Chia sẻ tài liệu'}
+          >
+            {copied ? <Check size={14} strokeWidth={2} /> : <Link2 size={14} strokeWidth={1.8} />}
+            <span className="header-action-label">{copied ? 'Đã chép' : 'Chia sẻ'}</span>
+          </button>
+          <span className="visually-hidden" aria-live="polite">{copied ? 'Đã sao chép liên kết' : ''}</span>
+          {shareOpen && (
+            <div className="release-popover share-popover" ref={sharePopoverRef}>
+              <p role="alert">Không sao chép được. Bạn có thể chọn liên kết bên dưới để sao chép.</p>
+              <input className="share-link-input" type="text" readOnly
+                aria-label="Liên kết cộng tác" value={onCopyShareUrl()}
+                onFocus={(event) => event.currentTarget.select()} />
+            </div>
+          )}
+        </div>
 
         <ThemePicker />
       </div>

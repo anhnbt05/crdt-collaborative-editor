@@ -5,7 +5,7 @@ import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 
 export default function ThemePicker() {
   const { theme, setTheme } = useTheme();
-  const { open, setOpen, containerRef, popoverRef } = useDismissiblePopover();
+  const { open, setOpen, closePopover, containerRef, popoverRef } = useDismissiblePopover();
   const activeTheme = getThemeDefinition(theme);
 
   return (
@@ -40,10 +40,11 @@ export default function ThemePicker() {
                   type="button"
                   role="option"
                   aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
                   className={`theme-option ${selected ? 'is-selected' : ''}`}
                   onClick={() => {
                     setTheme(item.id);
-                    setOpen(false);
+                    closePopover();
                   }}
                 >
                   <span className="theme-option-left">
