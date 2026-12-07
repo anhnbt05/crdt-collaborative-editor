@@ -58,12 +58,14 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: 10px 12px 12px;
   gap: 10px;
 }
 
 .history-list {
-  flex: 1;
+  flex: 1 0 110px;
   min-height: 110px;
   overflow-y: auto;
   padding-right: 4px;
@@ -253,9 +255,7 @@
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-elevated);
-  max-height: 70%;
   min-height: 0;
-  overflow-y: auto;
 }
 
 .history-preview-heading {
@@ -317,6 +317,7 @@
 }
 
 .history-preview-frame {
+  flex-shrink: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background-color: var(--bg-paper);
@@ -532,6 +533,7 @@
   display: flex;
   flex-direction: column;
   overflow: auto;
+  overscroll-behavior-y: contain;
   justify-content: center;
 }
 
@@ -568,6 +570,21 @@
 }
 
 @media (max-width: 600px) {
+  .history-group-trigger,
+  .history-version,
+  .history-pin-filter,
+  .history-restore-btn,
+  .history-restore-btn.is-compact,
+  .history-metadata-body .history-restore-btn {
+    min-height: 44px;
+    height: auto;
+  }
+
+  .history-metadata-body input,
+  .history-comparison-sources select {
+    font-size: 16px;
+  }
+
   .history-comparison-sources { flex-direction: column; align-items: stretch; gap: 5px; }
   .history-comparison-sources > svg { align-self: center; transform: none; }
   .history-comparison-controls { padding: 10px 12px; }

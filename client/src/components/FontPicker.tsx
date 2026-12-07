@@ -20,7 +20,7 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label="Chọn phông chữ tài liệu"
-        title="Phông chữ tài liệu"
+        title={`Phông chữ tài liệu (${activeFont.label})`}
       >
         <Type size={14} strokeWidth={1.9} />
         <span className="font-picker-value" style={{ fontFamily: activeFont.stack }}>

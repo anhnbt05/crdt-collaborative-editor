@@ -216,6 +216,88 @@ test.describe('Responsive editor', () => {
     await expectViewportFit(page);
   });
 
+  test('document blocks wrap long text and keep their visual hierarchy', async ({ page }) => {
+    await page.locator('.tiptap-editor').evaluate((element) => {
+      const transfer = new DataTransfer();
+      transfer.setData('text/html', `<h1>${'Đề mục dài '.repeat(12)}</h1><blockquote><p>Ghi chú cộng tác</p></blockquote><pre><code>${'identifier_'.repeat(100)}</code></pre><p>Mã <code>inline</code></p><hr><p>Kết thúc</p>`);
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    });
+    const editor = page.locator('.tiptap-editor');
+    expect(await editor.locator('blockquote').evaluate((element) => parseFloat(getComputedStyle(element).borderLeftWidth))).toBeGreaterThanOrEqual(2);
+    await expect(editor.locator('pre')).toHaveCSS('white-space', 'pre-wrap');
+    await expect(editor.locator('hr')).toHaveCSS('border-top-style', 'solid');
+    for (const width of [320, 768, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expectViewportFit(page);
+      expect(await editor.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      expect(await editor.locator('pre').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    }
+  });
+
+  test('history preview and actions stay reachable in short workspaces', async ({ page }) => {
+    await page.locator('.tiptap-editor').fill('Bản nháp để kiểm tra cuộn lịch sử');
+    for (const viewport of [{ width: 667, height: 320 }, { width: 320, height: 480 }]) {
+      await page.setViewportSize(viewport);
+      await clickTool(page, 'Lịch sử phiên bản');
+      const panel = page.locator('.history-panel');
+      await expect(panel.locator('.history-version').first()).toBeVisible({ timeout: 15000 });
+      await panel.locator('.history-version').first().click();
+      const restore = panel.getByRole('button', { name: 'Khôi phục phiên bản này', exact: true });
+      await expect(restore).toBeEnabled();
+      await restore.scrollIntoViewIfNeeded();
+      await expect(restore).toBeInViewport();
+      await expect(panel.locator('.history-header')).toBeInViewport();
+      await panel.getByRole('button', { name: 'Đặt tên và ghim', exact: true }).click();
+      const modal = page.getByRole('dialog', { name: 'Thông tin phiên bản', exact: true });
+      await expect(modal).toBeInViewport();
+      if (viewport.width <= 600) await expect(modal.getByRole('textbox', { name: 'Tên phiên bản' })).toHaveCSS('font-size', '16px');
+      await page.getByRole('button', { name: 'Đóng thông tin phiên bản' }).click();
+      await page.getByRole('button', { name: 'Đóng lịch sử', exact: true }).click();
+      await expectViewportFit(page);
+    }
+  });
+
+  test('theme text has readable contrast and reduced motion is respected', async ({ page }) => {
+    for (const theme of ['Light', 'Retro', 'Pastel', 'Dracula', 'Dim', 'Sunset']) {
+      await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
+      await page.getByRole('option', { name: new RegExp(theme) }).click();
+      const contrasts = await page.evaluate(() => {
+        const styles = getComputedStyle(document.documentElement);
+        const luminance = (token: string) => {
+          const hex = styles.getPropertyValue(token).trim().slice(1);
+          const rgb = [0, 2, 4].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255)
+            .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+          return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        };
+        const muted = luminance('--text-muted');
+        const ratios = ['--bg-chrome', '--bg-paper', '--bg-elevated', '--bg-subtle'].map((token) => {
+          const background = luminance(token);
+          return (Math.max(muted, background) + 0.05) / (Math.min(muted, background) + 0.05);
+        });
+        const online = luminance('--status-online');
+        const chrome = luminance('--bg-chrome');
+        ratios.push((Math.max(online, chrome) + 0.05) / (Math.min(online, chrome) + 0.05));
+        return ratios;
+      });
+      for (const contrast of contrasts) expect(contrast, theme).toBeGreaterThanOrEqual(4.5);
+    }
+    await page.setViewportSize({ width: 320, height: 640 });
+    const fonts = page.getByRole('button', { name: 'Chọn phông chữ tài liệu' });
+    await expect(fonts).toHaveAttribute('title', /Mặc định/);
+    await expect(fonts.locator('svg').first()).toBeVisible();
+    await fonts.click();
+    const fontList = page.locator('.font-popover');
+    await expect(fontList).toHaveCSS('animation-name', 'surface-enter');
+    expect(await fontList.getByRole('option').first().evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press('Escape');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await fonts.click();
+    expect(await fontList.evaluate((element) => parseFloat(getComputedStyle(element).animationDuration))).toBeLessThan(0.001);
+    await page.keyboard.press('Escape');
+    await clickTool(page, 'Mục lục tài liệu');
+    expect(await page.locator('.outline-panel').evaluate((element) => parseFloat(getComputedStyle(element).animationDuration))).toBeLessThan(0.001);
+  });
+
   test('mobile tools dismiss with Escape and outside input and keep editing actions available', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     const more = page.getByRole('button', { name: 'Công cụ khác', exact: true });
