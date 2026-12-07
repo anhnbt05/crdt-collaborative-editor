@@ -361,35 +361,77 @@ test.describe('Responsive editor', () => {
       await expect(modal).toBeInViewport();
       if (viewport.width <= 600) await expect(modal.getByRole('textbox', { name: 'Tên phiên bản' })).toHaveCSS('font-size', '16px');
       await page.getByRole('button', { name: 'Đóng thông tin phiên bản' }).click();
-      await page.getByRole('button', { name: 'Đóng lịch sử', exact: true }).click();
+      const frame = panel.locator('iframe');
+      await frame.click({ position: { x: 10, y: 10 } });
+      await page.keyboard.press('Tab');
+      await expect(panel.getByRole('button', { name: 'So sánh phiên bản', exact: true })).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(frame).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
       await expectViewportFit(page);
     }
   });
 
   test('theme text has readable contrast and reduced motion is respected', async ({ page }) => {
+    await page.route('**/api/history?**', async (route) => {
+      const response = await route.fetch();
+      const entries = await response.json();
+      if (entries[0]) Object.assign(entries[0], { kind: 'restore', pinned: true });
+      await route.fulfill({ response, json: entries });
+    });
+    await page.locator('.tiptap-editor').fill('Kiểm tra nhãn phiên bản khôi phục');
+    await clickTool(page, 'Lịch sử phiên bản');
+    await page.locator('.history-version').first().click();
+    await expect(page.locator('.history-version.is-selected .history-version-badge')).toBeVisible();
     for (const theme of ['Light', 'Retro', 'Pastel', 'Dracula', 'Dim', 'Sunset']) {
       await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
       await page.getByRole('option', { name: new RegExp(theme) }).click();
       const contrasts = await page.evaluate(() => {
         const styles = getComputedStyle(document.documentElement);
-        const luminance = (token: string) => {
+        const rgb = (token: string) => {
           const hex = styles.getPropertyValue(token).trim().slice(1);
-          const rgb = [0, 2, 4].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255)
-            .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-          return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+          return [0, 2, 4].map((index) => parseInt(hex.slice(index, index + 2), 16));
         };
-        const muted = luminance('--text-muted');
-        const ratios = ['--bg-chrome', '--bg-paper', '--bg-elevated', '--bg-subtle'].map((token) => {
-          const background = luminance(token);
-          return (Math.max(muted, background) + 0.05) / (Math.min(muted, background) + 0.05);
-        });
-        const online = luminance('--status-online');
-        const chrome = luminance('--bg-chrome');
-        ratios.push((Math.max(online, chrome) + 0.05) / (Math.min(online, chrome) + 0.05));
+        const luminance = (channels: number[]) => {
+          const linear = channels.map((channel) => channel / 255)
+            .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+          return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+        };
+        const ratio = (foreground: number[], background: number[]) => {
+          const values = [luminance(foreground), luminance(background)];
+          return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
+        };
+        const soft = styles.getPropertyValue('--accent-soft').match(/[\d.]+/g)!.map(Number);
+        const ratios = ['--bg-chrome', '--bg-paper', '--bg-elevated', '--bg-subtle'].map((token) =>
+          ratio(rgb('--text-muted'), rgb(token)),
+        );
+        for (const token of ['--bg-chrome', '--bg-paper']) {
+          const background = rgb(token);
+          const activeBackground = background.map((channel, index) => soft[index] * soft[3] + channel * (1 - soft[3]));
+          ratios.push(ratio(rgb('--accent-text'), activeBackground));
+        }
+        ratios.push(ratio(rgb('--status-online'), rgb('--bg-chrome')));
+        ratios.push(ratio(rgb('--accent-contrast'), rgb('--accent')));
+        const badge = document.querySelector('.history-version.is-selected .history-version-badge')!;
+        const badgeStyles = getComputedStyle(badge);
+        const badgeColor = badgeStyles.color.match(/[\d.]+/g)!.map(Number);
+        const badgeBackground = badgeStyles.backgroundColor.match(/[\d.]+/g)!.map(Number);
+        const alpha = badgeBackground[3] ?? 1;
+        const selectedBackground = rgb('--bg-chrome').map((channel, index) => soft[index] * soft[3] + channel * (1 - soft[3]));
+        const composite = selectedBackground.map((channel, index) => badgeBackground[index] * alpha + channel * (1 - alpha));
+        ratios.push(ratio(badgeColor, composite));
         return ratios;
       });
       for (const contrast of contrasts) expect(contrast, theme).toBeGreaterThanOrEqual(4.5);
+      await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
+      await expect(page.locator('.theme-option.is-selected .theme-option-tone')).toHaveCSS('opacity', '1');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Chọn phông chữ tài liệu' }).click();
+      await expect(page.locator('.font-option.is-selected .font-option-cat')).toHaveCSS('opacity', '1');
+      await page.keyboard.press('Escape');
     }
+    await page.getByRole('button', { name: 'Đóng lịch sử', exact: true }).click();
     await page.setViewportSize({ width: 320, height: 640 });
     const fonts = page.getByRole('button', { name: 'Chọn phông chữ tài liệu' });
     await expect(fonts).toHaveAttribute('title', /Mặc định/);

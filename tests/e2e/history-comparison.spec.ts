@@ -91,6 +91,25 @@ test('readonly comparison works at 320px, freezes live, ignores profiles and pre
   await expect(body).toContainText('Live before compare');
   await expect(body).toContainText('− Đã xóa');
   await expect(body).toContainText('+ Đã thêm');
+  const labelContrasts = await body.locator('.comparison-label').evaluateAll((labels) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d')!;
+    const luminance = (color: string) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const channels = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        .map((channel) => channel / 255)
+        .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    };
+    return labels.map((label) => {
+      const foreground = luminance(getComputedStyle(label).color);
+      const background = luminance(getComputedStyle(label.parentElement!).backgroundColor);
+      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    });
+  });
+  for (const contrast of labelContrasts) expect(contrast).toBeGreaterThanOrEqual(4.5);
   await expect(modal.getByRole('button', { name: 'Đóng so sánh' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(modal.getByLabel('Từ', { exact: true })).toBeFocused();

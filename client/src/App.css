@@ -493,7 +493,7 @@ select:focus-visible {
 
 .header-action-btn.is-active {
   background-color: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-border);
 }
 

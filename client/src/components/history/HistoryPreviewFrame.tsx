@@ -88,8 +88,6 @@ hr { border: none; border-top: 1px solid var(--border-strong); margin: 1em 0; }
 .comparison-block[data-change="added"] { border-color: var(--status-online); background: color-mix(in srgb, var(--status-online) 12%, var(--bg-paper)); }
 .comparison-block[data-change="removed"] { border-color: var(--status-offline); background: color-mix(in srgb, var(--status-offline) 10%, var(--bg-paper)); }
 .comparison-label { display: block; margin-bottom: 4px; font: 600 12px/1.5 system-ui, sans-serif; }
-.comparison-block[data-change="added"] > .comparison-label { color: var(--status-online); }
-.comparison-block[data-change="removed"] > .comparison-label { color: var(--status-offline); }
 @media (max-width: 600px) {
   body {
     padding: ${expanded ? '16px 16px 28px' : '10px 12px 14px'};
@@ -105,8 +103,8 @@ export default function HistoryPreviewFrame({ html, fontId, expanded = false, ti
   return (
     <iframe
       title={title}
-      sandbox={expanded ? 'allow-same-origin' : ''}
-      onLoad={expanded ? (event) => {
+      sandbox="allow-same-origin"
+      onLoad={(event) => {
         const frame = event.currentTarget;
         // Forward dialog keys to the focus trap; sandbox and CSP still forbid preview scripts.
         frame.contentDocument?.addEventListener('keydown', (key) => {
@@ -115,7 +113,7 @@ export default function HistoryPreviewFrame({ html, fontId, expanded = false, ti
             key: key.key, shiftKey: key.shiftKey, bubbles: true, cancelable: true,
           }))) key.preventDefault();
         });
-      } : undefined}
+      }}
       srcDoc={previewDocument(html, theme, fontId, isDark, expanded)}
     />
   );

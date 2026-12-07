@@ -218,7 +218,7 @@
 }
 
 .history-version-name { display: block; color: var(--text-primary); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
-.history-pin-label { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 11px; }
+.history-pin-label { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); font-size: 11px; }
 .history-pin-filter { display: flex; align-items: center; gap: 7px; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
 .history-pin-filter input { accent-color: var(--accent); }
 .history-pin-filter span { margin-left: auto; font-variant-numeric: tabular-nums; }
@@ -239,9 +239,9 @@
   flex-shrink: 0;
   padding: 1px 6px;
   border-radius: var(--radius-full);
-  background: var(--accent-soft);
+  background: var(--bg-chrome);
   border: 1px solid var(--accent-border);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 10px;
   font-weight: 600;
 }
