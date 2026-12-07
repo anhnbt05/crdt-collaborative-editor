@@ -164,6 +164,43 @@ test.describe('Responsive editor', () => {
     await expect(page.locator('.history-panel')).toBeHidden();
   });
 
+  test('inline editors support keyboard submission, cancellation and outside focus', async ({ page }) => {
+    for (const width of [320, 768]) {
+      await page.setViewportSize({ width, height: 640 });
+      await page.locator('.user-pill').click();
+      await page.getByRole('textbox', { name: 'Tên hiển thị của bạn', exact: true }).fill(`Keyboard ${width}`);
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: 'Lưu', exact: true })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.user-pill')).toContainText(`Keyboard ${width}`);
+
+      for (const [trigger, label] of [
+        ['.doc-switcher-trigger', 'Tên tài liệu'],
+        ['.user-pill', 'Tên hiển thị của bạn'],
+      ]) {
+        await page.locator(trigger).click();
+        await page.getByRole('textbox', { name: label, exact: true }).fill('Canceled draft');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Escape');
+        await expect(page.locator(trigger)).toBeFocused();
+        await expect(page.locator('.inline-edit-form')).toHaveCount(0);
+        await page.locator(trigger).click();
+        await page.getByRole('button', { name: 'Chia sẻ tài liệu', exact: true }).focus();
+        await expect(page.locator('.inline-edit-form')).toHaveCount(0);
+      }
+
+      const doc = `keyboard-${width}-${Date.now()}`;
+      await page.locator('.doc-switcher-trigger').click();
+      await page.getByRole('textbox', { name: 'Tên tài liệu', exact: true }).fill(doc);
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: 'Mở', exact: true })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.doc-switcher-trigger')).toHaveText(doc);
+      await expect(page.locator('.tiptap-editor')).toBeVisible();
+      await expectViewportFit(page);
+    }
+  });
+
   test('popovers reposition on resize and dismiss on outside pointer input', async ({ page }) => {
     await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
     await page.setViewportSize({ width: 375, height: 667 });

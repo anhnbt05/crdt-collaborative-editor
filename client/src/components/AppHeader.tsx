@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Check, ChevronDown, Link2, Pencil } from 'lucide-react';
 import ThemePicker from './ThemePicker';
 import AppVersion from './AppVersion';
@@ -26,6 +26,8 @@ export default function AppHeader({
 
   const [editingUser, setEditingUser] = useState(false);
   const [draftUser, setDraftUser] = useState(userName);
+  const docTriggerRef = useRef<HTMLButtonElement>(null);
+  const userTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [copied, setCopied] = useState(false);
 
@@ -82,7 +84,15 @@ export default function AppHeader({
           <span className="brand-title">SyncWrite</span>
           <span className="header-divider">/</span>
           {editingDoc ? (
-            <form className="inline-edit-form" onSubmit={submitDoc}>
+            <form className="inline-edit-form" onSubmit={submitDoc}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setEditingDoc(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                setEditingDoc(false);
+                window.requestAnimationFrame(() => docTriggerRef.current?.focus());
+              }}>
               <input
                 type="text"
                 className="inline-edit-input mono"
@@ -91,10 +101,6 @@ export default function AppHeader({
                 name="document"
                 autoComplete="off"
                 spellCheck={false}
-                onBlur={() => setEditingDoc(false)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setEditingDoc(false);
-                }}
                 autoFocus
                 aria-label="Tên tài liệu"
               />
@@ -108,6 +114,7 @@ export default function AppHeader({
             </form>
           ) : (
             <button
+              ref={docTriggerRef}
               type="button"
               className="doc-switcher-trigger"
               onClick={openDocEditor}
@@ -123,7 +130,15 @@ export default function AppHeader({
 
       <div className="header-right">
         {editingUser ? (
-          <form className="inline-edit-form" onSubmit={submitUser}>
+          <form className="inline-edit-form" onSubmit={submitUser}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setEditingUser(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return;
+              setEditingUser(false);
+              window.requestAnimationFrame(() => userTriggerRef.current?.focus());
+            }}>
             <input
               type="text"
               className="inline-edit-input"
@@ -132,10 +147,6 @@ export default function AppHeader({
               name="name"
               autoComplete="nickname"
               spellCheck={false}
-              onBlur={() => setEditingUser(false)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setEditingUser(false);
-              }}
               maxLength={32}
               autoFocus
               aria-label="Tên hiển thị của bạn"
@@ -150,6 +161,7 @@ export default function AppHeader({
           </form>
         ) : (
           <button
+            ref={userTriggerRef}
             type="button"
             className="user-pill"
             onClick={openUserEditor}
