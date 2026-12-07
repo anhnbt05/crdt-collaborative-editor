@@ -39,11 +39,16 @@ export function useDismissiblePopover<
     if (!open || !popover) return;
 
     const adjustPosition = () => {
-      popover.style.removeProperty('--popover-shift-x');
+      const viewport = window.visualViewport;
+      const left = (viewport?.offsetLeft ?? 0) + VIEWPORT_MARGIN;
+      const right = (viewport?.offsetLeft ?? 0) + (viewport?.width ?? document.documentElement.clientWidth) - VIEWPORT_MARGIN;
+      const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? document.documentElement.clientHeight) - VIEWPORT_MARGIN;
+      popover.style.setProperty('--popover-max-width', `${Math.max(0, right - left)}px`);
       const rect = popover.getBoundingClientRect();
-      const maxRight = document.documentElement.clientWidth - VIEWPORT_MARGIN;
-      const shiftX = Math.max(VIEWPORT_MARGIN - rect.left, Math.min(0, maxRight - rect.right));
+      const previousShift = Number.parseFloat(popover.style.getPropertyValue('--popover-shift-x')) || 0;
+      const shiftX = Math.max(left - rect.left + previousShift, Math.min(0, right - rect.right + previousShift));
       popover.style.setProperty('--popover-shift-x', `${shiftX}px`);
+      popover.style.setProperty('--popover-max-height', `${Math.max(0, bottom - rect.top)}px`);
     };
 
     adjustPosition();
@@ -52,11 +57,17 @@ export function useDismissiblePopover<
     if (containerRef.current) observer.observe(containerRef.current);
     window.addEventListener('resize', adjustPosition);
     window.addEventListener('scroll', adjustPosition, true);
+    window.visualViewport?.addEventListener('resize', adjustPosition);
+    window.visualViewport?.addEventListener('scroll', adjustPosition);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', adjustPosition);
       window.removeEventListener('scroll', adjustPosition, true);
+      window.visualViewport?.removeEventListener('resize', adjustPosition);
+      window.visualViewport?.removeEventListener('scroll', adjustPosition);
       popover.style.removeProperty('--popover-shift-x');
+      popover.style.removeProperty('--popover-max-width');
+      popover.style.removeProperty('--popover-max-height');
     };
   }, [open]);
 

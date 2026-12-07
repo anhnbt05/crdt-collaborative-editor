@@ -21,6 +21,8 @@ const statusLabels: Record<ConnectionStatus, string> = {
   disconnected: 'Mất kết nối (offline)',
 };
 
+const VISIBLE_REMOTE_USERS = 3;
+
 export default function StatusBar({
   status,
   connectedUsers,
@@ -73,9 +75,9 @@ export default function StatusBar({
             role="img"
             aria-label={`${userName} (bạn)`}
           >
-            {userName[0]?.toUpperCase() || '?'}
+            {Array.from(userName.trim())[0]?.toUpperCase() || '?'}
           </span>
-          {connectedUsers.map((user, i) => (
+          {connectedUsers.slice(0, VISIBLE_REMOTE_USERS).map((user, i) => (
             <span
               key={`${user.name}-${i}`}
               className="avatar"
@@ -84,9 +86,16 @@ export default function StatusBar({
               role="img"
               aria-label={user.name}
             >
-              {user.name[0]?.toUpperCase() || '?'}
+              {Array.from(user.name.trim())[0]?.toUpperCase() || '?'}
             </span>
           ))}
+          {connectedUsers.length > VISIBLE_REMOTE_USERS && (
+            <span className="avatar avatar-overflow" role="img"
+              aria-label={`${connectedUsers.length - VISIBLE_REMOTE_USERS} cộng tác viên khác`}
+              title={connectedUsers.slice(VISIBLE_REMOTE_USERS).map((user) => user.name).join(', ')}>
+              +{connectedUsers.length - VISIBLE_REMOTE_USERS}
+            </span>
+          )}
         </div>
       </div>
 

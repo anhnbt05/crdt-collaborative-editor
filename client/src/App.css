@@ -183,8 +183,10 @@ select:focus-visible {
   left: 0;
   top: calc(100% + 8px);
   transform: translateX(var(--popover-shift-x, 0px));
-  max-height: calc(100dvh - 76px);
+  max-width: var(--popover-max-width, calc(100vw - 20px));
+  max-height: min(calc(100dvh - 76px), var(--popover-max-height, 100dvh));
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .release-environment {

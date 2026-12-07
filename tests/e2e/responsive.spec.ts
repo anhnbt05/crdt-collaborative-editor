@@ -1,4 +1,7 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { chromium, test, expect, type Locator, type Page } from '@playwright/test';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 async function expectViewportFit(page: Page) {
   await expect.poll(() => page.evaluate(() => {
@@ -16,7 +19,8 @@ async function expectPopoverFit(page: Page, popover: Locator) {
   await expect(popover).toBeVisible();
   await expect.poll(() => popover.evaluate((element) => {
     const rect = element.getBoundingClientRect();
-    return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
+    return rect.left >= 0 && rect.right <= document.documentElement.clientWidth
+      && rect.top >= 0 && rect.bottom <= window.innerHeight;
   })).toBe(true);
   await page.keyboard.press('Escape');
   await expect(popover).toBeHidden();
@@ -219,7 +223,9 @@ test.describe('Responsive editor', () => {
   test('document blocks wrap long text and keep their visual hierarchy', async ({ page }) => {
     await page.locator('.tiptap-editor').evaluate((element) => {
       const transfer = new DataTransfer();
-      transfer.setData('text/html', `<h1>${'Đề mục dài '.repeat(12)}</h1><blockquote><p>Ghi chú cộng tác</p></blockquote><pre><code>${'identifier_'.repeat(100)}</code></pre><p>Mã <code>inline</code></p><hr><p>Kết thúc</p>`);
+      let nested = `<p>${'NộiDungKhôngCóKhoảngTrắng'.repeat(30)}</p>`;
+      for (let depth = 0; depth < 20; depth++) nested = `<ul><li><p>Cấp ${depth}</p>${nested}</li></ul>`;
+      transfer.setData('text/html', `<h1><span style="font-size:24px">${'ĐềMụcDài'.repeat(24)}</span></h1><blockquote><p>Ghi chú cộng tác</p></blockquote><pre><code>${'identifier_'.repeat(100)}</code></pre><p>Mã <code>inline</code></p><hr>${nested}`);
       element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
     });
     const editor = page.locator('.tiptap-editor');
@@ -298,6 +304,69 @@ test.describe('Responsive editor', () => {
     expect(await page.locator('.outline-panel').evaluate((element) => parseFloat(getComputedStyle(element).animationDuration))).toBeLessThan(0.001);
   });
 
+  test('popovers stay within a short viewport after resizing and scrolling', async ({ page }) => {
+    for (const viewport of [{ width: 768, height: 240 }, { width: 320, height: 240 }, { width: 641, height: 320 }]) {
+      await page.setViewportSize(viewport);
+      for (const [label, selector] of [
+        ['Chọn phông chữ tài liệu', '.font-popover'],
+        ['Chọn chủ đề giao diện', '.theme-popover'],
+        ['Phiên bản ứng dụng', '.release-popover'],
+      ]) {
+        await page.getByRole('button', { name: label, exact: true }).click();
+        const popover = page.locator(selector);
+        await expect.poll(() => popover.evaluate((element) => element.getBoundingClientRect().bottom <= window.innerHeight - 5)).toBe(true);
+        await popover.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+        await expectPopoverFit(page, popover);
+      }
+    }
+  });
+
+  test('long collaborator names and crowded presence fit without widening the document', async ({ page, context }) => {
+    test.setTimeout(60000);
+    const url = new URL(page.url());
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.locator('.tiptap-editor').fill('Đoạn văn cần theo dõi con trỏ cộng tác');
+    const peers: Page[] = [];
+    try {
+      for (let index = 0; index < 5; index++) {
+        const peer = await context.newPage();
+        peers.push(peer);
+        url.searchParams.set('user', `👩‍💻${index}${'TênDàiKhôngCóKhoảngTrắng'.repeat(20)}`);
+        await peer.goto(url.href);
+        const editor = peer.locator('.tiptap-editor');
+        await expect(editor).toBeVisible();
+        await editor.click();
+        await peer.keyboard.press('Control+End');
+      }
+      await page.bringToFront();
+      await expect(page.locator('.avatar-overflow')).toHaveText('+2');
+      await expect(page.locator('.avatar')).toHaveCount(5);
+      await expect(page.locator('.avatar').nth(1)).toHaveText('👩');
+      const labels = page.locator('.collaboration-cursor__label');
+      await expect(labels).toHaveCount(5);
+      for (const width of [320, 768, 1280]) {
+        await page.setViewportSize({ width, height: 640 });
+        await expectViewportFit(page);
+        await expect.poll(() => page.locator('.tiptap-editor').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+        await expect.poll(() => labels.evaluateAll((elements) => {
+          const bounds = document.querySelector('.tiptap-editor')!.getBoundingClientRect();
+          return elements.every((element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.left >= bounds.left && rect.right <= bounds.right;
+          });
+        })).toBe(true);
+      }
+      await page.setViewportSize({ width: 320, height: 480 });
+      await page.locator('.status-btn.disconnect').click();
+      await page.locator('.tiptap-editor').fill('Bản nháp offline với trạng thái lưu cục bộ');
+      await expect(page.getByRole('status')).toContainText('Đang lưu cục bộ');
+      await expectViewportFit(page);
+      await expect(page.locator('.status-btn.reconnect')).toBeInViewport();
+    } finally {
+      await Promise.all(peers.map((peer) => peer.close()));
+    }
+  });
+
   test('mobile tools dismiss with Escape and outside input and keep editing actions available', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     const more = page.getByRole('button', { name: 'Công cụ khác', exact: true });
@@ -326,3 +395,64 @@ test.describe('Responsive editor', () => {
     await expect(menu).toBeHidden();
   });
 });
+
+for (const zoom of [1.2, 2]) {
+  test(`browser zoom ${zoom * 100}% keeps controls and history usable`, async ({ baseURL }) => {
+    test.setTimeout(60000);
+    const profile = await mkdtemp(join(tmpdir(), 'syncwrite-zoom-'));
+    await mkdir(join(profile, 'Default'));
+    // Chromium stores browser zoom logarithmically under the default storage partition.
+    await writeFile(join(profile, 'Default', 'Preferences'), JSON.stringify({
+      partition: { default_zoom_level: { x: Math.log(zoom) / Math.log(1.2), 0: Math.log(zoom) / Math.log(1.2) } },
+    }));
+    const context = await chromium.launchPersistentContext(profile, {
+      channel: process.env.PLAYWRIGHT_CHANNEL,
+      headless: false,
+      viewport: null,
+      args: ['--window-size=1200,800'],
+    });
+    try {
+      const page = context.pages()[0];
+      const url = new URL(baseURL!);
+      url.search = new URLSearchParams({ user: 'TênCộngTácViên'.repeat(25), doc: `zoom-${zoom}-${Date.now()}-${'TênTàiLiệu'.repeat(20)}` }).toString();
+      await page.goto(url.href);
+      await expect(page.locator('.tiptap-editor')).toBeVisible();
+      const scale = await page.evaluate(() => ({ width: innerWidth, outerWidth }));
+      expect(scale.outerWidth / scale.width).toBeGreaterThan(zoom * 0.95);
+      await expectViewportFit(page);
+      for (const [label, selector] of [
+        ['Chọn phông chữ tài liệu', '.font-popover'],
+        ['Chọn chủ đề giao diện', '.theme-popover'],
+        ['Phiên bản ứng dụng', '.release-popover'],
+      ]) {
+        await page.getByRole('button', { name: label, exact: true }).click();
+        await expectPopoverFit(page, page.locator(selector));
+      }
+      await page.locator('.tiptap-editor').fill('Nội dung kiểm tra ở mức zoom của trình duyệt');
+      await clickTool(page, 'Lịch sử phiên bản');
+      await page.locator('.history-version').first().click();
+      await page.getByRole('button', { name: 'Đặt tên và ghim', exact: true }).click();
+      const modal = page.getByRole('dialog', { name: 'Thông tin phiên bản', exact: true });
+      await expect(modal).toBeInViewport();
+      const name = modal.getByRole('textbox', { name: 'Tên phiên bản' });
+      await name.fill('Đ'.repeat(80));
+      await modal.getByRole('button', { name: 'Lưu tên phiên bản' }).click();
+      await expect(modal.getByRole('status')).toContainText('Đã lưu tên');
+      await page.getByRole('button', { name: 'Đóng thông tin phiên bản' }).click();
+      await page.getByRole('button', { name: 'Xem toàn trang', exact: true }).click();
+      const preview = page.getByRole('dialog', { name: /Bản xem trước/ });
+      await expect(preview).toBeInViewport();
+      const restore = preview.getByRole('button', { name: 'Khôi phục phiên bản này' });
+      await restore.scrollIntoViewIfNeeded();
+      await restore.click();
+      await page.getByRole('button', { name: 'Hủy khôi phục', exact: true }).scrollIntoViewIfNeeded();
+      await page.getByRole('button', { name: 'Hủy khôi phục', exact: true }).click();
+      await page.getByRole('button', { name: 'Đóng xem trước' }).click();
+      await page.getByRole('button', { name: 'Đóng lịch sử', exact: true }).click();
+      await expectViewportFit(page);
+    } finally {
+      await context.close();
+      await rm(profile, { recursive: true, force: true });
+    }
+  });
+}

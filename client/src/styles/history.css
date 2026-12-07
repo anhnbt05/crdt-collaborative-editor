@@ -222,7 +222,7 @@
 .history-pin-filter { display: flex; align-items: center; gap: 7px; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
 .history-pin-filter input { accent-color: var(--accent); }
 .history-pin-filter span { margin-left: auto; font-variant-numeric: tabular-nums; }
-.history-modal.history-metadata-modal { width: min(480px, 100%); height: auto; max-height: 90dvh; }
+.history-modal.history-metadata-modal { width: min(480px, 100%); height: auto; max-height: min(90dvh, calc(100dvh - 2 * var(--modal-inset))); }
 .history-metadata-body { padding: 16px; overflow-y: auto; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .history-metadata-body p { margin: 0 0 12px; }
 .history-metadata-body p:not(.history-error) { color: var(--text-secondary); }
@@ -283,6 +283,7 @@
   color: var(--text-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
 }
 
 .history-preview-meta > span {
@@ -386,6 +387,7 @@
 }
 
 .history-error {
+  overflow-wrap: anywhere;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   color: var(--status-offline);
@@ -436,13 +438,14 @@
 .history-comparison .history-modal-header { flex-direction: row; align-items: center; }
 
 .history-modal-backdrop {
+  --modal-inset: 24px;
   position: fixed;
   inset: 0;
   z-index: 80;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: var(--modal-inset);
   background-color: rgba(0, 0, 0, 0.52);
   backdrop-filter: blur(3px);
 }
@@ -450,13 +453,16 @@
 .history-modal {
   width: min(860px, 100%);
   height: min(86vh, 780px);
+  max-height: calc(100dvh - 2 * var(--modal-inset));
   display: flex;
   flex-direction: column;
   background-color: var(--bg-chrome);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .history-modal-header {
@@ -526,7 +532,7 @@
 }
 
 .history-modal-body {
-  flex: 1;
+  flex: 1 0 120px;
   min-height: 0;
   padding: 20px;
   background-color: var(--bg-app);
@@ -590,7 +596,7 @@
   .history-comparison-controls { padding: 10px 12px; }
 
   .history-modal-backdrop {
-    padding: 10px;
+    --modal-inset: 10px;
   }
 
   .history-modal {

@@ -56,7 +56,7 @@ h4 { font-size: 1em; }
 h5 { font-size: 0.9em; }
 h6 { font-size: 0.85em; }
 :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
-ul, ol { padding-left: 1.4em; margin: 0 0 0.75em; }
+ul, ol { padding-left: min(1.4em, 10%); margin: 0 0 0.75em; }
 li { margin-bottom: 0.2em; }
 blockquote {
   margin: 0.6em 0;
