@@ -19,6 +19,7 @@
     "test:e2e": "pnpm --filter tests test:e2e",
     "test:e2e:pwa": "pnpm --filter tests test:e2e:pwa",
     "test:deployment": "pnpm --filter tests exec tsx src/deployment-smoke.ts",
+    "test:container": "pnpm --filter tests exec tsx src/container-smoke.ts",
     "test:benchmark": "pnpm --filter tests test:benchmark",
     "test:benchmark:scale": "pnpm --filter tests test:benchmark:scale"
   },

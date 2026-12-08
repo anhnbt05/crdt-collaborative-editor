@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Shared by the root-owned container runner and deployment command.
+load_container_config() {
+  local config=/etc/syncwrite/deployment.env
+  [[ $EUID -eq 0 ]] || { echo 'Run this operational command as root.' >&2; return 1; }
+  [[ -f $config && ! -L $config && $(stat -c %u "$config") == 0 ]]
+  [[ $(stat -c %a "$config") == 600 ]] || { echo 'deployment.env must be root-owned, mode 0600.' >&2; return 1; }
+  # shellcheck disable=SC1090
+  source "$config"
+  [[ $SYNCWRITE_HOST =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && $SYNCWRITE_HOST == *.* ]]
+  [[ $IMAGE_REPOSITORY =~ ^ghcr\.io/[a-z0-9_-]+/[a-z0-9._-]+$ ]]
+}
+
+validate_image_reference() {
+  local reference=$1
+  [[ ${reference%@*} == "$IMAGE_REPOSITORY" && ${reference#*@} =~ ^sha256:[a-f0-9]{64}$ ]] || {
+    echo 'Expected the configured GHCR repository pinned to a sha256 digest.' >&2
+    return 1
+  }
+}
+
+capture_deployment_state() {
+  local destination=$1
+  readlink -f /opt/syncwrite/current > "$destination/previous.release"
+  cp /etc/systemd/system/syncwrite.service "$destination/previous.service"
+  if [[ -f /etc/syncwrite/image-reference ]]; then cp /etc/syncwrite/image-reference "$destination/previous.image"; fi
+}
+
+restore_deployment_state() {
+  local state=$1 release
+  release=$(cat "$state/previous.release") || return 1
+  [[ $release =~ ^/opt/syncwrite/releases/[a-f0-9]{40}$ && -d $release ]] || return 1
+  systemctl stop syncwrite || true
+  install -m 0644 "$state/previous.service" /etc/systemd/system/syncwrite.service || return 1
+  if [[ -f $state/previous.image ]]; then
+    validate_image_reference "$(cat "$state/previous.image")" || return 1
+    install -m 0600 "$state/previous.image" /etc/syncwrite/image-reference || return 1
+  else
+    rm -f /etc/syncwrite/image-reference || return 1
+  fi
+  ln -s "$release" "$state/restore-link" || return 1
+  mv -Tf "$state/restore-link" /opt/syncwrite/current || return 1
+  systemctl daemon-reload || return 1
+  systemctl start syncwrite || return 1
+  curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:1234/healthz
+}
+
+save_rollback_state() {
+  local state=$1
+  local files=(previous.service previous.release)
+  if [[ -f $state/previous.image ]]; then files+=(previous.image); fi
+  tar -C "$state" -cf "$state/rollback-state.tar" "${files[@]}"
+  install -m 0600 "$state/rollback-state.tar" /etc/syncwrite/rollback-state.tar.next
+  mv -Tf /etc/syncwrite/rollback-state.tar.next /etc/syncwrite/rollback-state.tar
+}
