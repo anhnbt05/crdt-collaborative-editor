@@ -1,6 +1,6 @@
 # Bắt đầu triển khai SyncWrite trên Azure
 
-SyncWrite đã được triển khai tại **East Asia**, với dự toán nền khoảng **15,91 USD/tháng** và cảnh báo ngân sách **20 USD/tháng** đã được bạn duyệt. IP tĩnh: **52.229.154.6**. [Demo dữ liệu mẫu](https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/) hiện dùng hostname Azure; domain riêng sẽ bổ sung sau. Xem [biên bản kiểm tra](reports/2026-12-08-azure.md). Các bước dưới đây là hướng dẫn tái triển khai; không chạy lại bước tạo tài nguyên chỉ để xem demo.
+SyncWrite đã được triển khai tại **East Asia**, với dự toán nền khoảng **15,91 USD/tháng** và cảnh báo ngân sách **20 USD/tháng** đã được bạn duyệt. IP tĩnh: **52.229.154.6**. [Demo dữ liệu mẫu](https://crdt.ngocanh2005it.site/) đã có domain riêng; hostname Azure vẫn được giữ cho bản nháp cũ. Xem [biên bản kiểm tra Azure](reports/2026-12-08-azure.md) và [CI/CD với GHCR](ci-cd.md). Các bước dưới đây là hướng dẫn tái triển khai; không chạy lại bước tạo tài nguyên chỉ để xem demo.
 
 ## 1. Tìm subscription và đặt ngân sách
 

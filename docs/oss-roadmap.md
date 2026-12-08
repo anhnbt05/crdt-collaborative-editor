@@ -9,10 +9,10 @@ Status recorded on **2026-12-08**. This file separates work prepared in source f
 | Security review | Sample-data hosting checks passed; operational limits remain | Origin/resource/input guards, secret scans, private backend bind and live CSP/history checks; see `SECURITY.md` and Azure acceptance |
 | Azure VM and persistent storage | Deployed in East Asia after approval | Managed disk, full VM reboot and fresh-browser persistence verified |
 | Static Public IPv4 handoff | Verified and handed to the user | Standard/Static **52.229.154.6**, association to the NIC/VM checked |
-| DNS, HTTPS and WSS | Verified on Azure hostname; custom domain pending | User will provide the custom domain later; see deployment acceptance |
+| DNS, HTTPS and WSS | Verified on Azure and custom hostnames | https://crdt.ngocanh2005it.site; custom-domain two-browser WSS/offline smoke passed |
 | GitHub About | Owner action required | `wangming1389` has WRITE; metadata update returned HTTP 404; no change asserted |
 | English README and technical docs | Prepared | README, architecture, deployment, compatibility, history and benchmark docs |
-| GitHub Actions | Prepared | Build/unit/audit, browser/PWA, secrets, infrastructure validation; explicit manual benchmarks |
+| GitHub Actions | CI running on PR; GHCR/CD activation pending merge | Five validation jobs; tested-image publication/provenance and main-only Azure OIDC deployment are prepared; see `docs/ci-cd.md` |
 | OSS contribution/security docs | Prepared; private reporting setting pending | CONTRIBUTING, SECURITY, CHANGELOG, templates, LICENSE and notices |
 | Tests and benchmarks | Local, CI and Azure smoke results recorded | `docs/validation.md`, `docs/benchmarks.md`, `docs/reports/2026-12-08-azure.md` |
 | v0.1.0 release | Prepared; not published | Verified commit, review, CI, deployment acceptance and team release decision |
@@ -28,7 +28,7 @@ A local-first collaborative rich-text editor powered by Yjs CRDT, featuring offl
 
 Topics: `crdt`, `local-first`, `collaborative-editing`, `yjs`, `tiptap`, `distributed-systems`, `offline-first`, `pwa`, `typescript`, `property-based-testing`, `websocket`, `rich-text-editor`.
 
-The Azure sample-data hostname has now passed [deployment acceptance](reports/2026-12-08-azure.md); an owner can use `https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/` for the website until the custom domain is verified. Enable private vulnerability reporting (currently disabled), establish a private security contact and configure branch protection/rulesets using the passing CI job names. Require build/unit, browser/PWA, secret scan and infrastructure validation plus maintainer review. Do not bypass protections for the initial release.
+The current verified sample-data website is `https://crdt.ngocanh2005it.site/`; the Azure URL is retained for existing local drafts. Enable private vulnerability reporting (currently disabled), establish a private security contact and configure branch protection/rulesets using the passing CI job names. Require build/unit, browser/PWA, secret scan, infrastructure validation and container security/persistence plus maintainer review. Review [GHCR/OIDC activation steps](ci-cd.md), including package visibility and the disabled deployment switch. Do not bypass protections for the initial release.
 
 The attempt to update About and enable private vulnerability reporting was denied by GitHub with HTTP 404 despite successful repository reads and WRITE access. An owner/admin must perform those settings changes. This is a repository permission limit, not a request to share tokens.
 
@@ -39,14 +39,15 @@ The attempt to update About and enable private vulnerability reporting was denie
 | Subscription / operator | Azure for Students; authenticated operator settings kept locally |
 | Resource group / VM / Azure region | rg-syncwrite / vm-syncwrite / East Asia |
 | Static Public IPv4 / Standard+Static verification | **52.229.154.6**, Standard/Static, verified and handed off |
-| Domain owner / agreed hostname | Custom domain will be provided later; current Azure hostname: syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com |
-| HTTPS URL / WSS endpoint | `https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/`; same-origin `wss://.../collaboration` |
+| Domain owner / agreed hostname | Custom domain configured by the teammate: crdt.ngocanh2005it.site; Azure hostname retained for existing local drafts |
+| HTTPS URL / WSS endpoint | `https://crdt.ngocanh2005it.site/`; `wss://crdt.ngocanh2005it.site/collaboration`, real two-browser/offline smoke passed |
 | Deployed full commit SHA | `3a1a414168639a01b531e529dde6284d0360d6ff` |
 | Dated estimated monthly cost / approval | 2026-12-08: $15.913 base/month without free VM allowance; East Asia + $20/month alerts explicitly approved, budget created/read back |
 | Data disk mount and reboot verification | Passed; UUID-mounted separate 4 GiB disk, fresh browser verified content/history after VM reboot |
 | Off-host backup / successful recovery drill | Passed manually; checksummed local off-host copies plus separate-directory recovery/metadata/restore drill; recurring automation remains operational work |
 | TLS renewal / external smoke test | Passed; renewal dry-run/deploy hook, active timer, real browser WSS/offline/PWA/history/restore |
 | Public exposure and residual risks | Anonymous sample-data sandbox only; auth/ACL issue #12, ongoing abuse/resource monitoring and private reporting remain outstanding |
+| GHCR / container CD | Tooling and VM-scoped main OIDC configured; `DEPLOY_ENABLED=false`; first publish/attestation/token exchange/image activation pending reviewed main merge and public package |
 
 Use [the Vietnamese onboarding guide](azure-quickstart.vi.md) to collect inputs and [the deployment runbook](deployment.md) to execute. Static IP must be retrieved from Azure, verified against the VM and handed to the domain owner before DNS/TLS work.
 
