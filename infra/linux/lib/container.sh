@@ -30,10 +30,11 @@ restore_deployment_state() {
   local state=$1 release
   release=$(cat "$state/previous.release") || return 1
   [[ $release =~ ^/opt/syncwrite/releases/[a-f0-9]{40}$ && -d $release ]] || return 1
+  [[ -f $state/previous.service ]] || return 1
+  if [[ -f $state/previous.image ]]; then validate_image_reference "$(cat "$state/previous.image")" || return 1; fi
   systemctl stop syncwrite || true
   install -m 0644 "$state/previous.service" /etc/systemd/system/syncwrite.service || return 1
   if [[ -f $state/previous.image ]]; then
-    validate_image_reference "$(cat "$state/previous.image")" || return 1
     install -m 0600 "$state/previous.image" /etc/syncwrite/image-reference || return 1
   else
     rm -f /etc/syncwrite/image-reference || return 1

@@ -97,7 +97,7 @@ jobs:
             if ($parseErrors) { throw ($parseErrors | Out-String) }
           }
       - run: sudo apt-get update && sudo apt-get install -y nginx shellcheck
-      - run: shellcheck -x infra/linux/*.sh infra/linux/lib/*.sh infra/nginx/check.sh scripts/*.sh
+      - run: shellcheck -x infra/linux/*.sh infra/linux/lib/*.sh infra/nginx/check.sh scripts/*.sh tests/deployment/*.sh
       - run: bash infra/nginx/check.sh
 
   container:
@@ -126,6 +126,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: pnpm test:container syncwrite:ci
+      - name: Check rollback filesystem transactions in an isolated fixture
+        run: docker run --rm --user 0 --network none --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" --entrypoint bash syncwrite:ci /repo/tests/deployment/rollback-state.sh
       - name: Scan fixable high/critical vulnerabilities and generate SBOM
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
