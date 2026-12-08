@@ -10,7 +10,7 @@ The project integrates established CRDT libraries. Its contribution is the edito
 
 Repository: https://github.com/anhnbt05/crdt-collaborative-editor
 
-License: MIT, prepared in the current change. Public release/demo: pending verification; do not invent a live URL or claim a published version.
+License: MIT, prepared in the current change. [Sample-data demo](https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/) verified on 2026-12-08; see the [Azure acceptance record](reports/2026-12-08-azure.md). The public release remains unpublished and the implementation PR awaits team review.
 
 ## Intended use of support
 

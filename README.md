@@ -2,7 +2,9 @@
 
 A local-first collaborative rich-text editor built with React, Tiptap/ProseMirror, Yjs and Hocuspocus. Write together in real time, keep drafts in IndexedDB, and reconnect after editing offline.
 
-Developed for **SE400 — CRDT and Local-First Architecture for Real-Time Collaborative Editing**. The upcoming release is **v0.1.0**; no public demo or published release has been verified yet.
+Developed for **SE400 — CRDT and Local-First Architecture for Real-Time Collaborative Editing**. The upcoming release is **v0.1.0**; the release remains unpublished.
+
+[Try the sample-data sandbox](https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/). HTTPS/WSS, offline reconnection, history/restore and VM-restart persistence were verified on 2026-12-08; see the [deployment acceptance record](docs/reports/2026-12-08-azure.md). This small demo has no uptime or concurrent-user guarantee.
 
 ![SyncWrite welcome screen with document creation and collaboration options](docs/images/welcome.png)
 

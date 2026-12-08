@@ -1,6 +1,6 @@
 # Bắt đầu triển khai SyncWrite trên Azure
 
-Hiện mới có mã và cấu hình triển khai; chưa tạo VM/IP, chưa có domain hay chi phí đã duyệt. Bạn có thể làm từng bước dưới đây, không cần tự cấu hình toàn bộ ngay.
+SyncWrite đã được triển khai tại **East Asia**, với dự toán nền khoảng **15,91 USD/tháng** và cảnh báo ngân sách **20 USD/tháng** đã được bạn duyệt. IP tĩnh: **52.229.154.6**. [Demo dữ liệu mẫu](https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/) hiện dùng hostname Azure; domain riêng sẽ bổ sung sau. Xem [biên bản kiểm tra](reports/2026-12-08-azure.md). Các bước dưới đây là hướng dẫn tái triển khai; không chạy lại bước tạo tài nguyên chỉ để xem demo.
 
 ## 1. Tìm subscription và đặt ngân sách
 
@@ -62,6 +62,10 @@ Xong gửi lại hostname để cấu hình HTTPS và WSS.
 ```
 
 Chỉ thay bản ghi DNS liên quan tới SyncWrite. Không dùng IP ví dụ, không tự thay DNS dịch vụ khác. Sau khi DNS đúng, người triển khai cấu hình certificate, Nginx và WSS, kiểm tra lưu dữ liệu qua restart, backup/restore và cộng tác hai client rồi mới công bố URL.
+
+Với lần triển khai hiện tại, tạo **A record cho subdomain SyncWrite → `52.229.154.6`**, rồi gửi lại hostname đầy đủ. Không cần mua Azure DNS zone. Mỗi hostname là một origin khác nhau: bản nháp IndexedDB/PWA ở URL Azure không tự chuyển sang domain mới; hãy giữ URL cũ trong thời gian chuyển và xuất Markdown cho bản nháp quan trọng.
+
+Khi không cần demo chạy liên tục, vào **Azure Portal → Virtual machines → vm-syncwrite → Stop**, đợi trạng thái **Stopped (deallocated)**. Khi đó demo sẽ ngừng truy cập; disk và Static IP giữ lại vẫn có thể tính phí. Dùng **Start** để chạy lại. Không chọn **Delete** resource group hoặc disk để tiết kiệm khi chưa có kế hoạch khôi phục. Xem chi phí tại **Cost Management → Cost analysis**, lọc resource group `rg-syncwrite`; cảnh báo 20 USD/tháng không tự dừng VM.
 
 ## 5. Việc cần repo owner hỗ trợ
 
