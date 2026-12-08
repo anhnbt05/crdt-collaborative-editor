@@ -10,7 +10,7 @@ Hiện mới có mã và cấu hình triển khai; chưa tạo VM/IP, chưa có 
 4. Nếu chưa có subscription, kiểm tra [Azure for Students](https://azure.microsoft.com/free/students/) nếu bạn có email sinh viên, hoặc các gói Azure hiện hành. Điều kiện và credit phụ thuộc tài khoản; không mặc định rằng VM sẽ miễn phí.
 5. Chọn ngân sách tối đa mỗi tháng bằng VND hoặc USD. Gửi tên/loại subscription và ngân sách cho người triển khai; có thể giữ Subscription ID trong cấu hình local thay vì chat công khai.
 
-Đề xuất để tính giá trước: Ubuntu 24.04, 2 vCPU/4 GiB RAM (`Standard_B2s`), 2 disk 32 GiB và 1 Static Public IPv4. Có thể khảo sát Southeast Asia vì gần Việt Nam, nhưng phải kiểm tra quota, SKU và giá trước khi chọn. Chưa có dự toán hợp lệ cho tài khoản của bạn.
+Theo yêu cầu tiết kiệm với tổng credit $100, cấu hình basic hiện dùng Ubuntu 24.04, `Standard_B2ats_v2` (2 vCPU/1 GiB RAM), OS disk 32 GiB, data disk 4 GiB và 1 Static Public IPv4. Build/test chạy trên local hoặc CI; VM chỉ chạy bản đã build. Xem [dự toán Students và kết quả kiểm tra region/quota](azure-student-budget.md). Tổng credit $100 không phải ngân sách cho phép tiêu hết hoặc hạn mức mỗi tháng.
 
 Trong **Cost Management → Budgets**, tạo ngân sách tháng và cảnh báo cho email của bạn, ví dụ ở các mức 50/80/100%. Budget alert là thông báo, **không tự chặn chi tiêu**. Giá cần gồm VM, cả hai disk, Public IP, backup và traffic. Dừng VM chưa chắc dừng mọi chi phí; disk/IP giữ lại vẫn có thể tính phí.
 

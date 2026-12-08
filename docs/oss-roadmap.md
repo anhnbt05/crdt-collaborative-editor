@@ -7,7 +7,7 @@ Status recorded on **2026-12-08**. This file separates work prepared in source f
 | Public repository | Verified | `gh repo view`: PUBLIC |
 | Product name and license | Prepared | SyncWrite throughout product UI/docs; MIT chosen by user delegation; dependency notices included |
 | Security review | Local checks completed; hosting gate pending | Origin/resource/input guards, dependency upgrades, current/history secret scans and regression tests; see `SECURITY.md` and validation report |
-| Azure VM and persistent storage | Templates/runbook prepared; not provisioned | Subscription, quota, region, cost approval and Azure login required |
+| Azure VM and persistent storage | Login/quota/policy/what-if verified; not provisioned | Students basic plan in `docs/azure-student-budget.md`; spending approval pending |
 | Static Public IPv4 handoff | Pending | An actual deployed VM/IP is required |
 | DNS, HTTPS and WSS | Configuration prepared; not live verified | Domain owner and hostname required |
 | GitHub About | Owner action required | `wangming1389` has WRITE; metadata update returned HTTP 404; no change asserted |
@@ -36,13 +36,13 @@ The attempt to update About and enable private vulnerability reporting was denie
 
 | Item | Actual value |
 | --- | --- |
-| Subscription / operator | Pending |
-| Resource group / VM / Azure region | Pending |
+| Subscription / operator | Azure for Students; authenticated operator settings kept locally |
+| Resource group / VM / Azure region | Planned: rg-syncwrite / vm-syncwrite / Central India; not provisioned |
 | Static Public IPv4 / Standard+Static verification | Pending — do not use an example IP |
 | Domain owner / agreed hostname | Pending |
 | HTTPS URL / WSS endpoint | Pending |
 | Deployed full commit SHA | Pending |
-| Dated estimated monthly cost / approval | Pending |
+| Dated estimated monthly cost / approval | 2026-12-08: $11.1095 base/month without free VM allowance; $15 monitoring budget proposed; spending approval pending |
 | Data disk mount and reboot verification | Pending |
 | Off-host backup / successful recovery drill | Pending |
 | TLS renewal / external smoke test | Pending |

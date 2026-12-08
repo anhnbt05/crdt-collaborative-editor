@@ -6,7 +6,7 @@ This is a **single-VM sandbox runbook**. Templates and local checks do not prove
 
 Record the subscription, region, resource group, administrator public IPv4, public SSH key, hostname and monthly cost limit. Confirm that the operator may create compute, disks, network interfaces, NSG and a Standard Static IPv4. Review the SKU quota/availability in that region.
 
-The template proposes Ubuntu 24.04, `Standard_B2s`, a 32 GiB Standard SSD OS disk and a separate 32 GiB managed data disk. The data disk uses `deleteOption: Detach` when the VM is removed; deleting the resource group can still delete the disk. Managed disks are not backups.
+The basic template proposes Ubuntu 24.04, `Standard_B2ats_v2` (2 vCPU/1 GiB RAM), a 32 GiB Standard SSD OS disk and a separate 4 GiB managed data disk. `-VmSize` and `-DataDiskSizeGiB` allow a reviewed larger configuration. The data disk uses `deleteOption: Detach` when the VM is removed; deleting the resource group can still delete the disk. Managed disks are not backups. See the [student cost plan](azure-student-budget.md) before choosing a region; subscription policy may prohibit otherwise available Azure regions.
 
 Use the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/) or [Retail Prices API](https://learn.microsoft.com/rest/api/cost-management/retail-prices/azure-retail-prices) for a dated estimate including VM hours, **both** disks, Standard IPv4, backup storage and network egress. Student credits, tax and discounts depend on the account. Set budget alerts at suitable thresholds; [alerts notify operators](https://learn.microsoft.com/azure/cost-management-billing/costs/cost-mgt-alerts-monitor-usage-spending) and do not by themselves stop resource charges. Review costs before applying.
 
@@ -31,7 +31,7 @@ az network public-ip show --resource-group rg-syncwrite --name pip-syncwrite --q
 az vm list-ip-addresses --resource-group rg-syncwrite --name vm-syncwrite --output table
 ```
 
-Have the domain owner create the agreed A record pointing to that IP, then return the actual hostname. Do not send a private IP or an example IP. Record values in [the handoff checklist](oss-roadmap.md).
+The Public IP also receives an Azure DNS label with `SubscriptionReuse` protection. Read its actual `dnsSettings.fqdn` from Azure; this can be the initial HTTPS hostname without buying a domain or creating a paid DNS zone. A custom domain remains optional until its owner creates the agreed A record pointing to the actual IP. Do not send a private IP or an example IP. Record values in [the handoff checklist](oss-roadmap.md).
 
 ## Mount the managed data disk
 
@@ -61,12 +61,16 @@ sudo systemctl enable syncwrite
 Set `CRDT_ALLOWED_ORIGINS` to the exact `https://<actual-hostname>` and confirm the separate demo-only data directory. Leave `CRDT_ADDRESS=127.0.0.1`. The environment file contains server-side configuration and stays outside release directories.
 
 ```bash
-bash infra/linux/deploy.sh <full-verified-40-character-commit-sha> <actual-hostname>
+bash infra/linux/deploy.sh <full-verified-40-character-commit-sha> <actual-hostname> <trusted-artifact-directory>
 ```
 
-Deployment clones the canonical repository, checks out the exact SHA, installs locked dependencies as a non-root user, audits, regenerates notices, runs unit tests and builds with `SITE_URL` and `APP_BUILD_ID`. Only verified output is copied to a root-owned release directory. A symlink switch activates it; a failing loopback health check returns to the previous release when available. Do not redeploy an existing immutable release path.
+Build and test on CI or a development machine, not the 1 GiB VM. The server is bundled into standalone `server/dist/server.mjs`; the VM needs Node 22, but no application `node_modules`, pnpm, TypeScript compiler or test browser. The systemd unit bounds Node old-space to 384 MiB and the service cgroup to 512 MiB; this is a small sample-data pilot, not a claim of 100 concurrent users.
 
-The deploy script does not replace the unit, environment or Nginx configuration on every release. Review infrastructure/config changes separately. Browser/PWA checks must pass on the release commit in CI before activation; unit/build checks on the VM are an additional guard.
+After the workflow exists on the default branch, dispatch CI against the exact reviewed commit/ref with its `site_url` input set to the actual `https://<hostname>`. Both frontend metadata and the application build ID are embedded in the artifact. Wait for all jobs to pass, then download **runtime-build** from that exact successful run and copy it over authenticated SSH. It contains `client/dist`, `server/dist` and `LICENSE`. Keep its original directory structure.
+
+The deploy script rejects an incomplete artifact, symlinks, development metadata, a mismatched commit or a mismatched hostname before activation. The manifest binds an artifact to its intended source/origin; it is not a signature, so accept artifacts only from the trusted reviewed CI run. Only the prebuilt output is copied to a root-owned release directory. A symlink switch activates it; a failing loopback health check returns to the previous release when available. Do not redeploy an existing immutable release path.
+
+The deploy script does not replace the unit, environment or Nginx configuration on every release. Review infrastructure/config changes separately. Browser/PWA checks and `pnpm test:deployment` must pass on the release commit in CI before activation. The deployment smoke test runs a copied backend bundle outside the source tree without `node_modules`, verifies two-client convergence and restart persistence, then verifies production startup and hidden metrics with the low-memory Node setting.
 
 ## TLS and reverse proxy
 

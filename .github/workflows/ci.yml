@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      site_url:
+        description: 'Actual HTTPS origin for a deployment artifact; leave blank for verification only'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -33,11 +38,16 @@ jobs:
       - run: pnpm build
         env:
           APP_BUILD_ID: ${{ github.sha }}
+          SITE_URL: ${{ inputs.site_url }}
       - run: pnpm test:unit
+      - run: pnpm test:deployment
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: client-build
-          path: client/dist
+          name: runtime-build
+          path: |
+            client/dist
+            server/dist
+            LICENSE
           retention-days: 7
 
   browser:
@@ -90,6 +100,14 @@ jobs:
         with:
           persist-credentials: false
       - run: az bicep build --file infra/azure/main.bicep --outfile "$RUNNER_TEMP/syncwrite-template.json"
+      - name: Validate PowerShell syntax
+        shell: pwsh
+        run: |
+          foreach ($scriptFile in Get-ChildItem infra/azure -Filter '*.ps1') {
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($scriptFile.FullName, [ref]$null, [ref]$parseErrors) | Out-Null
+            if ($parseErrors) { throw ($parseErrors | Out-String) }
+          }
       - run: sudo apt-get update && sudo apt-get install -y nginx shellcheck
       - run: shellcheck infra/linux/*.sh infra/nginx/check.sh
       - run: bash infra/nginx/check.sh

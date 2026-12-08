@@ -1,6 +1,8 @@
 param location string
 param vmName string
+param publicDnsLabel string
 param vmSize string
+param dataDiskSizeGiB int
 param adminUsername string
 param sshPublicKey string
 param adminCidr string
@@ -9,7 +11,11 @@ resource ip 'Microsoft.Network/publicIPAddresses@2023-09-01' = {
   name: 'pip-syncwrite'
   location: location
   sku: { name: 'Standard' }
-  properties: { publicIPAllocationMethod: 'Static', publicIPAddressVersion: 'IPv4' }
+  properties: {
+    publicIPAllocationMethod: 'Static'
+    publicIPAddressVersion: 'IPv4'
+    dnsSettings: { domainNameLabel: publicDnsLabel, domainNameLabelScope: 'SubscriptionReuse' }
+  }
 }
 
 resource nsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = {
@@ -93,7 +99,7 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-03-01' = {
       dataDisks: [{
         lun: 0
         createOption: 'Empty'
-        diskSizeGB: 32
+        diskSizeGB: dataDiskSizeGiB
         managedDisk: { storageAccountType: 'StandardSSD_LRS' }
         deleteOption: 'Detach'
       }]
@@ -119,3 +125,4 @@ resource vm 'Microsoft.Compute/virtualMachines@2024-03-01' = {
 
 output publicIp string = ip.properties.ipAddress
 output publicIpName string = ip.name
+output publicHostname string = ip.properties.dnsSettings.fqdn

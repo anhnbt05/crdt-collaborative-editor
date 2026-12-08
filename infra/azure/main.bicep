@@ -4,7 +4,12 @@ targetScope = 'subscription'
 param location string
 param resourceGroupName string = 'rg-syncwrite'
 param vmName string = 'vm-syncwrite'
-param vmSize string = 'Standard_B2s'
+@description('Built-in Azure hostname, avoiding a paid DNS zone while waiting for a custom domain.')
+param publicDnsLabel string = 'syncwrite-${uniqueString(subscription().subscriptionId, resourceGroupName)}'
+param vmSize string = 'Standard_B2ats_v2'
+@description('Persistent data disk size. Use 4 GiB for a small sample-data demo; review retention and backup needs.')
+@minValue(4)
+param dataDiskSizeGiB int = 4
 param adminUsername string = 'azureuser'
 @description('SSH public key only. Never supply a private key.')
 param sshPublicKey string
@@ -23,7 +28,9 @@ module infrastructure './vm.bicep' = {
   params: {
     location: location
     vmName: vmName
+    publicDnsLabel: publicDnsLabel
     vmSize: vmSize
+    dataDiskSizeGiB: dataDiskSizeGiB
     adminUsername: adminUsername
     sshPublicKey: sshPublicKey
     adminCidr: adminCidr
@@ -32,5 +39,6 @@ module infrastructure './vm.bicep' = {
 
 output publicIp string = infrastructure.outputs.publicIp
 output publicIpName string = infrastructure.outputs.publicIpName
+output publicHostname string = infrastructure.outputs.publicHostname
 output virtualMachine string = vmName
 output resourceGroup string = group.name

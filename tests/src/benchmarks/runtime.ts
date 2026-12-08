@@ -17,11 +17,23 @@ export async function readMetrics(url: string): Promise<WireMetrics> {
   return response.json() as Promise<WireMetrics>;
 }
 
-export async function startBenchmarkServer(): Promise<{ url: string; stop: () => Promise<void> }> {
-  const directory = mkdtempSync(join(tmpdir(), 'crdt-benchmark-'));
-  const child = spawn(process.execPath, [join(serverRoot, 'node_modules/tsx/dist/cli.mjs'), 'src/index.ts'], {
-    cwd: serverRoot,
-    env: { ...process.env, CRDT_PORT: '0', CRDT_ADDRESS: '127.0.0.1', CRDT_DATA_DIR: directory },
+export async function startBenchmarkServer(
+  options: { dataDirectory?: string; entryPath?: string; environment?: NodeJS.ProcessEnv } = {},
+): Promise<{ url: string; stop: () => Promise<void> }> {
+  const directory = options.dataDirectory ?? mkdtempSync(join(tmpdir(), 'crdt-benchmark-'));
+  const args = options.entryPath
+    ? [options.entryPath]
+    : [join(serverRoot, 'node_modules/tsx/dist/cli.mjs'), 'src/index.ts'];
+  const child = spawn(process.execPath, args, {
+    cwd: options.entryPath ? dirname(options.entryPath) : serverRoot,
+    env: {
+      ...process.env,
+      NODE_ENV: 'testing',
+      ...options.environment,
+      CRDT_PORT: '0',
+      CRDT_ADDRESS: '127.0.0.1',
+      CRDT_DATA_DIR: directory,
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const stop = async () => {
@@ -30,12 +42,15 @@ export async function startBenchmarkServer(): Promise<{ url: string; stop: () =>
       child.kill();
       await Promise.race([exited, new Promise<void>((resolveTimeout) => setTimeout(resolveTimeout, 2000))]);
     }
-    rmSync(directory, { recursive: true, force: true });
+    if (!options.dataDirectory) rmSync(directory, { recursive: true, force: true });
   };
   let output = '';
   try {
     const url = await new Promise<string>((resolveUrl, rejectUrl) => {
-      const timer = setTimeout(() => rejectUrl(new Error(`Benchmark server startup timed out: ${output}`)), 10000);
+      const timer = setTimeout(
+        () => rejectUrl(new Error(`Benchmark server startup timed out: ${output}`)),
+        10000,
+      );
       const receive = (chunk: Buffer) => {
         output += chunk.toString();
         const match = output.match(/Hocuspocus server running on (ws:\/\/[^\s]+)/);
@@ -46,7 +61,10 @@ export async function startBenchmarkServer(): Promise<{ url: string; stop: () =>
       };
       child.stdout.on('data', receive);
       child.stderr.on('data', receive);
-      child.once('error', (error) => { clearTimeout(timer); rejectUrl(error); });
+      child.once('error', (error) => {
+        clearTimeout(timer);
+        rejectUrl(error);
+      });
       child.once('exit', (code) => {
         clearTimeout(timer);
         rejectUrl(new Error(`Benchmark server exited (${code}): ${output}`));
@@ -60,7 +78,12 @@ export async function startBenchmarkServer(): Promise<{ url: string; stop: () =>
 }
 
 /** Event-driven wait with zero polling quantization error. */
-export function waitForDocsConverged(docs: Y.Doc[], expectedState?: string, timeoutMs = 15000, label = 'convergence'): Promise<void> {
+export function waitForDocsConverged(
+  docs: Y.Doc[],
+  expectedState?: string,
+  timeoutMs = 15000,
+  label = 'convergence',
+): Promise<void> {
   const isConverged = () => {
     const states = docs.map((doc) => normalizedRichDocument(doc));
     if (expectedState !== undefined) return states.every((state) => state === expectedState);

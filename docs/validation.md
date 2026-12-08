@@ -21,6 +21,8 @@ The curated benchmark reports were subsequently regenerated at clean commit `9b2
 | Bicep compilation | `infra/azure/main.bicep` compiled successfully with Bicep CLI |
 | Bash syntax | Deployment, backup and proxy-check scripts passed `bash -n` |
 | PowerShell syntax | Provisioning script parsed without errors |
+| Standalone deployment smoke | Passed: copied bundle without node_modules, HTTP/WS two-client convergence, disk persistence/restart and bounded production startup |
+| Students subscription planning | Login, allowed-region policy, quota, retail estimate and subscription-level what-if verified; see student cost plan |
 
 Security integration tests exercise production configuration refusal, allowed/forbidden browser Origins, missing demo WS Origin, hidden metrics, route/method handling, invalid names, malformed/oversized/non-JSON bodies, HTTP throttling with spoofed forwarded headers, raw socket capacity, concurrent room admission and frame-size rejection before document load. Existing compatibility/restore tests remain intact. Vitest 4 requires explicitly resetting the module-factory filesystem mock between fault-injection tests.
 
@@ -30,7 +32,7 @@ Linux CI exposed a pre-existing test assumption at a ten-minute history-group bo
 
 ## Not verified by local checks
 
-Azure subscription/quota/pricing, VM provisioning, static IP attachment/handoff, real DNS, certificate issuance/renewal, Internet WSS, managed-disk survival through a real VM reboot, cold backup recovery and public abuse behavior are pending. Nginx runtime validation and ShellCheck are included in the Linux CI job, not claimed as executed on this Windows host. All CI checks must run on the review commit.
+Azure login, Central India quota/policy, a dated retail estimate and a successful what-if are now recorded in [the student cost plan](azure-student-budget.md). Paid VM provisioning, static IP attachment/handoff, real DNS, certificate issuance/renewal, Internet WSS, managed-disk survival through a real VM reboot, cold backup recovery and public abuse behavior remain pending. Nginx runtime validation and ShellCheck run in Linux CI, not on this Windows host. All CI checks must run on the review commit.
 
 The authenticated GitHub account has WRITE access. About edits and enabling private vulnerability reporting returned HTTP 404; the latter setting was read as disabled. Owner/admin action is required for those settings and branch protection. No public release, paid resources, domain changes or OSS application submission have been performed by this verification.
 

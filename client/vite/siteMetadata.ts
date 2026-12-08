@@ -1,7 +1,10 @@
 import type { Plugin } from 'vite';
 
 /** Emit deployment-specific discovery files without inventing a public domain. */
-export function siteMetadata(siteUrl?: string): Plugin {
+export function siteMetadata(
+  siteUrl?: string,
+  release?: { version?: string; buildId?: string; development: boolean },
+): Plugin {
   let origin: string | undefined;
   if (siteUrl) {
     const url = new URL(siteUrl);
@@ -34,6 +37,12 @@ export function siteMetadata(siteUrl?: string): Plugin {
       ];
     },
     generateBundle() {
+      if (release && !release.development)
+        this.emitFile({
+          type: 'asset',
+          fileName: 'release.json',
+          source: JSON.stringify({ ...release, siteUrl: origin ?? null }) + '\n',
+        });
       this.emitFile({
         type: 'asset',
         fileName: 'robots.txt',

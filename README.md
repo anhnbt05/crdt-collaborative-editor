@@ -66,6 +66,7 @@ See [architecture](docs/architecture.md), [compatibility](docs/compatibility.md)
 pnpm --filter tests exec playwright install chromium
 pnpm build
 pnpm test:unit
+pnpm test:deployment
 pnpm test:e2e
 pnpm test:e2e:pwa
 pnpm audit --audit-level low
@@ -104,10 +105,10 @@ Server defaults include a 1 MiB WebSocket message limit, 64 KiB JSON body limit,
 ```bash
 pnpm notices
 pnpm build
-pnpm --filter server start
+pnpm --filter server start:production
 ```
 
-The web build is in `client/dist/`. Deploy static assets behind HTTPS and proxy `/api` and `/collaboration` to the loopback backend. Store `CRDT_DATA_DIR` on a persistent disk. Keep `sw.js` revalidated and preserve old hashed assets while old PWA tabs are running.
+The web build is in `client/dist/` and the standalone backend is `server/dist/server.mjs`. Build/test off the small VM, then deploy the matching artifacts behind HTTPS and proxy `/api` and `/collaboration` to the loopback backend. Store `CRDT_DATA_DIR` on a persistent disk. Keep `sw.js` revalidated and preserve old hashed assets while old PWA tabs are running.
 
 Application release/build identity is independent of protocol/schema and document history. Do not downgrade across incompatible schema or restore-generation changes. [The Azure guide](docs/deployment.md) covers provisioning, TLS, backup verification, rollback and acceptance checks. **Mới dùng Azure?** Bắt đầu với [hướng dẫn tiếng Việt](docs/azure-quickstart.vi.md).
 
