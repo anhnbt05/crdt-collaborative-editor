@@ -26,6 +26,8 @@ Security integration tests exercise production configuration refusal, allowed/fo
 
 The browser fixtures redirect the same-origin `/collaboration` endpoint through a shared helper to each test's isolated server. The standard browser server uses a temporary data directory, and CI refuses reuse of an already-running service. Preview end/home keyboard scrolling is handled by the existing sandbox host listener; no script permission was added to the preview.
 
+Linux CI exposed a pre-existing test assumption at a ten-minute history-group boundary. Snapshot selection now uses immutable IDs and explicitly opens collapsed groups. The restore scenario forces its original snapshot into an older presentation group to cover this case deterministically, preserving real server content, stale-approval rejection and restore-generation assertions.
+
 ## Not verified by local checks
 
 Azure subscription/quota/pricing, VM provisioning, static IP attachment/handoff, real DNS, certificate issuance/renewal, Internet WSS, managed-disk survival through a real VM reboot, cold backup recovery and public abuse behavior are pending. Nginx runtime validation and ShellCheck are included in the Linux CI job, not claimed as executed on this Windows host. All CI checks must run on the review commit.

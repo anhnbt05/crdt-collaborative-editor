@@ -2,6 +2,7 @@
  * Playwright E2E Tests — Collaborative Rich-Text Editor
  */
 import { test, expect, Page } from '@playwright/test';
+import { selectHistoryVersion } from './helpers/history';
 import { readFile } from 'node:fs/promises';
 
 const BASE_URL = 'http://127.0.0.1:5173';
@@ -366,14 +367,14 @@ test.describe('Collaborative Editing E2E', () => {
       const response = await author.request.get(historyUrl);
       return (await response.json() as unknown[]).length;
     }, { timeout: 10000 }).toBeGreaterThan(0);
+    const [original] = await (await author.request.get(historyUrl)).json() as Array<{ id: string }>;
 
     await author.locator('.tiptap-editor').click();
     await author.keyboard.type(' newer');
     await expect.poll(() => getEditorContent(observer)).toContain('newer');
 
     await author.getByRole('button', { name: 'Lịch sử phiên bản' }).click();
-    await expect(author.locator('.history-version').last()).toBeVisible();
-    await author.locator('.history-version').last().click();
+    await selectHistoryVersion(author.getByRole('dialog', { name: 'Lịch sử phiên bản' }), original.id);
     await expect(author.frameLocator('.history-preview iframe').locator('body')).toContainText('Original content');
     await author.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
     await author.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
@@ -456,11 +457,13 @@ test.describe('Collaborative Editing E2E', () => {
     await author.locator('.tiptap-editor').click();
     await author.keyboard.type('Shared font');
 
-    const historyCount = async () => {
+    const history = async () => {
       const response = await author.request.get(`${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`);
-      return (await response.json() as unknown[]).length;
+      return await response.json() as Array<{ id: string }>;
     };
+    const historyCount = async () => (await history()).length;
     await expect.poll(historyCount, { timeout: 15000 }).toBe(1);
+    const [original] = await history();
 
     await author.getByRole('button', { name: 'Chọn phông chữ tài liệu' }).click();
     await author.getByRole('option', { name: /Spectral/i }).click();
@@ -482,7 +485,7 @@ test.describe('Collaborative Editing E2E', () => {
     });
     expect(loadedFonts.length).toBeGreaterThan(0);
     expect(loadedFonts.every((status) => status === 'loaded')).toBe(true);
-    await panel.locator('.history-version').last().click();
+    await selectHistoryVersion(panel, original.id);
     await expect.poll(() => panel.frameLocator('iframe').locator('body')
       .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).not.toContain('spectral');
     await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
@@ -727,9 +730,8 @@ test.describe('Collaborative Editing E2E', () => {
 
     await page.getByRole('button', { name: 'Lịch sử phiên bản' }).click();
     const panel = page.getByRole('dialog', { name: 'Lịch sử phiên bản' });
-    await expect(panel.locator('.history-group-trigger')).toHaveCount(1);
-    await expect(panel.locator('.history-version')).toHaveCount(2);
-    await panel.locator('.history-version').last().click();
+    await expect(panel.locator('.history-count')).toHaveText('2');
+    await selectHistoryVersion(panel, first.id);
     await expect(panel.frameLocator('iframe').locator('body')).toContainText('Phiên bản đầu');
     await expect(panel.frameLocator('iframe').locator('body')).not.toContainText('nội dung mới');
     await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
