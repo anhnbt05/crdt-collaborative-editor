@@ -76,7 +76,7 @@ The deploy script does not replace the unit, environment or Nginx configuration 
 
 Verify the real DNS A record first, including any unwanted AAAA record. If using a DNS proxy/CDN, validate origin and WebSocket support with its operator.
 
-Bootstrap a small port-80 Nginx site for the actual hostname with `location /.well-known/acme-challenge/ { root /var/www/html; }` and all other requests returning 503. Do not enable the supplied TLS config until a certificate exists. Then obtain the certificate:
+Bootstrap a small port-80 Nginx site for the actual hostname with `location /.well-known/acme-challenge/ { root /var/www/html; }` and all other requests returning 503. Set `server_names_hash_bucket_size 128;` once at HTTP scope for long protected Azure hostnames (the supplied final site already includes it). Run `nginx -t` before reloading. Do not enable the supplied TLS config until a certificate exists. Then obtain the certificate:
 
 ```bash
 sudo certbot certonly --webroot -w /var/www/html -d <actual-hostname>
