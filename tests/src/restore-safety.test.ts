@@ -26,7 +26,7 @@ afterEach(async () => {
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'crdt-restore-safety-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
-  const runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  const runtime = createServer({ auth: { required: false }, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
   runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
   await runtime.server.listen();
   cleanup.push(() => runtime.server.destroy());
@@ -203,7 +203,7 @@ it('validates preconditions for an unloaded document and can restore it through 
   const { server, directory, provider, id } = await fixture();
   provider.destroy();
   await server.destroy();
-  const restarted = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  const restarted = createServer({ auth: { required: false }, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
   await restarted.server.listen();
   cleanup.push(() => restarted.server.destroy());
   const base = restarted.server.httpURL;
@@ -233,7 +233,7 @@ it('rejects a pre-restore offline replica before it can sync after a server rest
   const response = await restore(selected.precondition);
   expect(response.ok).toBe(true);
   await server.destroy();
-  const restarted = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  const restarted = createServer({ auth: { required: false }, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
   restarted.server.configure({ unloadImmediately: false });
   await restarted.server.listen();
   cleanup.push(() => restarted.server.destroy());

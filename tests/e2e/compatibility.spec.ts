@@ -10,7 +10,7 @@ let Y: typeof import('yjs');
 test.beforeAll(async () => {
   Y = await import('yjs');
   directory = await mkdtemp(join(tmpdir(), 'crdt-browser-compatibility-'));
-  runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  runtime = createServer({ auth: { required: false }, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
   runtime.server.configure({ unloadImmediately: false });
   await runtime.server.listen();
 });

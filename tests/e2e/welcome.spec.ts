@@ -105,6 +105,7 @@ test('mobile alignment picker supports selection, keyboard navigation and short 
 });
 
 test('long names remain readable in the document menu and a saved draft opens offline from welcome', async ({ page, context }) => {
+  await page.route('**/api/auth/me**', (route) => route.fulfill({ json: { enabled: false, authenticated: false } }));
   await page.setViewportSize({ width: 320, height: 640 });
   const title = 'Tên tài liệu rất dài với tiếng Việt & emoji 👩‍💻 '.repeat(2).slice(0, 80);
   await page.goto('/');

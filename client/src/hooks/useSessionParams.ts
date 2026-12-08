@@ -70,9 +70,6 @@ export function useSessionParams() {
       const url = new URL(window.location.href);
       if (trimmed) url.searchParams.set('doc', trimmed);
       else url.searchParams.delete('doc');
-      if (!url.searchParams.get('user')) {
-        url.searchParams.set('user', userName);
-      }
       window.history.pushState({}, '', url.toString());
       setDocName(trimmed);
     },
@@ -81,8 +78,9 @@ export function useSessionParams() {
 
   const buildShareUrl = useCallback(() => {
     const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
     url.searchParams.set('doc', docName);
-    url.searchParams.delete('user');
     return url.toString();
   }, [docName]);
 

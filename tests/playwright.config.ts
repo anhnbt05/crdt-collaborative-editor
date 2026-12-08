@@ -13,7 +13,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'node node_modules/tsx/dist/cli.mjs src/index.ts',
+      command: 'node node_modules/tsx/dist/cli.mjs ../tests/fixtures/legacyServer.ts',
       cwd: '../server',
       url: 'http://127.0.0.1:1234',
       timeout: 20000,

@@ -16,7 +16,7 @@ let seedService: VersionHistoryService;
 test.beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'crdt-browser-metadata-'));
   seedService = new VersionHistoryService(new FileDocumentPersistence(directory), new FileHistoryStore(join(directory, 'history')));
-  runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  runtime = createServer({ auth: { required: false }, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
   runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
   await runtime.server.listen();
 });

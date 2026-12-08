@@ -5,10 +5,11 @@ import { parseDocumentInput } from '../utils/documentName';
 interface DocumentActionsProps {
   docName: string;
   initialMode: 'create' | 'open';
-  onOpen: (name: string) => void;
+  onOpen: (name: string) => void | Promise<void>;
+  onCreate?: (name: string) => void | Promise<void>;
 }
 
-export default function DocumentActions({ docName, initialMode, onOpen }: DocumentActionsProps) {
+export default function DocumentActions({ docName, initialMode, onOpen, onCreate }: DocumentActionsProps) {
   const [mode, setMode] = useState(initialMode);
   const [title, setTitle] = useState('');
   const [reference, setReference] = useState(docName);
@@ -17,12 +18,12 @@ export default function DocumentActions({ docName, initialMode, onOpen }: Docume
   const id = useId();
   const creating = mode === 'create';
   const value = creating ? title : reference;
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!value.trim()) return;
     try {
       const name = creating ? title.trim() + '~' + crypto.randomUUID() : parseDocumentInput(reference, window.location.origin);
-      onOpen(name);
+      await (creating ? onCreate ?? onOpen : onOpen)(name);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Không mở được tài liệu. Hãy thử lại.');
     }
@@ -43,7 +44,7 @@ export default function DocumentActions({ docName, initialMode, onOpen }: Docume
           aria-describedby={id + '-help'} aria-invalid={Boolean(error)} />
         <p id={id + '-help'}>{creating
           ? 'Tài liệu mới có liên kết riêng, kể cả khi trùng tên.'
-          : 'Dán liên kết cộng tác hoặc nhập mã đầy đủ. Tài liệu cũ có thể mở bằng tên. Mã chưa tồn tại sẽ mở một tài liệu trống.'}</p>
+          : 'Dán liên kết cộng tác hoặc nhập mã đầy đủ của tài liệu bạn được cấp quyền truy cập.'}</p>
         {error && <p className="document-action-error" role="alert">{error}</p>}
         <button type="submit" className="inline-edit-submit" disabled={!value.trim()}>
           {creating ? <Plus size={16} aria-hidden="true" /> : <ArrowRight size={16} aria-hidden="true" />}

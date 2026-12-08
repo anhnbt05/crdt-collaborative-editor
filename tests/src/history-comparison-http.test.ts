@@ -28,7 +28,7 @@ it('compares actual WS-accepted live, excludes an offline replica, stays readonl
   await service.save('doc', seeded);
   seeded.destroy();
   const id = (await history.list('doc'))[0].id;
-  const runtime = createServer({ port: 0, dataDirectory: directory, persistence, quiet: true, stopOnSignals: false });
+  const runtime = createServer({ auth: { required: false }, port: 0, dataDirectory: directory, persistence, quiet: true, stopOnSignals: false });
   runtime.server.configure({ debounce: 100000, maxDebounce: 100000, unloadImmediately: false });
   await runtime.server.listen();
   cleanup.push(() => runtime.server.destroy());

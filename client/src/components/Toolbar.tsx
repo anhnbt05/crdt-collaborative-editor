@@ -32,6 +32,7 @@ interface ToolbarProps {
   historyOpen?: boolean;
   onToggleHistory?: () => void;
   onExportMarkdown?: () => void;
+  readOnly?: boolean;
 }
 
 export default function Toolbar({
@@ -43,6 +44,7 @@ export default function Toolbar({
   historyOpen = false,
   onToggleHistory,
   onExportMarkdown,
+  readOnly = false,
 }: ToolbarProps) {
   const state = useToolbarState(editor);
   const { open, setOpen, containerRef, popoverRef } = useDismissiblePopover();
@@ -56,7 +58,7 @@ export default function Toolbar({
 
   return (
     <div className="toolbar" role="toolbar" aria-label="Công cụ định dạng văn bản">
-      <div className="toolbar-group toolbar-group-main">
+      {!readOnly && <div className="toolbar-group toolbar-group-main">
         <div className="toolbar-row toolbar-row-typography">
           <div className="toolbar-cluster toolbar-cluster-font">
             <FontPicker fontId={fontId} onChange={onFontChange} />
@@ -159,7 +161,7 @@ export default function Toolbar({
             </ToolbarButton>
           </div>
         </div>
-      </div>
+      </div>}
 
       <div className="toolbar-more-wrapper" ref={containerRef}>
         <ToolbarButton
@@ -194,7 +196,7 @@ export default function Toolbar({
             <div className="toolbar-cluster">
               <ToolbarButton
                 onClick={() => editor.chain().focus().undo().run()}
-                disabled={!canUndo}
+                disabled={readOnly || !canUndo}
                 title="Hoàn tác (Ctrl+Z)"
                 label="Hoàn tác"
               >
@@ -203,7 +205,7 @@ export default function Toolbar({
               </ToolbarButton>
               <ToolbarButton
                 onClick={() => editor.chain().focus().redo().run()}
-                disabled={!canRedo}
+                disabled={readOnly || !canRedo}
                 title="Làm lại (Ctrl+Y / Ctrl+Shift+Z)"
                 label="Làm lại"
               >

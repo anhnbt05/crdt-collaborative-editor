@@ -19,7 +19,7 @@ export async function readMetrics(url: string): Promise<WireMetrics> {
 
 export async function startBenchmarkServer(): Promise<{ url: string; stop: () => Promise<void> }> {
   const directory = mkdtempSync(join(tmpdir(), 'crdt-benchmark-'));
-  const child = spawn(process.execPath, [join(serverRoot, 'node_modules/tsx/dist/cli.mjs'), 'src/index.ts'], {
+  const child = spawn(process.execPath, [join(serverRoot, 'node_modules/tsx/dist/cli.mjs'), '../tests/fixtures/legacyServer.ts'], {
     cwd: serverRoot,
     env: { ...process.env, CRDT_PORT: '0', CRDT_ADDRESS: '127.0.0.1', CRDT_DATA_DIR: directory },
     stdio: ['ignore', 'pipe', 'pipe'],

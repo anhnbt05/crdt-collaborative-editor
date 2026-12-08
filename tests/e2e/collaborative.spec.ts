@@ -226,7 +226,7 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
 
     await page.locator('.doc-switcher-trigger').click();
-    await expect(page.getByText('Nhập tên tài liệu cần mở', { exact: false })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu', exact: true })).toBeVisible();
     await page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu', exact: true }).fill('   ');
     await expect(page.getByRole('button', { name: 'Mở tài liệu', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Tạo tài liệu mới', exact: true }).click();
