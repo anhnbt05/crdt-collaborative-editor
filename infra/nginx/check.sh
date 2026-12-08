@@ -10,6 +10,8 @@ sed 's/SYNCWRITE_HOST/syncwrite.test/g' "$directory/security-headers.conf" > "$w
   printf 'pid %s/nginx.pid;\nerror_log %s/error.log;\nevents {}\nhttp {\naccess_log off;\n' "$work" "$work"
   cat "$directory/log-format.conf"
   sed -e 's/SYNCWRITE_HOST/syncwrite.test/g' \
+    -e 's/listen 80/listen 18080/g' \
+    -e 's/listen 443/listen 18443/g' \
     -e "s|/etc/letsencrypt/live/syncwrite.test/fullchain.pem|$work/cert.pem|g" \
     -e "s|/etc/letsencrypt/live/syncwrite.test/privkey.pem|$work/key.pem|g" \
     -e "s|/etc/nginx/snippets/syncwrite-security.conf|$work/security.conf|g" \
