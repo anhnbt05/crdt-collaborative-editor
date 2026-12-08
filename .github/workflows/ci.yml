@@ -194,7 +194,8 @@ jobs:
           [[ $(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' syncwrite:ci) == "$GITHUB_SHA" ]]
           docker tag syncwrite:ci "$image:sha-$GITHUB_SHA"
           docker push "$image:sha-$GITHUB_SHA"
-          reference=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image:sha-$GITHUB_SHA")
+          references=$(docker image inspect --format '{{json .RepoDigests}}' "$image:sha-$GITHUB_SHA")
+          reference=$(jq -er --arg prefix "$image@" '[.[] | select(startswith($prefix))] | if length == 1 then .[0] else error("Ambiguous registry digest") end' <<< "$references")
           digest=${reference#*@}
           [[ $reference == "$image@"* && $digest =~ ^sha256:[a-f0-9]{64}$ ]]
           echo "image=$image" >> "$GITHUB_OUTPUT"

@@ -55,11 +55,12 @@ if [[ -e $release ]]; then
     echo 'An immutable release already exists with different contents.' >&2; exit 1;
   }
 else
-  install -d -m 0755 "$release"
-  cp -a "$work/client" "$work/server" "$work/LICENSE" "$release/"
-  printf '%s\n' "$image" > "$release/.image-reference"
-  chown -R root:root "$release"
-  chmod -R a+rX "$release"
+  install -d -m 0755 "$work/release"
+  mv "$work/client" "$work/server" "$work/LICENSE" "$work/release/"
+  printf '%s\n' "$image" > "$work/release/.image-reference"
+  chown -R root:root "$work/release"
+  chmod -R a+rX "$work/release"
+  mv -T "$work/release" "$release"
 fi
 cp -a --update=none "$release/client/dist/assets/." /srv/syncwrite/assets/
 

@@ -3,11 +3,11 @@
 load_container_config() {
   local config=/etc/syncwrite/deployment.env
   [[ $EUID -eq 0 ]] || { echo 'Run this operational command as root.' >&2; return 1; }
-  [[ -f $config && ! -L $config && $(stat -c %u "$config") == 0 ]]
+  [[ -f $config && ! -L $config && $(stat -c %u "$config") == 0 ]] || return 1
   [[ $(stat -c %a "$config") == 600 ]] || { echo 'deployment.env must be root-owned, mode 0600.' >&2; return 1; }
   # shellcheck disable=SC1090
-  source "$config"
-  [[ $SYNCWRITE_HOST =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && $SYNCWRITE_HOST == *.* ]]
+  source "$config" || return 1
+  [[ $SYNCWRITE_HOST =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && $SYNCWRITE_HOST == *.* ]] || return 1
   [[ $IMAGE_REPOSITORY =~ ^ghcr\.io/[a-z0-9_-]+/[a-z0-9._-]+$ ]]
 }
 
@@ -32,7 +32,7 @@ restore_deployment_state() {
   [[ $release =~ ^/opt/syncwrite/releases/[a-f0-9]{40}$ && -d $release ]] || return 1
   [[ -f $state/previous.service ]] || return 1
   if [[ -f $state/previous.image ]]; then validate_image_reference "$(cat "$state/previous.image")" || return 1; fi
-  systemctl stop syncwrite || true
+  systemctl stop syncwrite || return 1
   install -m 0644 "$state/previous.service" /etc/systemd/system/syncwrite.service || return 1
   if [[ -f $state/previous.image ]]; then
     install -m 0600 "$state/previous.image" /etc/syncwrite/image-reference || return 1
