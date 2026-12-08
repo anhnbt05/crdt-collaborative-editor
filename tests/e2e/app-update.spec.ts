@@ -1,3 +1,4 @@
+import { useCollaborationServer } from './helpers/collaboration';
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
@@ -85,16 +86,7 @@ test.afterAll(async () => {
 test.beforeEach(() => { activeBuild = builds[0]; });
 
 async function openDocument(page: Page, name: string) {
-  await page.addInitScript((port) => {
-    const NativeWebSocket = window.WebSocket;
-    window.WebSocket = class extends NativeWebSocket {
-      constructor(url: string | URL, protocols?: string | string[]) {
-        const target = new URL(url);
-        if (target.port === '1234') target.port = port;
-        super(target, protocols);
-      }
-    };
-  }, new URL(collaboration.server.webSocketURL).port);
+  await useCollaborationServer(page, collaboration.server.webSocketURL);
   await page.goto(`${origin}/?user=Alice&doc=${name}`);
   await expect(page.locator('.tiptap-editor')).toBeVisible();
   await page.waitForFunction(async () => {

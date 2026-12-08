@@ -1,8 +1,10 @@
 import { createServer } from './createServer';
+import { readSecurityEnvironment } from './security';
 
 const { server, metrics } = createServer({
   port: Number(process.env.CRDT_PORT ?? 1234),
   address: process.env.CRDT_ADDRESS ?? '127.0.0.1',
+  security: readSecurityEnvironment(),
 });
 
 const metricsTimer = setInterval(() => {
@@ -18,7 +20,7 @@ process.once('SIGINT', stopMetrics);
 process.once('SIGTERM', stopMetrics);
 process.once('SIGQUIT', stopMetrics);
 
-server.listen().then(() => {
+server.listen(null, null, { maxPayload: 1024 * 1024, perMessageDeflate: false }).then(() => {
   console.log(`Hocuspocus server running on ${server.webSocketURL}`);
   console.log('Transport metrics logging every 30 seconds');
 });

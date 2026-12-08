@@ -1,3 +1,4 @@
+import { useCollaborationServer } from './helpers/collaboration';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -26,16 +27,7 @@ test.afterAll(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 test.beforeEach(async ({ context }) => {
-  await context.addInitScript((port) => {
-    const Native = window.WebSocket;
-    window.WebSocket = class extends Native {
-      constructor(url: string | URL, protocols?: string | string[]) {
-        const target = new URL(url);
-        if (target.port === '1234') target.port = port;
-        super(target, protocols);
-      }
-    };
-  }, new URL(runtime.server.webSocketURL).port);
+  await useCollaborationServer(context, runtime.server.webSocketURL);
   await context.route('**/api/history**', async (route) => {
     const target = new URL(route.request().url());
     const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });

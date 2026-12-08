@@ -19,6 +19,8 @@ vi.mock('node:fs/promises', async (original) => {
 const cleanup: Array<() => Promise<unknown> | void> = [];
 afterEach(async () => {
   vi.restoreAllMocks();
+  // Vitest 4 does not reset module-factory vi.fn implementations via restoreAllMocks.
+  vi.mocked(io.rename).mockReset();
   for (const close of cleanup.reverse()) await close();
   cleanup.length = 0;
 });

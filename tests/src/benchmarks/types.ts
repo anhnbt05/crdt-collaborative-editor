@@ -30,6 +30,7 @@ export interface MatrixCase {
 }
 
 export interface BenchmarkMetadata {
+  source: ReturnType<typeof import('./environment').sourceEnvironment>;
   generatedAt: string;
   node: string;
   platform: string;

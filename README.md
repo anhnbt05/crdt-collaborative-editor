@@ -1,95 +1,120 @@
 # SyncWrite
 
-Trình soạn thảo văn bản cộng tác thời gian thực, hỗ trợ chỉnh sửa offline và đồng bộ khi kết nối trở lại. Dự án sử dụng Yjs CRDT để nghiên cứu tính hội tụ và chi phí đồng bộ khi nhiều người cùng chỉnh sửa tài liệu.
+A local-first collaborative rich-text editor built with React, Tiptap/ProseMirror, Yjs and Hocuspocus. Write together in real time, keep drafts in IndexedDB, and reconnect after editing offline.
 
-## Chức năng
+Developed for **SE400 — CRDT and Local-First Architecture for Real-Time Collaborative Editing**. The upcoming release is **v0.1.0**; no public demo or published release has been verified yet.
 
-- Soạn thảo rich text: tiêu đề, danh sách, căn lề, phông chữ và cỡ chữ.
-- Cộng tác qua WebSocket, hiển thị con trỏ và trạng thái người tham gia.
-- Lưu nội dung vào IndexedDB, tiếp tục chỉnh sửa khi mất kết nối.
-- Hoàn tác thao tác cá nhân; xem trước và khôi phục lịch sử phiên bản.
-- So sánh chỉ đọc theo khối giữa hai phiên bản hoặc với live trên server; giữ kết quả cố định và báo khi có thay đổi mới. Xem [hợp đồng so sánh](docs/history-comparison.md).
-- Mục lục tài liệu, xuất Markdown, giao diện responsive và PWA hỗ trợ tải lại offline.
-- Kiểm tra tương thích protocol/schema; cách ly và sao lưu đầy đủ bản nháp không tương thích.
-- Khôi phục có xác nhận và kiểm tra thay đổi đồng thời; giữ riêng bản nháp offline thuộc mốc trước restore.
+![SyncWrite welcome screen with document creation and collaboration options](docs/images/welcome.png)
 
-## Chạy dự án
+[View the editor screenshot](docs/images/editor.png). Screenshots use isolated local sample data.
 
-Sử dụng Node.js 22 và pnpm 10.34.1. Phiên bản pnpm được khai báo trong `package.json`.
+> **Sandbox only:** participant names are display labels, not authenticated identities. Anyone who knows a document identifier can read, edit, change history metadata and restore that document. Use sample data only. Do not enter personal, confidential or regulated information.
+
+## Features
+
+- Rich text: headings, lists, alignment, document fonts, font size and personal undo/redo.
+- Real-time editing, collaborator cursors and connection status.
+- Local drafts that survive reload and offline editing, with explicit synchronization status.
+- Historical snapshots, named and pinned versions, isolated previews and block-level comparison.
+- Restore with live-state preconditions and restore generations, preserving incompatible or pre-restore offline drafts separately.
+- Responsive interface, document outline, Markdown export and installable PWA.
+- User-controlled PWA updates after local persistence; updating one tab leaves other tabs running.
+- Reproducible convergence, content-quality and WebSocket scale experiments.
+
+## Quick start
+
+Use **Node.js 22** (minimum 22.14.0) and **pnpm 10.34.1**. Use a current patched Node 22 release for deployment; `.nvmrc` records the tested baseline.
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Client chạy tại `http://127.0.0.1:5173`, server tại `127.0.0.1:1234`. Vite chuyển tiếp các request `/api` đến server.
-
-Mở hai tab với cùng tham số `doc` để thử cộng tác:
+Open <http://127.0.0.1:5173>. Create a document and share its link, or try two tabs with the same document identifier:
 
 ```text
-http://127.0.0.1:5173/?user=Alice&doc=demo
-http://127.0.0.1:5173/?user=Bob&doc=demo
+http://127.0.0.1:5173/?user=Alice&doc=sample
+http://127.0.0.1:5173/?user=Bob&doc=sample
 ```
 
-Có thể chạy riêng từng dịch vụ bằng `pnpm dev:client` và `pnpm dev:server`.
+`pnpm dev:client` and `pnpm dev:server` start each service separately. The backend binds to `127.0.0.1:1234`. Vite proxies both `/api` and the `/collaboration` WebSocket endpoint; do not expose either development server to the Internet.
 
-## Kiến trúc
+## Architecture
 
-Client dùng React và Tiptap/ProseMirror để soạn thảo trên một bản sao `Y.Doc`. Thay đổi được lưu cục bộ qua `y-indexeddb` và trao đổi với các client khác qua Hocuspocus. Server lưu trạng thái Yjs và lịch sử phiên bản xuống hệ thống tệp.
-
-```text
-client/     Giao diện, editor, hooks, theme và cấu hình PWA
-server/     Đồng bộ WebSocket, lưu trữ tài liệu và API lịch sử
-shared/     Hợp đồng tương thích dùng chung giữa client và server
-tests/      Unit tests, property-based tests, E2E và benchmark
+```mermaid
+flowchart LR
+  Browser[React + Tiptap / Y.Doc] <-->|local persistence| IDB[(IndexedDB)]
+  Browser <-->|HTTPS / WSS, same origin| Proxy[Nginx]
+  Proxy --> Static[Static client build]
+  Proxy <-->|loopback only| Server[Hocuspocus + history services]
+  Server --> Disk[(Managed disk: state, contracts, snapshots)]
 ```
 
-Mặc định, dữ liệu server nằm trong `server/data/`; lịch sử nằm trong thư mục `history/` bên dưới và giữ tối đa 200 phiên bản không ghim cùng 20 bản ghim cho mỗi tài liệu. Có thể [đặt tên và ghim phiên bản](docs/history-metadata.md) để tìm lại bản quan trọng; đặt tên đơn thuần không bảo vệ bản khỏi dọn lịch sử.
+| Directory | Responsibility |
+| --- | --- |
+| `client/` | Editor, reusable UI components, hooks, local drafts and PWA |
+| `server/` | Transport boundary, resource controls, persistence and history services |
+| `shared/` | Protocol/schema, history metadata and comparison contracts |
+| `tests/` | Unit/property tests, real browser tests and benchmarks |
+| `infra/` | Azure Bicep, Nginx, systemd, deployment and backup scripts |
 
-## Kiểm thử
+See [architecture](docs/architecture.md), [compatibility](docs/compatibility.md), [restore safety](docs/restore-safety.md), [history metadata](docs/history-metadata.md) and [comparison](docs/history-comparison.md). Domain vocabulary is in [GLOSSARY.md](GLOSSARY.md).
 
-Cài Chromium cho bộ test E2E:
+## Verification
 
 ```bash
 pnpm --filter tests exec playwright install chromium
+pnpm build
+pnpm test:unit
+pnpm test:e2e
+pnpm test:e2e:pwa
+pnpm audit --audit-level low
 ```
 
-| Lệnh | Mục đích |
-| --- | --- |
-| `pnpm test:unit` | Kiểm tra hội tụ CRDT, lưu trữ, lịch sử và các trường hợp sinh ngẫu nhiên |
-| `pnpm test:e2e` | Kiểm tra cộng tác nhiều tab, offline, định dạng, lịch sử và responsive |
-| `pnpm test:e2e:pwa` | Build hai bản production và kiểm tra cập nhật PWA, offline và nhiều tab với service worker thật |
-| `pnpm test:benchmark` | Đo độ trễ, lưu lượng đồng bộ và khả năng hội tụ qua WebSocket |
-| `pnpm test:benchmark:scale` | Đo tải với 10, 50 và 100 client đồng thời |
-
-Benchmark xuất báo cáo JSON và Markdown vào `tests/reports/`. Kết quả phản ánh môi trường chạy thử, không bao gồm chi phí render trình duyệt hoặc mạng phân tán theo địa lý.
-
-## Cấu hình
-
-| Biến môi trường | Mặc định | Ý nghĩa |
-| --- | --- | --- |
-| `CRDT_ADDRESS` | `127.0.0.1` | Địa chỉ server lắng nghe |
-| `CRDT_PORT` | `1234` | Cổng HTTP và WebSocket |
-| `CRDT_DATA_DIR` | `data` | Thư mục dữ liệu, tương đối với thư mục chạy server |
-| `VITE_COLLABORATION_URL` | `ws(s)://<client-host>:1234` | Địa chỉ WebSocket dùng bởi client |
-
-Biến `VITE_COLLABORATION_URL` được đọc khi khởi động Vite hoặc build client. Khi đổi cổng server, cần cập nhật cả địa chỉ WebSocket và đích proxy `/api` trong `client/vite.config.ts` khi chạy development.
-
-## Build và triển khai
+Linux runners need `playwright install --with-deps chromium`; browser zoom checks use a headed browser and run under `xvfb-run -a` in CI. Browser reports are written to `tests/playwright-report/`, and failure traces to `tests/test-results/`.
 
 ```bash
+pnpm test:benchmark
+pnpm test:benchmark:scale
+```
+
+Run load experiments only on an isolated environment you control. Raw JSON and Markdown go to `tests/reports/`. Read [benchmark methodology and results](docs/benchmarks.md); loopback measurements are not production guarantees or evidence of a new CRDT algorithm.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CRDT_ADDRESS` | `127.0.0.1` | Backend bind address |
+| `CRDT_PORT` | `1234` | Backend HTTP/WebSocket port |
+| `CRDT_DATA_DIR` | `data` relative to server working directory | Persistent state, contracts and history |
+| `CRDT_PUBLIC_DEMO` | `false` | Explicitly acknowledge anonymous sandbox deployment |
+| `CRDT_ALLOWED_ORIGINS` | local browser origins in development | Comma-separated exact browser origins |
+| `VITE_COLLABORATION_URL` | `ws(s)://<current-host>/collaboration` | Optional build-time transport override |
+| `SITE_URL` | unset | Build-time public HTTPS origin for canonical, social URL and sitemap |
+| `APP_BUILD_ID` | Git commit plus `-dirty` when modified | Build identity shown in the application |
+
+Use [client](client/.env.example) and [server](server/.env.example) examples. The backend does not automatically load `.env`; export variables or use systemd's environment file. Never put secrets in `VITE_*`: those values are public browser code.
+
+Production startup requires `CRDT_PUBLIC_DEMO=true` and explicit HTTPS allowed origins. This is an acknowledgment of sandbox limitations, **not authentication or authorization**. Private documents require an identity provider and document-level permissions applied consistently to WebSocket and every history endpoint before deployment.
+
+Server defaults include a 1 MiB WebSocket message limit, 64 KiB JSON body limit, connection/message/request limits and 100 demo-room reservations (including persisted rooms). In demo mode `/api/metrics` is hidden. See [security scope](SECURITY.md) for residual risks and [deployment](docs/deployment.md) for proxy limits.
+
+## Build and deployment
+
+```bash
+pnpm notices
 pnpm build
 pnpm --filter server start
 ```
 
-Lệnh build kiểm tra TypeScript và tạo ứng dụng web trong `client/dist/`. Phục vụ thư mục này qua HTTPS, chuyển tiếp `/api` đến server và cấu hình địa chỉ WebSocket phù hợp. Service worker precache ứng dụng và font để hỗ trợ tải lại offline sau lần truy cập đầu tiên.
+The web build is in `client/dist/`. Deploy static assets behind HTTPS and proxy `/api` and `/collaboration` to the loopback backend. Store `CRDT_DATA_DIR` on a persistent disk. Keep `sw.js` revalidated and preserve old hashed assets while old PWA tabs are running.
 
-Font `.woff` và `.woff2` cần header `Access-Control-Allow-Origin: *` để tải trong iframe xem trước lịch sử. Vite dev và preview đã cấu hình header này.
+Application release/build identity is independent of protocol/schema and document history. Do not downgrade across incompatible schema or restore-generation changes. [The Azure guide](docs/deployment.md) covers provisioning, TLS, backup verification, rollback and acceptance checks. **Mới dùng Azure?** Bắt đầu với [hướng dẫn tiếng Việt](docs/azure-quickstart.vi.md).
 
-Nhấn logo để xem và sao chép phiên bản ứng dụng. Release lấy từ `client/package.json`; mã build lấy từ Git commit khi build (thêm `-dirty` nếu còn thay đổi chưa commit), hoặc biến `APP_BUILD_ID` do CI cung cấp. Nếu build từ source không có Git và không cung cấp mã build, giao diện ghi `Không xác định`. Development được đánh dấu riêng. Thông tin này nằm trong artifact, khác với phiên bản nội dung trong lịch sử tài liệu.
+## Open source
 
-PWA thông báo khi có bản mới và chỉ tải lại sau khi người dùng chọn **Cập nhật** và bản nháp đã được ghi vào IndexedDB. **Để sau** giữ phiên hiện tại; có thể mở lại từ logo có chấm thông báo. Một tab cập nhật không tự tải lại các tab khác. Kiểm tra bản mới diễn ra mỗi phút và khi cửa sổ được focus/kết nối lại. Server phục vụ `sw.js` nên dùng `Cache-Control: no-cache` để trình duyệt phát hiện bản mới; giữ các asset có hash của bản cũ trong lúc còn tab cũ đang mở.
+Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities using [SECURITY.md](SECURITY.md), not public issues. See [CHANGELOG.md](CHANGELOG.md) and the [release/deployment roadmap](docs/oss-roadmap.md) for the actual remaining gates.
 
-Server kiểm tra protocol/schema và mốc restore trước khi nhận thay đổi, độc lập với release/build của ứng dụng. Protocol 2 yêu cầu app mới; bản nháp cũ chưa biết mốc được giữ riêng và có thể tải sao lưu Yjs đầy đủ. Xem [hợp đồng tương thích và rollout](docs/compatibility.md) và [chính sách khôi phục an toàn](docs/restore-safety.md) trước khi triển khai.
+SyncWrite is [MIT licensed](LICENSE). Dependencies retain their own licenses, including SIL OFL for bundled fonts. Run `pnpm notices` after dependency updates; distributed builds include [third-party notices](client/public/third-party-notices.txt). See [upstream license provenance](third-party/README.md).
 
-Tên người tham gia phục vụ hiển thị và ghi nhận tác giả, chưa phải cơ chế xác thực. Định dạng căn lề được giữ trong tài liệu và lịch sử nhưng không được xuất sang Markdown.
+Limitations: no authenticated document access, no end-to-end encryption, one backend instance with filesystem persistence, no automatic demo-data expiry, and no detailed formatting diff. Markdown export does not retain paragraph alignment. Browser-local drafts are not an off-device backup.

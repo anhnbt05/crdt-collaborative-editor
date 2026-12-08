@@ -1,0 +1,33 @@
+# Local verification record
+
+Recorded on **2026-12-08** for the production/OSS preparation change. Platform: Windows x64, Node v22.14.0, pnpm 10.34.1. Source was a modified checkout based on `b787cde605b05a059fab833bc7abe3c93ec60709`; these results are not a published-release or Azure acceptance report.
+
+| Check | Actual result |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | Passed |
+| `pnpm build` | Passed: server/client type checks, Vite build and PWA service worker |
+| Tests TypeScript (`pnpm --filter tests exec tsc --noEmit`) | Passed |
+| `pnpm test:unit` | 18 files; 124 passed, 2 pre-existing benchmark tests skipped |
+| `pnpm test:e2e` | 74 passed, Chromium; responsive and 120%/200% headed zoom included |
+| `pnpm test:e2e:pwa` | 5 passed with real production builds/service workers |
+| `pnpm test:benchmark` | Completed; 15 measured convergence trials and 15 quality cases passed |
+| `pnpm test:benchmark:scale` | Completed: 10/50/100 clients, three trials each |
+| `pnpm audit --audit-level low` | No known vulnerabilities reported after upgrades/overrides |
+| `pnpm notices` | Generated full production dependency notices, including bundled font license texts |
+| Gitleaks 8.30.1, Git history | 34 commits scanned, no leaks reported |
+| Gitleaks 8.30.1, current tracked/untracked source | Staged source copy scanned with redaction; no leaks reported |
+| Bicep compilation | `infra/azure/main.bicep` compiled successfully with Bicep CLI |
+| Bash syntax | Deployment, backup and proxy-check scripts passed `bash -n` |
+| PowerShell syntax | Provisioning script parsed without errors |
+
+Security integration tests exercise production configuration refusal, allowed/forbidden browser Origins, missing demo WS Origin, hidden metrics, route/method handling, invalid names, malformed/oversized/non-JSON bodies, HTTP throttling with spoofed forwarded headers, raw socket capacity, concurrent room admission and frame-size rejection before document load. Existing compatibility/restore tests remain intact. Vitest 4 requires explicitly resetting the module-factory filesystem mock between fault-injection tests.
+
+The browser fixtures redirect the same-origin `/collaboration` endpoint through a shared helper to each test's isolated server. The standard browser server uses a temporary data directory, and CI refuses reuse of an already-running service. Preview end/home keyboard scrolling is handled by the existing sandbox host listener; no script permission was added to the preview.
+
+## Not verified by local checks
+
+Azure subscription/quota/pricing, VM provisioning, static IP attachment/handoff, real DNS, certificate issuance/renewal, Internet WSS, managed-disk survival through a real VM reboot, cold backup recovery and public abuse behavior are pending. Nginx runtime validation and ShellCheck are included in the Linux CI job, not claimed as executed on this Windows host. All CI checks must run on the review commit.
+
+The authenticated GitHub account has WRITE access. About edits and enabling private vulnerability reporting returned HTTP 404; the latter setting was read as disabled. Owner/admin action is required for those settings and branch protection. No public release, paid resources, domain changes or OSS application submission have been performed by this verification.
+
+Audit and secret scanning are point-in-time tools with detection limits. They do not replace identity/authorization work in issue #12, operational review or a verified recovery drill. See [security scope](../SECURITY.md), [deployment](deployment.md) and [benchmark limitations](benchmarks.md).

@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { fontAssets } from './vite/fontAssets';
 import { appRelease } from './vite/appRelease';
 import { CURRENT_CONTRACT } from '../shared/compatibility';
+import { siteMetadata } from './vite/siteMetadata';
 
 export default defineConfig(({ command }) => ({
   define: {
@@ -13,6 +14,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     fontAssets(),
+    siteMetadata(process.env.SITE_URL),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
@@ -52,7 +54,7 @@ export default defineConfig(({ command }) => ({
         clientsClaim: true,
         skipWaiting: false,
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api(?:\/|$)/],
+        navigateFallbackDenylist: [/^\/(?:api|collaboration|healthz)(?:\/|$)/],
         // Document and user query parameters share the same offline app shell.
         ignoreURLParametersMatching: [/.*/],
       },
@@ -79,8 +81,13 @@ export default defineConfig(({ command }) => ({
     host: '127.0.0.1',
     port: 5173,
     proxy: {
+      '/collaboration': {
+        target: 'ws://127.0.0.1:1234',
+        ws: true,
+        changeOrigin: false,
+      },
       '/api': {
-        target: 'http://localhost:1234',
+        target: 'http://127.0.0.1:1234',
         changeOrigin: true,
       },
     },

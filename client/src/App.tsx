@@ -6,6 +6,7 @@ import Editor from './components/Editor';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import Welcome from './components/Welcome';
 import { getDocumentTitle } from './utils/documentName';
+import DemoNotice from './components/DemoNotice';
 
 function Workspace() {
   const { userId, userName, docName, renameUser, switchDoc, buildShareUrl } = useSessionParams();
@@ -21,6 +22,7 @@ function Workspace() {
   const appUpdate = useAppUpdate(beforeReload);
   useEffect(() => {
     document.title = docName ? getDocumentTitle(docName) + ' · SyncWrite' : 'SyncWrite · Cùng viết, cùng hoàn thành';
+    document.querySelector('meta[name="robots"]')?.setAttribute('content', docName ? 'noindex, nofollow' : 'index, follow');
   }, [docName]);
 
   return (
@@ -35,6 +37,7 @@ function Workspace() {
         appUpdate={appUpdate}
       />
       <main className="app-main">
+        <DemoNotice />
         {docName
           ? <Editor key={docName} userId={userId} userName={userName} docName={docName} onReloadGuardChange={setReloadGuard} appUpdate={appUpdate} />
           : <Welcome onOpen={switchDoc} />}

@@ -1,0 +1,122 @@
+# Azure deployment and recovery
+
+This is a **single-VM sandbox runbook**. Templates and local checks do not prove Azure quota, actual pricing, DNS, TLS, VM stability or recoverable backups. Those checks remain pending until executed against the chosen subscription. For first-time Azure setup, use the [Vietnamese walkthrough](azure-quickstart.vi.md).
+
+## Approve the deployment inputs
+
+Record the subscription, region, resource group, administrator public IPv4, public SSH key, hostname and monthly cost limit. Confirm that the operator may create compute, disks, network interfaces, NSG and a Standard Static IPv4. Review the SKU quota/availability in that region.
+
+The template proposes Ubuntu 24.04, `Standard_B2s`, a 32 GiB Standard SSD OS disk and a separate 32 GiB managed data disk. The data disk uses `deleteOption: Detach` when the VM is removed; deleting the resource group can still delete the disk. Managed disks are not backups.
+
+Use the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/) or [Retail Prices API](https://learn.microsoft.com/rest/api/cost-management/retail-prices/azure-retail-prices) for a dated estimate including VM hours, **both** disks, Standard IPv4, backup storage and network egress. Student credits, tax and discounts depend on the account. Set budget alerts at suitable thresholds; [alerts notify operators](https://learn.microsoft.com/azure/cost-management-billing/costs/cost-mgt-alerts-monitor-usage-spending) and do not by themselves stop resource charges. Review costs before applying.
+
+## Plan and provision
+
+Install Azure CLI, run `az login`, then inspect `az account show`. Generate an SSH key with `ssh-keygen -t ed25519`; only the `.pub` file is used by provisioning. Keep private keys off the repository and chat.
+
+From PowerShell at the repository root (replace the example values):
+
+```powershell
+./infra/azure/provision.ps1 -SubscriptionId '<subscription-id>' -Region '<region>' -SshPublicKeyPath '<path-to-key.pub>' -AdminCidr '<your-public-ip>/32'
+```
+
+The default performs subscription-scope `what-if`; it does not create resources. Inspect the plan, quota, image/SKU availability and dated cost estimate. Once the account owner approves the cost, repeat with `-Apply -EstimatedMonthlyUsd <estimate> -ApprovedMonthlyUsd <approved-limit>`. These flags record the operator's decision, not an enforced Azure spending cap. The script never deletes resources. The Bicep template is reusable; the wrapper additionally rejects a broad SSH source.
+
+NSG exposes only TCP 80/443 publicly and TCP 22 from the approved `/32`. Do not add a rule for 1234. The new VM contains no running app until the remaining steps are completed. Inspect bootstrap with `sudo cloud-init status --wait` and `/var/log/cloud-init-output.log`.
+
+After creation, verify and hand off the **actual** IP:
+
+```bash
+az network public-ip show --resource-group rg-syncwrite --name pip-syncwrite --query '{ip:ipAddress,allocation:publicIPAllocationMethod,sku:sku.name}' --output table
+az vm list-ip-addresses --resource-group rg-syncwrite --name vm-syncwrite --output table
+```
+
+Have the domain owner create the agreed A record pointing to that IP, then return the actual hostname. Do not send a private IP or an example IP. Record values in [the handoff checklist](oss-roadmap.md).
+
+## Mount the managed data disk
+
+Connect through SSH and inspect `lsblk -f`, `findmnt` and the Azure disk LUN mapping. Identify **the new, empty LUN 0 data disk**, not the OS or temporary resource disk. Device naming can differ by VM type; follow [Azure's disk preparation guide](https://learn.microsoft.com/azure/virtual-machines/linux/attach-disk-portal). No script in this repo formats a disk automatically.
+
+Only after verifying the device is new and empty, partition/format it using the Azure guide. Mount it at `/var/lib/syncwrite` using its filesystem UUID in `/etc/fstab`; validate with `sudo mount -a` and `findmnt /var/lib/syncwrite`. Ensure boot does not start the service on an empty OS-directory fallback. The service declares `RequiresMountsFor`; the deploy script also requires this path to be a mount point.
+
+```bash
+sudo chown syncwrite:syncwrite /var/lib/syncwrite
+sudo chmod 0700 /var/lib/syncwrite
+```
+
+Reboot once and verify the mounted disk and permissions before storing any documents.
+
+## Install the backend and release
+
+Work from a clone of the reviewed commit as the non-root administrator. Install the unit and environment configuration:
+
+```bash
+sudo install -m 0644 infra/linux/syncwrite.service /etc/systemd/system/syncwrite.service
+sudo install -m 0640 -o root -g syncwrite infra/linux/server.env.example /etc/syncwrite/server.env
+sudoedit /etc/syncwrite/server.env
+sudo systemctl daemon-reload
+sudo systemctl enable syncwrite
+```
+
+Set `CRDT_ALLOWED_ORIGINS` to the exact `https://<actual-hostname>` and confirm the separate demo-only data directory. Leave `CRDT_ADDRESS=127.0.0.1`. The environment file contains server-side configuration and stays outside release directories.
+
+```bash
+bash infra/linux/deploy.sh <full-verified-40-character-commit-sha> <actual-hostname>
+```
+
+Deployment clones the canonical repository, checks out the exact SHA, installs locked dependencies as a non-root user, audits, regenerates notices, runs unit tests and builds with `SITE_URL` and `APP_BUILD_ID`. Only verified output is copied to a root-owned release directory. A symlink switch activates it; a failing loopback health check returns to the previous release when available. Do not redeploy an existing immutable release path.
+
+The deploy script does not replace the unit, environment or Nginx configuration on every release. Review infrastructure/config changes separately. Browser/PWA checks must pass on the release commit in CI before activation; unit/build checks on the VM are an additional guard.
+
+## TLS and reverse proxy
+
+Verify the real DNS A record first, including any unwanted AAAA record. If using a DNS proxy/CDN, validate origin and WebSocket support with its operator.
+
+Bootstrap a small port-80 Nginx site for the actual hostname with `location /.well-known/acme-challenge/ { root /var/www/html; }` and all other requests returning 503. Do not enable the supplied TLS config until a certificate exists. Then obtain the certificate:
+
+```bash
+sudo certbot certonly --webroot -w /var/www/html -d <actual-hostname>
+```
+
+Render `SYNCWRITE_HOST` in `infra/nginx/syncwrite.conf` and `security-headers.conf` using the verified hostname. Install the rendered site in `/etc/nginx/sites-available/syncwrite`, link it into `sites-enabled`, install the security snippet as `/etc/nginx/snippets/syncwrite-security.conf`, and install `log-format.conf` as `/etc/nginx/conf.d/syncwrite-log-format.conf`. Disable Ubuntu's default site. Do not copy the template's placeholder hostname into a live configuration.
+
+```bash
+sudo nginx -t
+sudo systemctl reload nginx
+sudo certbot renew --dry-run
+```
+
+Enable/verify the Certbot renewal timer. Add a successful-renewal deploy hook that runs `nginx -t` followed by `systemctl reload nginx`, then exercise it. Certificate creation is not evidence that renewals work.
+
+The config redirects HTTP to HTTPS, proxies `/api` and `/collaboration`, disables public metrics and sends CSP, no-referrer and noindex headers where appropriate. API limits are 5 requests/s with a 20-request burst per IP; WebSocket upgrades are 2/s with a 10-request burst and at most 20 simultaneous sockets per IP. The app additionally limits raw connections globally (200), active documents (100), demo room reservations (100), messages (6,000/minute per logical socket) and demo HTTP requests (600/minute shared behind this proxy). Review these defaults against the actual classroom/demo workload.
+
+`sw.js` and app navigation revalidate. Hashed assets are copied into `/srv/syncwrite/assets` and retained across releases. Font responses include CORS headers for preview frames. Keep stale assets while old tabs may still request them; monitor disk usage and define an operational retention window. Never cache API responses or route them into the PWA fallback.
+
+## Acceptance checks before announcement
+
+- Confirm the IP is Standard/Static, attached to the correct VM, and handed to the domain owner.
+- Confirm DNS, certificate hostname/expiry, HTTP redirect, renewal dry-run and WSS on port 443.
+- From outside the VM, confirm port 1234 is inaccessible; on the VM verify `ss -ltnp` shows a loopback backend.
+- Verify `/healthz`, homepage metadata/canonical, sitemap, document URL `noindex`, CSP and hidden `/api/metrics`.
+- Use two browser profiles: concurrent edits, disconnect one, edit both, reconnect and inspect actual content/format convergence.
+- Test offline reload, PWA update without draft loss, snapshot preview/comparison, metadata conflicts and stale restore rejection.
+- Restart backend and VM; confirm state, history and restore boundaries survive.
+- Verify a cold backup **and restoration into a separate directory**; document the last successful off-host recovery test.
+- Check disk/memory alerts, a private security-reporting channel and the sandbox data notice. Keep an IP allowlist/access gateway until abuse controls and residual risks are reviewed.
+- Record actual domain, endpoint, SHA, cost estimate, operator and results. Only then advertise a demo URL in GitHub About/README.
+
+## Backup and restore drill
+
+`sudo bash infra/linux/backup.sh /absolute/protected-backup-directory` stops the service for a consistent cold archive of **all** state, contracts and history, verifies the tar, writes a SHA-256 sidecar and restarts the service even if archiving fails. Expect a brief maintenance interruption. Copy the archive and checksum to an approved off-host destination with restrictive permissions/encryption and a retention policy; do not serve them from Nginx.
+
+For a drill, verify the checksum, extract into a new empty directory, and start the same application build against that directory on a different loopback port. Confirm known sample content, snapshots, metadata, preview and restore generation. Stop the drill instance before cleanup. Never point two server processes at the same data directory.
+
+For live recovery, announce maintenance and stop the service first. Preserve the current data directory, restore a **previously verified** archive to a separate directory, check ownership and application/protocol compatibility, then deliberately switch the data directory and restart. Confirm two-client convergence and history before reopening traffic. A successful `tar -t` alone is not a successful recovery test.
+
+## Rollback
+
+Record the previous release path before deploying. For a code-only rollback, stop/restart around an atomic `current` symlink switch to a known compatible release, retain both releases' hashed assets and run the full smoke test again. Rebuild metadata for a new host instead of reusing an artifact with a stale canonical/origin.
+
+Code rollback does **not** reverse persisted edits or restore generations. Do not downgrade a protocol/schema without the compatibility migration in [compatibility.md](compatibility.md). A data rollback needs the maintenance/backup process above and a plan for clients holding newer offline drafts; quarantine those drafts rather than blindly remerging them.
+
+No resource deletion, Git-history rewriting, automatic data cleanup or automatic merge/deployment is included. Initial CD is the controlled script plus operator review. A future workflow should use an approved GitHub environment and Azure OIDC with least privilege; adding an environment name alone does not configure approvals.

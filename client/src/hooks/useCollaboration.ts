@@ -45,7 +45,7 @@ function collaborationUrl(): string {
   const configured = import.meta.env.VITE_COLLABORATION_URL?.trim();
   if (configured) return configured;
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.hostname}:1234`;
+  return `${protocol}//${window.location.host}/collaboration`;
 }
 
 export function useCollaboration({ docName, userId, userName, userColor }: UseCollaborationOptions) {
