@@ -257,7 +257,7 @@ test('scrolls long comparison and preview content by keyboard, traps focus and c
   await expect(frame).toBeFocused();
   await page.keyboard.press('PageDown');
   await expect.poll(() => body.evaluate((element) => element.ownerDocument.scrollingElement!.scrollTop)).toBeGreaterThan(0);
-  await page.keyboard.press('Control+End');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   await expect(body.locator('[data-change="added"]').last()).toBeInViewport();
   await page.keyboard.press('Shift+Tab');
   await expect(modal.getByRole('button', { name: 'Làm mới so sánh' })).toBeFocused();
