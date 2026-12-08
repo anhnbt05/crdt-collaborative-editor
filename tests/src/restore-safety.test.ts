@@ -23,10 +23,13 @@ afterEach(async () => {
   cleanup.length = 0;
 });
 
-async function fixture() {
+async function fixture(authenticated = false) {
   const directory = await mkdtemp(join(tmpdir(), 'crdt-restore-safety-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
-  const runtime = createServer({ auth: { required: false }, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  const owner = { issuer: 'https://issuer.test', subject: 'owner' };
+  const auth = authenticated ? { required: true, identityResolver: () => owner } : { required: false };
+  const runtime = createServer({ auth, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  if (authenticated) await runtime.access.createDocument('document', owner);
   runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
   await runtime.server.listen();
   cleanup.push(() => runtime.server.destroy());
@@ -129,6 +132,35 @@ it('does not merge an update arriving while the new generation is being committe
   Y.applyUpdate(persisted, (await new FileDocumentPersistence(directory).load('document'))!);
   expect(firstParagraphText(persisted).toString()).toBe('original');
   persisted.destroy();
+});
+
+it('rejects an edit whose permission lookup overlaps a completed restore', async () => {
+  const { access, directory, server, document, preview, restore } = await fixture(true);
+  const live = server.documents.get('document')!;
+  const selected = await preview();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let reached!: () => void;
+  const checking = new Promise<void>((resolve) => { reached = resolve; });
+  const roleFor = access.roleFor.bind(access);
+  vi.spyOn(access, 'roleFor').mockImplementationOnce(async (name, identity) => {
+    const role = await roleFor(name, identity);
+    reached();
+    await gate;
+    return role;
+  });
+  firstParagraphText(document).insert(8, ' delayed edit');
+  try {
+    await checking;
+    expect((await restore(selected.precondition)).status).toBe(200);
+  } finally { release(); }
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(firstParagraphText(live).toString()).toBe('original');
+  const persisted = new Y.Doc();
+  try {
+    Y.applyUpdate(persisted, (await new FileDocumentPersistence(directory).load('document'))!);
+    expect(firstParagraphText(persisted).toString()).toBe('original');
+  } finally { persisted.destroy(); }
 });
 
 it('reports a committed restore honestly if recording its history marker fails', async () => {

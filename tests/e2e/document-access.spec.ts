@@ -72,6 +72,7 @@ async function mutate(page: Page, method: string, body: unknown) {
 }
 
 test('owner invites an editor, reduces active access to viewer and revokes the open connection', async ({ page, context, browser }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
   await connect(context);
   const url = await create(page, 'Shared authenticated document');
   const docName = new URL(url).searchParams.get('doc')!;
@@ -81,6 +82,7 @@ test('owner invites an editor, reduces active access to viewer and revokes the o
   await page.getByRole('textbox', { name: 'Email được cấp quyền' }).fill('bob@example.test');
   await page.getByRole('button', { name: 'Mời', exact: true }).click();
   await expect(page.getByText('bob@example.test · editor')).toBeVisible();
+  expect(await page.locator('.access-popover').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   const peerContext = await browser.newContext();
   try {
     await connect(peerContext);

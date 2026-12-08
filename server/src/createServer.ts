@@ -149,6 +149,12 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       }
     });
   };
+  const closeSessionConnections = (session: SessionContext | null) => {
+    if (!session) return;
+    server.documents.forEach((document) => document.getConnections().forEach((connection) => {
+      if (connection.context?.auth?.token === session.token) connection.close({ code: 4401, reason: 'signed-out' });
+    }));
+  };
   const validateContract = (contract: CollaborationContract | null, name: string) => {
     requireContract(contract, CURRENT_CONTRACT);
     requireContract(contract, contracts.get(name));
@@ -193,17 +199,17 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     },
 
     async beforeHandleMessage({ context, documentName, connection }) {
-      await versions.ready(documentName);
-      validateContract(context.contract, documentName);
-      versions.requireGeneration(documentName, context.restoreGeneration);
       const identity = identityForContext(context);
       if (auth.required) {
         const session = context.auth?.token ? auth.sessions.get(context.auth.token) : context.auth;
         if (!session || session.expiresAt <= (options.auth?.now?.() ?? Date.now()) || !identity || principalKey(session.identity) !== principalKey(identity)) throw new WebSocketAccessError('authentication-expired', 4401);
         const role = await access.roleFor(documentName, identity);
         if (!role) throw new WebSocketAccessError('permission-revoked');
-        connection.readOnly = role === 'viewer';
+        connection.readOnly = role === 'viewer' || versions.isRestoring(documentName);
       }
+      await versions.ready(documentName);
+      validateContract(context.contract, documentName);
+      versions.requireGeneration(documentName, context.restoreGeneration);
     },
 
     async connected({ connectionInstance: connection, documentName, context }) {
@@ -302,15 +308,16 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
           const result = await auth.completeLogin(url.searchParams, state);
           await access.recordIdentity(result.session.identity);
           await access.consumeInvitations(result.session.identity);
+          const previous = await auth.resolve(request);
+          auth.revoke(request);
+          closeSessionConnections(previous);
           redirect(response, result.returnTo, [auth.sessionCookie(result.session.token, secure), 'crdt-editor-auth-state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0']);
         }
 
         if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
           const session = await auth.resolve(request);
           auth.revoke(request);
-          if (session) server.documents.forEach((document) => document.getConnections().forEach((connection) => {
-            if (connection.context?.auth?.token === session.token) connection.close({ code: 4401, reason: 'signed-out' });
-          }));
+          closeSessionConnections(session);
           replyJson(response, { ok: true }, 200, [auth.clearCookie(secure)]);
         }
 

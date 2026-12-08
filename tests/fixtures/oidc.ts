@@ -7,14 +7,14 @@ export async function startOidcProvider() {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-key', alg: 'RS256', use: 'sig' };
   const codes = new Map<string, { nonce: string; challenge: string; redirectUri: string; subject: string }>();
-  const controls = { available: true, claims: {} as Record<string, unknown> };
+  const controls = { available: true, claims: {} as Record<string, unknown>, tokenAuthMethods: undefined as string[] | undefined, clientSecret: '', lastTokenAuth: '' };
   let issuer = '';
   const server = createServer(async (request, response) => {
     if (!controls.available) { response.writeHead(503).end(); return; }
     const url = new URL(request.url ?? '/', issuer);
     const json = (body: unknown, status = 200) => { response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body)); };
     if (url.pathname === '/.well-known/openid-configuration') {
-      json({ issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/jwks` });
+      json({ issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, jwks_uri: `${issuer}/jwks`, token_endpoint_auth_methods_supported: controls.tokenAuthMethods });
     } else if (url.pathname === '/jwks') {
       json({ keys: [jwk] });
     } else if (url.pathname === '/authorize') {
@@ -31,6 +31,11 @@ export async function startOidcProvider() {
       let body = '';
       for await (const chunk of request) body += chunk.toString();
       const parameters = new URLSearchParams(body);
+      if (controls.clientSecret) {
+        const expected = Buffer.from(new URLSearchParams({ value: 'test-client' }).toString().slice(6) + ':' + new URLSearchParams({ value: controls.clientSecret }).toString().slice(6)).toString('base64');
+        controls.lastTokenAuth = request.headers.authorization === `Basic ${expected}` ? 'client_secret_basic' : parameters.get('client_secret') === controls.clientSecret ? 'client_secret_post' : '';
+        if (!controls.lastTokenAuth || !(controls.tokenAuthMethods ?? ['client_secret_basic']).includes(controls.lastTokenAuth)) { json({ error: 'invalid_client' }, 401); return; }
+      }
       const code = parameters.get('code') ?? '';
       const transaction = codes.get(code);
       codes.delete(code);

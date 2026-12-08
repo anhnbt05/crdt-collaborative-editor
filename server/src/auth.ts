@@ -75,6 +75,7 @@ interface OidcMetadata {
   token_endpoint: string;
   jwks_uri: string;
   issuer: string;
+  token_endpoint_auth_methods_supported?: string[];
 }
 
 interface LoginTransaction {
@@ -200,23 +201,32 @@ export class AuthService {
     if (!transaction || transaction.createdAt + AUTH_STATE_TTL <= this.now() || !code || state !== expectedState) throw new AuthError('invalid-login-state');
     this.transactions.delete(state!);
     const metadata = await this.metadata();
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code', code, redirect_uri: this.options.redirectUri!,
+      client_id: this.options.clientId!, code_verifier: transaction.verifier,
+    });
+    const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    if (this.options.clientSecret) {
+      const methods = metadata.token_endpoint_auth_methods_supported ?? ['client_secret_basic'];
+      if (methods.includes('client_secret_basic')) {
+        const encode = (value: string) => new URLSearchParams({ value }).toString().slice(6);
+        headers.Authorization = `Basic ${Buffer.from(`${encode(this.options.clientId!)}:${encode(this.options.clientSecret)}`).toString('base64')}`;
+      } else if (methods.includes('client_secret_post')) {
+        body.set('client_secret', this.options.clientSecret);
+      } else {
+        throw new AuthError('unsupported-token-auth-method', 503);
+      }
+    }
     const response = await fetch(metadata.token_endpoint, {
       method: 'POST',
       signal: AbortSignal.timeout(10000),
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: this.options.redirectUri!,
-        client_id: this.options.clientId!,
-        code_verifier: transaction.verifier,
-        ...(this.options.clientSecret ? { client_secret: this.options.clientSecret } : {}),
-      }),
+      headers,
+      body,
     });
     if (!response.ok) throw new AuthError('login-token-exchange-failed', 502);
-    const body = await response.json() as { id_token?: unknown };
-    if (typeof body.id_token !== 'string') throw new AuthError('missing-id-token', 502);
-    const identity = await this.verifyIdToken(body.id_token, metadata, transaction.nonce);
+    const tokens = await response.json() as { id_token?: unknown };
+    if (typeof tokens.id_token !== 'string') throw new AuthError('missing-id-token', 502);
+    const identity = await this.verifyIdToken(tokens.id_token, metadata, transaction.nonce);
     return { session: this.createSession(identity), returnTo: transaction.returnTo };
   }
 
@@ -226,6 +236,8 @@ export class AuthService {
       issuer: metadata.issuer, audience: this.options.clientId, algorithms: ['RS256', 'ES256'],
       requiredClaims: ['sub', 'exp', 'iat', 'nonce'], currentDate: new Date(this.now()),
     });
+    const issuedAt = verified.payload.iat;
+    if (typeof issuedAt !== 'number' || !Number.isInteger(issuedAt) || issuedAt > Math.floor(this.now() / 1000) + 60) throw new AuthError('invalid-issued-at');
     if (verified.payload.nonce !== nonce) throw new AuthError('invalid-login-nonce');
     if ((Array.isArray(verified.payload.aud) && verified.payload.aud.length > 1 || verified.payload.azp !== undefined) && verified.payload.azp !== this.options.clientId) throw new AuthError('invalid-authorized-party');
     return identityFromPayload(verified.payload, metadata.issuer);
