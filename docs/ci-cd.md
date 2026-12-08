@@ -20,6 +20,8 @@ The workflow is [CI](../.github/workflows/ci.yml). Shared Node/pnpm setup lives 
 
 The container job builds a Linux amd64 image and checks the actual non-root runtime, read-only filesystem, capability/memory/loopback controls, two-client CRDT convergence, persisted history and restart. A separate disposable fixture checks rollback filesystem transactions and retention of newer document data; its service/network interfaces are stubbed, so it is not an end-to-end production rollback drill. Trivy produces a CycloneDX SBOM and blocks **fixable HIGH/CRITICAL** vulnerabilities. This intentionally does not claim zero vulnerabilities: unfixed findings and the compiled application's dependency inventory require review alongside `pnpm audit` and third-party notices.
 
+The Node base is pinned by digest; the build applies distribution security updates and removes npm/corepack/yarn because runtime dependencies are bundled. These updates remediate actual findings detected by the initial image gate. Security package resolution can change between builds, so source/SHA tags alone are not a reproducibility guarantee: the tested, checksummed image is transferred without rebuilding, attested and deployed by its exact digest. Linux operational files have explicit LF line endings for Windows checkouts.
+
 Only a successful `main` run can publish. The tested image is saved with a checksum, transferred between jobs, then pushed without rebuilding as:
 
 ```text
