@@ -2,6 +2,8 @@
 
 This is a **single-VM sandbox runbook**. Templates and local checks do not prove Azure quota, actual pricing, DNS, TLS, VM stability or recoverable backups. Those checks remain pending until executed against the chosen subscription. For first-time Azure setup, use the [Vietnamese walkthrough](azure-quickstart.vi.md).
 
+The custom-domain sandbox is now live at **https://crdt.ngocanh2005it.site**. The following sections retain the standalone artifact/recovery path. The prepared [GHCR/OIDC workflow](ci-cd.md) reuses Nginx, the persistent disk and frontend release paths; activation status and owner steps are documented there. Container tooling installation does not itself switch the existing service.
+
 ## Approve the deployment inputs
 
 Record the subscription, region, resource group, administrator public IPv4, public SSH key, hostname and monthly cost limit. Confirm that the operator may create compute, disks, network interfaces, NSG and a Standard Static IPv4. Review the SKU quota/availability in that region.
@@ -66,7 +68,7 @@ bash infra/linux/deploy.sh <full-verified-40-character-commit-sha> <actual-hostn
 
 Build and test on CI or a development machine, not the 1 GiB VM. The server is bundled into standalone `server/dist/server.mjs`; the VM needs Node 22, but no application `node_modules`, pnpm, TypeScript compiler or test browser. The systemd unit bounds Node old-space to 384 MiB and the service cgroup to 512 MiB; this is a small sample-data pilot, not a claim of 100 concurrent users.
 
-After the workflow exists on the default branch, dispatch CI against the exact reviewed commit/ref with its `site_url` input set to the actual `https://<hostname>`. Both frontend metadata and the application build ID are embedded in the artifact. Wait for all jobs to pass, then download **runtime-build** from that exact successful run and copy it over authenticated SSH. It contains `client/dist`, `server/dist` and `LICENSE`. Keep its original directory structure.
+The workflow's `SITE_URL` is the reviewed production origin, currently `https://crdt.ngocanh2005it.site`; update it deliberately with a hostname change. Both frontend metadata and the application build ID are embedded in the artifact. For the standalone fallback path, wait for all jobs to pass, then download **runtime-build** from that exact successful run and copy it over authenticated SSH. It contains `client/dist`, `server/dist` and `LICENSE`. Keep its original directory structure. The automated container path consumes the same tested artifacts; it does not build on the VM.
 
 The deploy script rejects an incomplete artifact, symlinks, development metadata, a mismatched commit or a mismatched hostname before activation. The manifest binds an artifact to its intended source/origin; it is not a signature, so accept artifacts only from the trusted reviewed CI run. Only the prebuilt output is copied to a root-owned release directory. A symlink switch activates it; a failing loopback health check returns to the previous release when available. Do not redeploy an existing immutable release path.
 
@@ -123,4 +125,4 @@ Record the previous release path before deploying. For a code-only rollback, sto
 
 Code rollback does **not** reverse persisted edits or restore generations. Do not downgrade a protocol/schema without the compatibility migration in [compatibility.md](compatibility.md). A data rollback needs the maintenance/backup process above and a plan for clients holding newer offline drafts; quarantine those drafts rather than blindly remerging them.
 
-No resource deletion, Git-history rewriting, automatic data cleanup or automatic merge/deployment is included. Initial CD is the controlled script plus operator review. A future workflow should use an approved GitHub environment and Azure OIDC with least privilege; adding an environment name alone does not configure approvals.
+No resource deletion, Git-history rewriting, automatic data cleanup or automatic merge is included. The [GHCR/OIDC workflow](ci-cd.md) can deploy only reviewed main commits after required checks and explicit activation. It uses a VM-scoped identity with a main-branch OIDC subject. Adding an environment name alone does not configure approval rules and also changes that subject; coordinate branch/environment protection and federation deliberately.

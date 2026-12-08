@@ -4,7 +4,7 @@ A local-first collaborative rich-text editor built with React, Tiptap/ProseMirro
 
 Developed for **SE400 — CRDT and Local-First Architecture for Real-Time Collaborative Editing**. The upcoming release is **v0.1.0**; the release remains unpublished.
 
-[Try the sample-data sandbox](https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/). HTTPS/WSS, offline reconnection, history/restore and VM-restart persistence were verified on 2026-12-08; see the [deployment acceptance record](docs/reports/2026-12-08-azure.md). This small demo has no uptime or concurrent-user guarantee.
+[Try the sample-data sandbox](https://crdt.ngocanh2005it.site/). The original Azure hostname remains available for existing browser-local drafts. HTTPS/WSS, offline reconnection, history/restore and VM-restart persistence were verified on 2026-12-08; see the [deployment acceptance record](docs/reports/2026-12-08-azure.md). This small demo has no uptime or concurrent-user guarantee.
 
 ![SyncWrite welcome screen with document creation and collaboration options](docs/images/welcome.png)
 
@@ -111,6 +111,8 @@ pnpm --filter server start:production
 ```
 
 The web build is in `client/dist/` and the standalone backend is `server/dist/server.mjs`. Build/test off the small VM, then deploy the matching artifacts behind HTTPS and proxy `/api` and `/collaboration` to the loopback backend. Store `CRDT_DATA_DIR` on a persistent disk. Keep `sw.js` revalidated and preserve old hashed assets while old PWA tabs are running.
+
+[CI/CD and GHCR delivery](docs/ci-cd.md) package those tested artifacts into one non-root runtime image, scan/test it, publish only from main, then deploy by digest through VM-scoped Azure OIDC when enabled. The image contains both frontend/backend so their release identity remains aligned; Nginx/TLS stay on the host. For a local container check, build with the actual `SITE_URL` and full `APP_BUILD_ID`, run `docker build --build-arg APP_COMMIT=<full-sha> -t syncwrite:ci .`, then `pnpm test:container syncwrite:ci`.
 
 Application release/build identity is independent of protocol/schema and document history. Do not downgrade across incompatible schema or restore-generation changes. [The Azure guide](docs/deployment.md) covers provisioning, TLS, backup verification, rollback and acceptance checks. **Mới dùng Azure?** Bắt đầu với [hướng dẫn tiếng Việt](docs/azure-quickstart.vi.md).
 

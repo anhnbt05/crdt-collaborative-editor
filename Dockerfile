@@ -7,7 +7,11 @@ LABEL org.opencontainers.image.title="SyncWrite" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.revision="${APP_COMMIT}"
 
-RUN groupadd --gid 10001 syncwrite \
+RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules /opt/yarn-* \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+    && groupadd --gid 10001 syncwrite \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin syncwrite \
     && install -d -m 0700 -o syncwrite -g syncwrite /var/lib/syncwrite
 WORKDIR /app

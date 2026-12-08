@@ -64,8 +64,8 @@ fi
 cp -a --update=none "$release/client/dist/assets/." /srv/syncwrite/assets/
 
 if systemctl is-active --quiet syncwrite; then bash "$directory/backup.sh" /var/backups/syncwrite; fi
-systemctl stop syncwrite
 changed=true
+systemctl stop syncwrite
 install -m 0644 "$directory/syncwrite-container.service" /etc/systemd/system/syncwrite.service
 printf '%s\n' "$image" > "$work/image-reference"
 install -m 0600 "$work/image-reference" /etc/syncwrite/image-reference

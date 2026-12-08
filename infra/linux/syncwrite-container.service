@@ -6,6 +6,9 @@ RequiresMountsFor=/var/lib/syncwrite
 
 [Service]
 Type=simple
+RuntimeDirectory=syncwrite-docker
+RuntimeDirectoryMode=0700
+Environment=DOCKER_CONFIG=/run/syncwrite-docker
 # The Docker client requires the daemon socket; the application runs as the host's syncwrite UID/GID.
 ExecStartPre=-/usr/bin/docker stop --time 30 syncwrite
 ExecStartPre=-/usr/bin/docker rm syncwrite
