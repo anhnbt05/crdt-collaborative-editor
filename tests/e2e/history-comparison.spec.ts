@@ -1,4 +1,5 @@
 import { useCollaborationServer } from './helpers/collaboration';
+import { selectHistoryVersion } from './helpers/history';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -48,7 +49,9 @@ async function showHistory(page: Page) {
   if (await more.isVisible()) await more.click();
   await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'Lịch sử phiên bản', exact: true });
-  await panel.locator('.history-version').last().click();
+  const name = new URL(page.url()).searchParams.get('doc')!;
+  const original = (await versions(name)).at(-1)!;
+  await selectHistoryVersion(panel, original.id);
   await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
   return panel;
 }
