@@ -734,6 +734,12 @@ test.describe('Collaborative Editing E2E', () => {
     await selectHistoryVersion(panel, first.id);
     await expect(panel.frameLocator('iframe').locator('body')).toContainText('Phiên bản đầu');
     await expect(panel.frameLocator('iframe').locator('body')).not.toContainText('nội dung mới');
+    const defaultPreviewFonts = await panel.frameLocator('iframe').locator('body').evaluate(async () => {
+      const faces = await document.fonts.load('16px "Plus Jakarta Sans"', 'Tiếng Việt có dấu');
+      return faces.map(face => face.status);
+    });
+    expect(defaultPreviewFonts.length).toBeGreaterThan(0);
+    expect(defaultPreviewFonts.every(status => status === 'loaded')).toBe(true);
     await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
     await page.getByRole('option', { name: /Dracula/ }).click();
     const paperColor = await panel.locator('.history-preview-frame').evaluate((element) => getComputedStyle(element).backgroundColor);
