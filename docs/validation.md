@@ -2,6 +2,8 @@
 
 Recorded on **2026-12-08** for the production/OSS preparation change. Platform: Windows x64, Node v22.14.0, pnpm 10.34.1. Source was a modified checkout based on `b787cde605b05a059fab833bc7abe3c93ec60709`; these results are not a published-release or Azure acceptance report.
 
+The curated benchmark reports were subsequently regenerated at clean commit `9b26fb620f621967c1c535b2cfeb81abfcaf2e0a`; see their `source.dirty: false` metadata and [updated summary](benchmarks.md). Browser/unit checks above describe the implementation; Linux CI verifies the review commit separately.
+
 | Check | Actual result |
 | --- | --- |
 | `pnpm install --frozen-lockfile` | Passed |

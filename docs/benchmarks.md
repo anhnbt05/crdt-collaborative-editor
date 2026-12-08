@@ -26,22 +26,22 @@ Each new report records the source commit plus dirty state, CPU model/count, tot
 
 ## Local observation on 2026-12-08
 
-Measured on Windows x64, Node v22.14.0, Intel i7-1370P (20 logical CPUs), approximately 31.4 GiB system RAM, Yjs 13.6.33 and Hocuspocus 2.15.3. This was a **modified checkout based on `b787cde605b05a059fab833bc7abe3c93ec60709`**, explicitly recorded as `dirty: true`, not a clean release artifact. Other local verification processes were running during part of this measurement, so host contention may influence timings.
+Measured on Windows x64, Node v22.14.0, Intel i7-1370P (20 logical CPUs), approximately 31.4 GiB system RAM, Yjs 13.6.33 and Hocuspocus 2.15.3. The preserved run uses **clean commit `9b26fb620f621967c1c535b2cfeb81abfcaf2e0a`**, recorded as `dirty: false`. Earlier exploratory measurements used a modified checkout; they are not the results summarized below. This remains a local-host observation, not an Azure or released-build capacity result.
 
 Raw records: [standard JSON](reports/2026-12-08-local/benchmark-report.json), [standard report](reports/2026-12-08-local/benchmark-report.md), [scale JSON](reports/2026-12-08-local/scale-report.json), [scale report](reports/2026-12-08-local/scale-report.md).
 
 | Standard measurement | Result |
 | --- | --- |
 | Networked normalized convergence | 15/15 measured trials |
-| Source-to-destination latency p50 / p95 | 0.692 / 1.037 ms |
-| Reconnect-to-convergence p50 / p95 | 3.472 / 4.432 ms |
+| Source-to-destination latency p50 / p95 | 0.630 / 0.864 ms |
+| Reconnect-to-convergence p50 / p95 | 2.143 / 3.167 ms |
 | Content-quality cases | 15/15 passed |
 
 | Clients | Trials | Peer latency p50 / p95 (ms) | All-peers p95 (ms) | Delivered edits/s median | Final delivery |
 | --- | --- | --- | --- | --- | --- |
-| 10 | 3 | 2.24 / 4.93 | 5.84 | 100.0 | 100% |
-| 50 | 3 | 3.79 / 10.56 | 14.19 | 100.0 | 100% |
-| 100 | 3 | 8.47 / 53.31 | 85.21 | 98.8 | 100% |
+| 10 | 3 | 1.82 / 3.26 | 3.55 | 100.0 | 100% |
+| 50 | 3 | 3.54 / 8.28 | 10.85 | 99.8 | 100% |
+| 100 | 3 | 5.91 / 18.23 | 26.45 | 99.8 | 100% |
 
 The 100-client workload shows greater latency and scheduler lag while still completing delivery after draining. Final delivery is separate from work completed within the fixed measurement window; do not call it 100 edits/s at every scale.
 

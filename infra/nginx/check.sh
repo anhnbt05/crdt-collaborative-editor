@@ -7,7 +7,7 @@ trap 'rm -rf -- "$work"' EXIT
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=syncwrite.test -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
 sed 's/SYNCWRITE_HOST/syncwrite.test/g' "$directory/security-headers.conf" > "$work/security.conf"
 {
-  printf 'pid %s/nginx.pid;\nerror_log %s/error.log;\nevents {}\nhttp {\n' "$work" "$work"
+  printf 'pid %s/nginx.pid;\nerror_log %s/error.log;\nevents {}\nhttp {\naccess_log off;\n' "$work" "$work"
   cat "$directory/log-format.conf"
   sed -e 's/SYNCWRITE_HOST/syncwrite.test/g' \
     -e "s|/etc/letsencrypt/live/syncwrite.test/fullchain.pem|$work/cert.pem|g" \
