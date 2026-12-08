@@ -21,9 +21,11 @@ validate_image_reference() {
 
 capture_deployment_state() {
   local destination=$1
-  readlink -f /opt/syncwrite/current > "$destination/previous.release"
-  cp /etc/systemd/system/syncwrite.service "$destination/previous.service"
-  if [[ -f /etc/syncwrite/image-reference ]]; then cp /etc/syncwrite/image-reference "$destination/previous.image"; fi
+  readlink -f /opt/syncwrite/current > "$destination/previous.release" || return 1
+  cp /etc/systemd/system/syncwrite.service "$destination/previous.service" || return 1
+  if [[ -f /etc/syncwrite/image-reference ]]; then
+    cp /etc/syncwrite/image-reference "$destination/previous.image" || return 1
+  fi
 }
 
 restore_deployment_state() {
@@ -31,7 +33,9 @@ restore_deployment_state() {
   release=$(cat "$state/previous.release") || return 1
   [[ $release =~ ^/opt/syncwrite/releases/[a-f0-9]{40}$ && -d $release ]] || return 1
   [[ -f $state/previous.service ]] || return 1
-  if [[ -f $state/previous.image ]]; then validate_image_reference "$(cat "$state/previous.image")" || return 1; fi
+  if [[ -f $state/previous.image ]]; then
+    validate_image_reference "$(cat "$state/previous.image")" || return 1
+  fi
   systemctl stop syncwrite || return 1
   install -m 0644 "$state/previous.service" /etc/systemd/system/syncwrite.service || return 1
   if [[ -f $state/previous.image ]]; then
@@ -49,7 +53,9 @@ restore_deployment_state() {
 save_rollback_state() {
   local state=$1
   local files=(previous.service previous.release)
-  if [[ -f $state/previous.image ]]; then files+=(previous.image); fi
+  if [[ -f $state/previous.image ]]; then
+    files+=(previous.image)
+  fi
   tar -C "$state" -cf "$state/rollback-state.tar" "${files[@]}"
   install -m 0600 "$state/rollback-state.tar" /etc/syncwrite/rollback-state.tar.next
   mv -Tf /etc/syncwrite/rollback-state.tar.next /etc/syncwrite/rollback-state.tar

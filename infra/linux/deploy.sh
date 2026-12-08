@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Activate a trusted CI artifact; do not build or run tests on the small VM.
 set -Eeuo pipefail
+directory=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 commit=${1:?Usage: deploy.sh FULL_COMMIT_SHA HOSTNAME ARTIFACT_DIRECTORY}
 hostname=${2:?Usage: deploy.sh FULL_COMMIT_SHA HOSTNAME ARTIFACT_DIRECTORY}
 artifact=$(realpath "${3:?Usage: deploy.sh FULL_COMMIT_SHA HOSTNAME ARTIFACT_DIRECTORY}")
@@ -11,14 +12,7 @@ artifact=$(realpath "${3:?Usage: deploy.sh FULL_COMMIT_SHA HOSTNAME ARTIFACT_DIR
 mountpoint -q /var/lib/syncwrite || { echo 'Mount the managed data disk at /var/lib/syncwrite first.' >&2; exit 1; }
 [[ -f "$artifact/server/dist/server.mjs" && -f "$artifact/client/dist/index.html" && -f "$artifact/LICENSE" ]] || { echo 'Incomplete runtime-build artifact.' >&2; exit 1; }
 [[ -z $(find "$artifact" -type l -print -quit) ]] || { echo 'Artifact must not contain symlinks.' >&2; exit 1; }
-node --input-type=module - "$artifact/client/dist/release.json" "$commit" "$hostname" <<'NODE'
-import { readFileSync } from 'node:fs';
-const [manifest, commit, hostname] = process.argv.slice(2);
-const release = JSON.parse(readFileSync(manifest, 'utf8'));
-if (release.development !== false || release.buildId !== commit || release.siteUrl !== `https://${hostname}`) {
-  throw new Error('Artifact commit/origin mismatch. Build the exact reviewed commit with the actual SITE_URL.');
-}
-NODE
+node "$directory/verify-release.mjs" "$artifact/client/dist/release.json" "$commit" "$hostname"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir -m 0755 "$work/release"

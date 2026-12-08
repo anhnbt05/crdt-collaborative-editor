@@ -19,36 +19,38 @@ mountpoint -q /var/lib/syncwrite
 docker pull "$image"
 [[ $(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image") == "$commit" ]]
 work=$(mktemp -d /opt/syncwrite/.deployment-XXXXXX)
-inspection=$(docker create --network none "$image")
-changed=false
-capture_deployment_state "$work"
+inspection=''
+activation_started=false
 
 cleanup() {
   local result=$?
+  local preserve_recovery=false
   trap - EXIT INT TERM
-  docker rm "$inspection" >/dev/null 2>&1 || true
-  if [[ $result -ne 0 && $changed == true ]]; then
-    echo 'Activation failed; restoring the previous code, image reference and service. Persistent data is retained.' >&2
-    restore_deployment_state "$work" || echo 'Rollback failed; operator intervention is required.' >&2
+  if [[ -n $inspection ]]; then
+    docker rm "$inspection" >/dev/null 2>&1 || true
   fi
-  rm -rf -- "$work"
+  if [[ $result -ne 0 && $activation_started == true ]]; then
+    echo 'Activation failed; restoring the previous code, image reference and service. Persistent data is retained.' >&2
+    if ! restore_deployment_state "$work"; then
+      preserve_recovery=true
+      echo "Rollback failed. Recovery files retained at $work; operator intervention is required." >&2
+    fi
+  fi
+  if [[ $preserve_recovery == false ]]; then
+    rm -rf -- "$work"
+  fi
   exit "$result"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+capture_deployment_state "$work"
+inspection=$(docker create --network none "$image")
 docker cp "$inspection:/app/client" "$work/client"
 docker cp "$inspection:/app/server" "$work/server"
 docker cp "$inspection:/app/LICENSE" "$work/LICENSE"
 [[ -z $(find "$work/client" "$work/server" -type l -print -quit) ]]
-node --input-type=module - "$work/client/dist/release.json" "$commit" "$SYNCWRITE_HOST" <<'NODE'
-import { readFileSync } from 'node:fs';
-const [manifest, commit, hostname] = process.argv.slice(2);
-const release = JSON.parse(readFileSync(manifest, 'utf8'));
-if (release.development !== false || release.buildId !== commit || release.siteUrl !== `https://${hostname}`) {
-  throw new Error('Image source/origin does not match the approved deployment.');
-}
-NODE
+node "$directory/verify-release.mjs" "$work/client/dist/release.json" "$commit" "$SYNCWRITE_HOST"
 release="/opt/syncwrite/releases/$commit"
 if [[ -e $release ]]; then
   [[ -f $release/.image-reference && $(cat "$release/.image-reference") == "$image" ]] || {
@@ -64,8 +66,10 @@ else
 fi
 cp -a --update=none "$release/client/dist/assets/." /srv/syncwrite/assets/
 
-if systemctl is-active --quiet syncwrite; then bash "$directory/backup.sh" /var/backups/syncwrite; fi
-changed=true
+if systemctl is-active --quiet syncwrite; then
+  bash "$directory/backup.sh" /var/backups/syncwrite
+fi
+activation_started=true
 systemctl stop syncwrite
 install -m 0644 "$directory/syncwrite-container.service" /etc/systemd/system/syncwrite.service
 printf '%s\n' "$image" > "$work/image-reference"
@@ -76,12 +80,8 @@ systemctl daemon-reload
 systemctl start syncwrite
 curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:1234/healthz
 curl --fail --silent --retry 3 --retry-delay 1 "https://$SYNCWRITE_HOST/healthz"
-node --input-type=module - "$commit" "$SYNCWRITE_HOST" <<'NODE'
-const [commit, hostname] = process.argv.slice(2);
-const response = await fetch(`https://${hostname}/release.json`, { signal: AbortSignal.timeout(15000), cache: 'no-store' });
-if (!response.ok) throw new Error(`Public release check returned ${response.status}`);
-const release = await response.json();
-if (release.buildId !== commit || release.siteUrl !== `https://${hostname}`) throw new Error('Public origin still serves a different release.');
-NODE
+curl --fail --silent --show-error --max-time 15 \
+  "https://$SYNCWRITE_HOST/release.json?deployment=$commit" > "$work/public-release.json"
+node "$directory/verify-release.mjs" "$work/public-release.json" "$commit" "$SYNCWRITE_HOST"
 echo "Activated $image from $commit. Code rollback retains the current persistent data."
 save_rollback_state "$work"

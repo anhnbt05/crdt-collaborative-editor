@@ -44,9 +44,17 @@ restore_deployment_state /tmp/container-state
 # Invalid recovery references must fail before changing any current files.
 printf 'another.example/foreign@sha256:%s\n' "$digest" > /tmp/container-state/previous.image
 printf 'current unit must survive\n' > /etc/systemd/system/syncwrite.service
-if restore_deployment_state /tmp/container-state; then echo 'Invalid image was accepted.' >&2; exit 1; fi
+if restore_deployment_state /tmp/container-state 2>/dev/null; then echo 'Invalid image was accepted.' >&2; exit 1; fi
 [[ $(cat /etc/systemd/system/syncwrite.service) == 'current unit must survive' ]]
 printf '/var/lib/syncwrite\n' > /tmp/container-state/previous.release
 if restore_deployment_state /tmp/container-state; then echo 'Invalid release path was accepted.' >&2; exit 1; fi
+[[ $(cat /var/lib/syncwrite/sample) == 'edits after deployment' ]]
+
+# Refusing to stop the current writer must prevent code/unit changes and a second writer.
+printf '%s\n' "/opt/syncwrite/releases/$first" > /tmp/container-state/previous.release
+printf '%s@sha256:%s\n' "$IMAGE_REPOSITORY" "$digest" > /tmp/container-state/previous.image
+systemctl() { [[ $1 != stop ]]; }
+if restore_deployment_state /tmp/container-state; then echo 'Failed stop was ignored.' >&2; exit 1; fi
+[[ $(cat /etc/systemd/system/syncwrite.service) == 'current unit must survive' ]]
 [[ $(cat /var/lib/syncwrite/sample) == 'edits after deployment' ]]
 echo 'Rollback state passed: standalone/container restoration, private state files, invalid-input refusal and preservation of newer data.'

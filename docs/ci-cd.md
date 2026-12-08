@@ -81,6 +81,8 @@ Disable new automatic deployments with `DEPLOY_ENABLED=false`. This does not sto
 
 `deploy-image.sh` validates the fixed image repository/digest, source label, mount, release origin and source manifest before changing the running app. It pulls/extracts first, retains old hashed assets, makes a cold backup, then switches the unit/image/frontend. Activation checks loopback/public health and the public source SHA/origin. Failed activation restores the previous service definition, image reference and frontend link. The first migration can therefore return to the original standalone Node unit. An existing release with different image contents is rejected; retries cannot overwrite an immutable release directory.
 
+Artifact activation, image preflight and public release acceptance all call the same `verify-release.mjs` entry point and pure `lib/release.mjs` validator. It rejects development builds, abbreviated/mismatched source identities, malformed hostnames and foreign origins. The validator has separate file/CLI regression checks. Deployment and rollback share state capture/restoration helpers; cleanup is registered before acquiring inspection resources, and failed recovery preserves private recovery files for the operator.
+
 The successful deployment retains a private previous-state archive. For an intentional code rollback:
 
 ```bash
