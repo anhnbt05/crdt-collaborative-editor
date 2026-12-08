@@ -40,5 +40,5 @@ for (const [license, packages] of Object.entries(licenses).sort(([a], [b]) => a.
       sections.push(`### ${file}`, '', await readFile(join(directory, file), 'utf8'), '');
   }
 }
-await writeFile(resolve('client/public/third-party-notices.txt'), sections.join('\n'));
+await writeFile(resolve('client/public/third-party-notices.txt'), sections.join('\n').replace(/\r\n/g, '\n').trimEnd() + '\n');
 console.log('Updated client/public/third-party-notices.txt');
