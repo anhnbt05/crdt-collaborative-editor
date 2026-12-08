@@ -27,10 +27,13 @@ interface EditorProps {
   docName: string;
   onReloadGuardChange: (guard: (() => Promise<void>) | null) => void;
   appUpdate: ReturnType<typeof useAppUpdate>;
+  readOnly?: boolean;
+  authenticated?: boolean;
+  canManage?: boolean;
 }
 
-export default function Editor({ userId, userName, docName, onReloadGuardChange, appUpdate }: EditorProps) {
-  const collaboration = useCollaboration({ docName, userId, userName });
+export default function Editor({ userId, userName, docName, onReloadGuardChange, appUpdate, readOnly = false, authenticated = false, canManage = true }: EditorProps) {
+  const collaboration = useCollaboration({ docName, userId, userName, authenticated, readOnly });
   const { prepareForReload, compatibility, backups, problem, error } = collaboration;
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,9 +54,11 @@ export default function Editor({ userId, userName, docName, onReloadGuardChange,
       {restoreNotice && <p className="history-error" role="alert">{restoreNotice}</p>}
       {(compatibility === 'blocked' || backups.length > 0) && (
         <section className="draft-recovery" aria-label="Bảo vệ bản nháp">
-          <h2>{compatibility === 'blocked' ? (problem === 'restore' ? 'Tài liệu đã được khôi phục' : problem === 'server' ? 'Cần cập nhật để tiếp tục' : 'Bản nháp cần được giữ riêng') : 'Bản nháp cũ vẫn được giữ'}</h2>
+          <h2>{compatibility === 'blocked' ? (problem === 'access' ? 'Quyền truy cập đã thay đổi hoặc phiên đã hết hạn' : problem === 'restore' ? 'Tài liệu đã được khôi phục' : problem === 'server' ? 'Cần cập nhật để tiếp tục' : 'Bản nháp cần được giữ riêng') : 'Bản nháp cũ vẫn được giữ'}</h2>
           <p>{problem === 'restore'
             ? 'Bản nháp này thuộc mốc trước khi tài liệu được khôi phục. Đồng bộ đã dừng để giữ nội dung của bạn. Hãy tải sao lưu hoặc mở bản hiện tại trên máy chủ; bản nháp cũ vẫn được giữ riêng.'
+            : problem === 'access'
+            ? 'Đồng bộ đã dừng. Bản nháp chưa được chấp nhận được giữ riêng. Hãy tải sao lưu hoặc tải lại trang để kiểm tra quyền và đăng nhập lại.'
             : problem === 'server'
             ? 'Bản ứng dụng này không còn phù hợp với tài liệu. Chỉnh sửa và đồng bộ đã dừng. Hãy cập nhật ứng dụng; bản nháp của bạn được giữ riêng.'
             : 'Bản nháp cũ chưa được nhập vào tài liệu chung. Bạn có thể tải bản sao lưu đầy đủ để phục hồi sau.'}</p>
@@ -76,13 +81,13 @@ export default function Editor({ userId, userName, docName, onReloadGuardChange,
         </section>
       )}
       {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider
-        ? <EditorWorkspace userId={userId} userName={userName} docName={docName} collaboration={collaboration} onRestoreNotice={setRestoreNotice} />
+        ? <EditorWorkspace userId={userId} userName={userName} docName={docName} readOnly={readOnly} canManage={canManage} collaboration={collaboration} onRestoreNotice={setRestoreNotice} />
         : compatibility === 'checking' && <div className="editor-loading" role="status">Đang kiểm tra tài liệu… Cần kết nối cho lần mở đầu tiên.</div>}
     </div>
   );
 }
 
-function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNotice }: Pick<EditorProps, 'userId' | 'userName' | 'docName'> & {
+function EditorWorkspace({ userId, userName, docName, readOnly, canManage, collaboration, onRestoreNotice }: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'readOnly' | 'canManage'> & {
   collaboration: ReturnType<typeof useCollaboration>;
   onRestoreNotice: (message: string) => void;
 }) {
@@ -106,6 +111,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
   const editor = useEditor(
     {
       immediatelyRender: false,
+      editable: !readOnly,
       extensions: [
         StarterKit.configure({
           // Tiptap history disabled: Collaboration extension supplies Yjs-based undo/redo.
@@ -142,7 +148,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
         },
       },
     },
-    [ydoc, provider],
+    [ydoc, provider, readOnly],
   );
 
   useEffect(() => {
@@ -197,6 +203,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
     <div className="editor-shell" style={{ '--editor-font': getEditorFontDefinition(fontId).stack } as CSSProperties}>
       <Toolbar
         editor={editor}
+        readOnly={readOnly}
         fontId={fontId}
         onFontChange={setDocumentFont}
         outlineOpen={outlineOpen}
@@ -245,6 +252,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
               isCompact={isCompact}
               onClose={() => closeDrawer('history')}
               onRestoreNotice={onRestoreNotice}
+              readOnly={!canManage}
             />
           </Suspense>
         )}

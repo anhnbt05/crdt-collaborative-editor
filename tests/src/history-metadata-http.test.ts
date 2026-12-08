@@ -26,7 +26,7 @@ it('validates metadata over HTTP and preserves content, revision, restore approv
   const id = (await history.list('doc'))[0].id;
   const bytes = await history.getUpdate('doc', id);
   const disk = await persistence.load('doc');
-  const runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  const runtime = createServer({ auth: { required: false }, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
   await runtime.server.listen();
   cleanup.push(() => runtime.server.destroy());
   const base = `${runtime.server.httpURL}/api/history`;

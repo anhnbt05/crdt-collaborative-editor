@@ -12,6 +12,8 @@ interface UseCollaborationOptions {
   docName: string;
   userId: string;
   userName: string;
+  authenticated?: boolean;
+  readOnly?: boolean;
   userColor?: string;
 }
 
@@ -48,7 +50,7 @@ function collaborationUrl(): string {
   return `${protocol}//${window.location.hostname}:1234`;
 }
 
-export function useCollaboration({ docName, userId, userName, userColor }: UseCollaborationOptions) {
+export function useCollaboration({ docName, userId, userName, userColor, authenticated = false, readOnly = false }: UseCollaborationOptions) {
   const ydocRef = useRef<Y.Doc | null>(null);
   const providerRef = useRef<HocuspocusProvider | null>(null);
   const draftRef = useRef<LocalDraft | null>(null);
@@ -56,7 +58,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
   const freshRequested = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [compatibility, setCompatibility] = useState<'checking' | 'allowed' | 'blocked'>('checking');
-  const [problem, setProblem] = useState<'local' | 'server' | 'storage' | 'restore' | null>(null);
+  const [problem, setProblem] = useState<'local' | 'server' | 'storage' | 'restore' | 'access' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [backups, setBackups] = useState<DraftReference[]>([]);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
@@ -95,7 +97,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
       setIsSynced(false);
       setConnectedUsers([]);
     };
-    void openLocalDraft(docName, __COLLABORATION_CONTRACT__, fresh).then(async (draft) => {
+    void openLocalDraft(docName, __COLLABORATION_CONTRACT__, fresh, userId, authenticated).then(async (draft) => {
       if (disposed) { await draft.close(); return; }
       draftRef.current = draft;
       ydocRef.current = draft.document;
@@ -111,7 +113,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
       if (draft.reference.verified) setCompatibility('allowed');
       const ydoc = draft.document;
       generation = draft.reference.restoreGeneration;
-      const block = (reason: 'server' | 'restore' = 'server', followRestore = false) => {
+      const block = (reason: 'server' | 'restore' | 'access' = 'server', followRestore = false) => {
         if (disposed || blocked) return;
         blocked = true;
         providerRef.current?.disconnect();
@@ -145,6 +147,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
           markDisconnected();
           if (event.code === COMPATIBILITY_CLOSE_CODE) block();
           if (event.code === RESTORE_CLOSE_CODE) block('restore', event.reason === 'document-restored' && canFollowRestore);
+          if (event.code === 4401 || event.code === 4403) block('access');
         },
         onStatus({ status }) {
           if (blocked) return;
@@ -211,6 +214,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
       provider.on('unsyncedChanges', trackAcknowledgement);
       provider.on('awarenessUpdate', awarenessHandler);
       cleanup = () => {
+        if (authenticated && (!accepted || provider.hasUnsyncedChanges)) void draft.quarantine().catch(() => {});
         ydoc.off('update', trackLocalEdit);
         provider.off('unsyncedChanges', trackAcknowledgement);
         provider.off('awarenessUpdate', awarenessHandler);
@@ -219,7 +223,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
       };
       void provider.connect();
       const profiles = ydoc.getMap<string>('userProfiles');
-      if (profiles.get(userId) !== latestUserRef.current.name) profiles.set(userId, latestUserRef.current.name);
+      if (!readOnly && profiles.get(userId) !== latestUserRef.current.name) profiles.set(userId, latestUserRef.current.name);
     }).catch((cause: unknown) => {
       if (disposed) return;
       setCompatibility('blocked');
@@ -233,13 +237,13 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
       ydocRef.current = null;
       providerRef.current = null;
     };
-  }, [docName, userId, attempt]);
+  }, [docName, userId, authenticated, readOnly, attempt]);
 
   useEffect(() => {
     providerRef.current?.setAwarenessField('user', { name: userName, color });
     const profiles = compatibility === 'allowed' ? ydocRef.current?.getMap<string>('userProfiles') : undefined;
-    if (profiles && profiles.get(userId) !== userName) profiles.set(userId, userName);
-  }, [userId, userName, color, compatibility]);
+    if (!readOnly && profiles && profiles.get(userId) !== userName) profiles.set(userId, userName);
+  }, [userId, userName, color, compatibility, readOnly]);
 
   const disconnect = useCallback(() => {
     setIsSyncPaused(true);

@@ -17,9 +17,10 @@ interface HistoryPanelProps {
   onClose: () => void;
   onRestoreNotice: (message: string) => void;
   isCompact?: boolean;
+  readOnly?: boolean;
 }
 
-export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestoreNotice, isCompact = false }: HistoryPanelProps) {
+export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestoreNotice, isCompact = false, readOnly = false }: HistoryPanelProps) {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expandedGroup, setExpandedGroup] = useState<number | null>(null);
@@ -274,7 +275,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
                   <Maximize2 size={13} />
                 </button>
               </div>
-              <button type="button" className="history-restore-btn history-compare-btn" onClick={() => setMetadataTarget(selected)} disabled={restoring}>Đặt tên và ghim</button>
+              {!readOnly && <button type="button" className="history-restore-btn history-compare-btn" onClick={() => setMetadataTarget(selected)} disabled={restoring}>Đặt tên và ghim</button>}
               <div className="history-preview-frame">
                 {preview === null ? (
                   <p className="history-preview-loading" role={previewError ? 'alert' : undefined}>
@@ -285,14 +286,14 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
                 )}
               </div>
               {restoreFailure && <p className="history-error" role="alert">{restoreFailure}</p>}
-              {reviewRequired && <button type="button" className="history-restore-btn" onClick={reviewLiveDocument}>Xem lại thay đổi</button>}
+              {reviewRequired && !readOnly && <button type="button" className="history-restore-btn" onClick={reviewLiveDocument}>Xem lại thay đổi</button>}
               <button type="button" className="history-restore-btn history-compare-btn" onClick={() => setComparisonId(selected.id)} disabled={restoring}>
                 <GitCompareArrows size={14} /> So sánh phiên bản
               </button>
-              <button type="button" className="history-restore-btn" onClick={requestRestore}
+              {!readOnly && <button type="button" className="history-restore-btn" onClick={requestRestore}
                 disabled={preview === null || restoring || reviewRequired}>
                 <RotateCcw size={13} /> {restoring ? 'Đang khôi phục…' : 'Khôi phục phiên bản này'}
-              </button>
+              </button>}
             </section>
           )}
         </div>

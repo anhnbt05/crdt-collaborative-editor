@@ -6,6 +6,8 @@ import type { useAppUpdate } from '../hooks/useAppUpdate';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 import DocumentActions from './DocumentActions';
 import { getDocumentTitle } from '../utils/documentName';
+import AccessPanel from './AccessPanel';
+import type { DocumentRole } from '../hooks/useAuth';
 
 interface AppHeaderProps {
   userName: string;
@@ -15,6 +17,12 @@ interface AppHeaderProps {
   onGoHome: () => void;
   onCopyShareUrl: () => string;
   appUpdate: ReturnType<typeof useAppUpdate>;
+  authEnabled: boolean;
+  authenticated: boolean;
+  onLogin: () => void;
+  onLogout: () => Promise<void>;
+  role: DocumentRole | null;
+  onAccessChange: () => Promise<void>;
 }
 
 export default function AppHeader({
@@ -25,6 +33,12 @@ export default function AppHeader({
   onGoHome,
   onCopyShareUrl,
   appUpdate,
+  authEnabled,
+  authenticated,
+  onLogin,
+  onLogout,
+  role,
+  onAccessChange,
 }: AppHeaderProps) {
   const { open: editingDoc, setOpen: setEditingDoc, closePopover: closeDocEditor, containerRef: docContainerRef, popoverRef: docPopoverRef } = useDismissiblePopover();
   const docTitle = getDocumentTitle(docName);
@@ -129,7 +143,9 @@ export default function AppHeader({
       </div>
 
       <div className="header-right">
-        {editingUser ? (
+        {authEnabled && !authenticated ? (
+          <button type="button" className="user-pill" onClick={onLogin}>Đăng nhập</button>
+        ) : editingUser ? (
           <form className="inline-edit-form" onSubmit={submitUser}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setEditingUser(false);
@@ -174,6 +190,8 @@ export default function AppHeader({
           </button>
         )}
 
+        {authEnabled && authenticated && <button type="button" className="release-copy-btn" onClick={() => void onLogout()}>Đăng xuất</button>}
+
         {docName && <div className="share-link-wrapper" ref={shareRef}>
           <button
             type="button"
@@ -195,6 +213,8 @@ export default function AppHeader({
             </div>
           )}
         </div>}
+
+        {docName && authEnabled && authenticated && <AccessPanel docName={docName} role={role} onAccessChange={onAccessChange} />}
 
         <ThemePicker />
       </div>

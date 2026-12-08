@@ -105,4 +105,20 @@ describe('local drafts across app contracts', () => {
       await draft.close();
     }
   });
+
+  it('isolates authenticated drafts by identity and skips anonymous legacy storage', async () => {
+    const name = `private-${crypto.randomUUID()}`;
+    const alice = await openLocalDraft(name, { protocolVersion: 1, schemaVersion: 1 }, false, 'issuer\u0000alice', true);
+    alice.document.getText('content').insert(0, 'private Alice');
+    await persistBeforeReload(alice.document, alice.persistence);
+    await alice.close();
+
+    const bob = await openLocalDraft(name, { protocolVersion: 1, schemaVersion: 1 }, false, 'issuer\u0000bob', true);
+    try {
+      expect(bob.document.getText('content').toString()).toBe('');
+      expect(bob.blocked).toBe(false);
+    } finally {
+      await bob.close();
+    }
+  });
 });

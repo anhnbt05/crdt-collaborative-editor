@@ -59,3 +59,75 @@ _Avoid_: Snapshot lịch sử
 **Bản nháp giữ riêng**:
 Bản tài liệu trên thiết bị được bảo toàn để sao lưu hoặc phục hồi có chủ đích, chưa được tự nhập vào **Trạng thái live**.
 _Avoid_: Bản nháp đã bỏ, bản đã đồng bộ
+
+**Danh tính xác thực**:
+Danh tính người dùng đã được nhà cung cấp danh tính của môi trường triển khai xác minh và được máy chủ tin cậy trong một **Phiên đăng nhập**.
+_Avoid_: Tên hiển thị, userId từ URL, tài khoản local chưa xác minh
+
+**Phiên đăng nhập**:
+Trạng thái đăng nhập do máy chủ cấp cho một **Danh tính xác thực**, dùng để xác định người dùng qua các yêu cầu và kết nối cộng tác.
+_Avoid_: userId trong sessionStorage, token trên URL
+
+**Quyền tài liệu**:
+Mối liên hệ giữa một **Danh tính xác thực** và tài liệu, xác định người đó là **Chủ sở hữu tài liệu**, **Cộng tác viên chỉnh sửa** hoặc **Người xem**.
+_Avoid_: Quyền theo tên hiển thị, quyền theo link chia sẻ
+
+**Chủ sở hữu tài liệu**:
+Danh tính có toàn quyền đọc và sửa tài liệu, quản lý **Quyền tài liệu**, sửa **Metadata phiên bản** và thực hiện **Restore**.
+_Avoid_: Người mở đầu tiên, người tạo tab
+
+**Cộng tác viên chỉnh sửa**:
+Danh tính có **Quyền tài liệu** cho phép đọc và sửa **Trạng thái live** cùng xem lịch sử tài liệu.
+_Avoid_: Chủ sở hữu, người quản trị hệ thống
+
+**Người xem**:
+Danh tính có **Quyền tài liệu** chỉ cho phép đọc tài liệu và xem preview hoặc **So sánh nội dung**.
+_Avoid_: Khách ẩn danh, editor chỉ bị ẩn nút
+
+**Tài liệu chưa gán chủ sở hữu**:
+Tài liệu tồn tại trước khi bật xác thực nhưng chưa liên kết với **Chủ sở hữu tài liệu**.
+_Avoid_: Tài liệu của người mở đầu tiên, tài liệu công khai mặc định
+
+**Cấp quyền tài liệu**:
+Thao tác của **Chủ sở hữu tài liệu** liên kết một **Danh tính xác thực** với một vai trò trong **Quyền tài liệu**.
+_Avoid_: Chia sẻ bằng bearer link, cấp quyền theo tên hiển thị
+
+**Thu hồi quyền tài liệu**:
+Thao tác của **Chủ sở hữu tài liệu** xóa một vai trò khỏi **Quyền tài liệu** và làm mất hiệu lực truy cập hiện tại lẫn các lần kết nối sau.
+_Avoid_: Ẩn nút chỉnh sửa, chỉ chặn ở giao diện
+
+**Chuyển giao chủ sở hữu**:
+Thao tác gán **Chủ sở hữu tài liệu** mới trước khi bỏ owner cũ, bảo đảm tài liệu luôn có người quản trị.
+_Avoid_: Tự nhận owner, owner cuối tự rời tài liệu
+
+**Lời mời quyền tài liệu**:
+Đề nghị đang chờ gắn với email đã xác minh, chỉ trở thành **Quyền tài liệu** sau khi người nhận đăng nhập đúng **Danh tính xác thực**.
+_Avoid_: Link cấp quyền, lời mời ẩn danh
+
+**Định danh nhà cung cấp**:
+Cặp thông tin issuer và subject ổn định dùng để nhận diện một **Danh tính xác thực** qua các lần đăng nhập.
+_Avoid_: Email làm khóa quyền, tên hiển thị làm định danh
+
+**Migration quyền tài liệu**:
+Quy trình operator gán **Chủ sở hữu tài liệu** cho **Tài liệu chưa gán chủ sở hữu** bằng mapping tường minh và có thể kiểm kê.
+_Avoid_: Claim tài liệu, tự gán theo người mở đầu tiên
+
+**Danh sách quyền tài liệu**:
+Tập các **Quyền tài liệu** hiện có của một tài liệu, chỉ **Chủ sở hữu tài liệu** được xem và quản lý.
+_Avoid_: Danh sách presence, danh sách người đang mở tab
+
+**Khởi tạo tài liệu xác thực**:
+Thao tác tạo một tài liệu mới bởi **Danh tính xác thực**, đồng thời gán danh tính đó làm **Chủ sở hữu tài liệu**.
+_Avoid_: Mở tài liệu rồi tự nhận owner, tạo tài liệu ẩn danh
+
+**Truy cập tài liệu công khai**:
+Chế độ cho phép đọc tài liệu mà không cần **Quyền tài liệu**.
+_Avoid_: Quyền mặc định, link công khai
+
+**Hạ quyền đang hoạt động**:
+Thay đổi **Quyền tài liệu** của một kết nối đang mở, có hiệu lực ngay và không cho phép các thay đổi chưa được chấp nhận tiếp tục nhập vào **Trạng thái live**.
+_Avoid_: Chờ reconnect mới áp dụng, chỉ ẩn nút sửa
+
+**Session hết hạn**:
+Thời điểm **Phiên đăng nhập** không còn được máy chủ chấp nhận, sau đó không được gia hạn hoặc cấp mới nếu nhà cung cấp danh tính không xác minh lại.
+_Avoid_: Session vô thời hạn, fallback userId

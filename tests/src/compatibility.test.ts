@@ -25,7 +25,7 @@ describe('collaboration compatibility at the server boundary', () => {
   async function start() {
     const directory = await mkdtemp(join(tmpdir(), 'crdt-compatibility-'));
     cleanup.push(() => rm(directory, { recursive: true, force: true }));
-    const runtime = createServer({ port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
+    const runtime = createServer({ auth: { required: false }, port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
     runtime.server.configure({ unloadImmediately: false });
     await runtime.server.listen();
     cleanup.push(() => runtime.server.destroy());
@@ -97,7 +97,7 @@ describe('collaboration compatibility at the server boundary', () => {
     original.getText('content').insert(0, 'shared content');
     await persistence.store('document', Y.encodeStateAsUpdate(original));
     cleanup.push(() => original.destroy());
-    const { server } = createServer({ port: 0, quiet: true, stopOnSignals: false, persistence, dataDirectory: directory });
+    const { server } = createServer({ auth: { required: false }, port: 0, quiet: true, stopOnSignals: false, persistence, dataDirectory: directory });
     await server.listen();
     cleanup.push(() => server.destroy());
     const legacy = new Y.Doc();
@@ -149,7 +149,7 @@ describe('collaboration compatibility at the server boundary', () => {
   it('blocks an already connected client before the next update when the document contract changes', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'crdt-compatibility-'));
     cleanup.push(() => rm(directory, { recursive: true, force: true }));
-    const runtime = createServer({ port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
+    const runtime = createServer({ auth: { required: false }, port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
     await runtime.server.listen();
     cleanup.push(() => runtime.server.destroy());
     const document = new Y.Doc();
@@ -175,7 +175,7 @@ describe('collaboration compatibility at the server boundary', () => {
   it('rejects restore without metadata, even when the document is not loaded', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'crdt-compatibility-'));
     cleanup.push(() => rm(directory, { recursive: true, force: true }));
-    const { server } = createServer({ port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
+    const { server } = createServer({ auth: { required: false }, port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
     await server.listen();
     cleanup.push(() => server.destroy());
     const response = await fetch(`${server.httpURL}/api/history/restore`, {
@@ -195,7 +195,7 @@ describe('collaboration compatibility at the server boundary', () => {
     provider.document.getText('content').insert(0, 'offline edit');
     contracts.set('reconnect', { protocolVersion: 1, schemaVersion: 2 });
     await server.destroy();
-    const next = createServer({ port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
+    const next = createServer({ auth: { required: false }, port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
     await next.server.listen();
     cleanup.push(() => next.server.destroy());
     expect(next.contracts.get('reconnect')).toEqual({ protocolVersion: 1, schemaVersion: 2 });

@@ -85,8 +85,9 @@ async function hydrate(database: string) {
   }
 }
 
-export async function openLocalDraft(name: string, contract: CollaborationContract, fresh = false) {
-  const registry = await updateRegistry(name, (current) => {
+export async function openLocalDraft(name: string, contract: CollaborationContract, fresh = false, identityScope = 'anonymous', authenticated = false) {
+  const registryName = identityScope === 'anonymous' ? name : `${identityScope}\u0000${name}`;
+  const registry = await updateRegistry(registryName, (current) => {
     if (current && !fresh) return current;
     return {
       active: { database: `crdt-editor-document:${crypto.randomUUID()}`, contract },
@@ -95,10 +96,12 @@ export async function openLocalDraft(name: string, contract: CollaborationContra
     };
   });
   // Hydrate raw Yjs only. Unknown content must never be attached to Tiptap.
-  const legacy = await hydrate(name);
-  const hasLegacy = Y.encodeStateVector(legacy.document).length > 1;
-  await legacy.persistence.destroy();
-  legacy.document.destroy();
+  const legacy = authenticated ? null : await hydrate(name);
+  const hasLegacy = legacy ? Y.encodeStateVector(legacy.document).length > 1 : false;
+  if (legacy) {
+    await legacy.persistence.destroy();
+    legacy.document.destroy();
+  }
   const active = await hydrate(registry.active.database);
   const blocked = !!registry.active.quarantined || !sameContract(registry.active.contract!, contract) ||
     (registry.active.restoreGeneration === undefined && Y.encodeStateVector(active.document).length > 1) ||
@@ -107,7 +110,7 @@ export async function openLocalDraft(name: string, contract: CollaborationContra
   if (hasLegacy) backups.push({ database: name, contract: null });
   if (blocked) backups.push(registry.active);
   const updateReference = async (change: Partial<DraftReference>) => {
-    await updateRegistry(name, (current) => {
+    await updateRegistry(registryName, (current) => {
       if (!current) throw new Error('Không tìm thấy thông tin bản nháp.');
       const update = (reference: DraftReference) => reference.database === registry.active.database ? { ...reference, ...change } : reference;
       return { ...current, active: update(current.active), archived: current.archived.map(update) };

@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@hocuspocus/server": "^2.13.6",
+    "jose": "^6.3.0",
     "yjs": "^13.6.20"
   },
   "devDependencies": {
