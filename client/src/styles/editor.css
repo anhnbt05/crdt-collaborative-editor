@@ -547,6 +547,20 @@
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
 }
 
+.theme-trigger-icon {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .theme-trigger-dot {
+    display: none;
+  }
+
+  .theme-trigger-icon {
+    display: block;
+  }
+}
+
 .theme-picker-wrapper {
   position: relative;
 }

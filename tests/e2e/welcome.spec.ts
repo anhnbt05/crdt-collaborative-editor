@@ -30,6 +30,17 @@ for (const width of [320, 375, 768, 1440]) {
   });
 }
 
+test('short mobile landing keeps the create action above the fold', async ({ page }) => {
+  for (const height of [568, 480]) {
+    await page.setViewportSize({ width: 320, height });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('.welcome-features')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Tạo tài liệu', exact: true })).toBeInViewport();
+    await expect(page.locator('.theme-trigger-icon')).toBeVisible();
+  }
+});
+
 test('named documents have unique links and remain accessible through sharing and browser history', async ({ page, context }) => {
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Tên tài liệu mới' }).fill('Cùng tên');

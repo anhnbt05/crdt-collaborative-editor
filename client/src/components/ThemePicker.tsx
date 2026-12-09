@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Palette } from 'lucide-react';
 import { THEMES, getThemeDefinition } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
@@ -19,6 +19,7 @@ export default function ThemePicker() {
         aria-label="Chọn chủ đề giao diện"
         title="Chủ đề giao diện"
       >
+        <Palette size={15} strokeWidth={2} className="theme-trigger-icon" aria-hidden="true" />
         <span
           className="theme-trigger-dot"
           style={{ backgroundColor: activeTheme.swatches[2] }}
