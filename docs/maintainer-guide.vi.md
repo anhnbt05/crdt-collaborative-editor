@@ -40,7 +40,7 @@ Một GitHub Action bên ngoài có thể dùng npm để build mã riêng của
 
 - Tiptap và Hocuspocus có nhóm cập nhật riêng để những package liên quan đi cùng nhau.
 - Các cập nhật Actions minor/patch được nhóm để giảm số PR; nâng major được review riêng. Actions vẫn được ghim bằng commit SHA.
-- Docker tiếp tục theo dõi cập nhật digest của dòng Node 22. Bot không đề xuất tự nâng major Node; nâng runtime cần review đồng thời `engines`, `.nvmrc`, Dockerfile, CI và kiểm thử tương thích.
+- Docker tiếp tục theo dõi cập nhật digest của dòng Node 22. Bot không đề xuất tự nâng major Node; container smoke kiểm tra Node thực chạy phải cùng major với `.nvmrc`. Nâng runtime cần review đồng thời `engines`, `.nvmrc`, Dockerfile, CI và kiểm thử tương thích.
 - Một PR đỏ không chứng minh dependency được nâng bị lỗi. Đọc job lỗi và xem PR đã chứa các bản sửa ở `main` chưa. Ví dụ PR Node 26 từng đỏ ở bài undo chọn snapshot theo thời điểm; lỗi test đó đã được sửa trong PR #22, còn đề xuất Node 26 vẫn ngoài phạm vi runtime được hỗ trợ.
 
 SHA của annotated tag và SHA commit mà tag trỏ đến có thể khác nhau. Khi bot chỉ thay SHA như vậy, phải xác minh object tag của upstream: hai chuỗi khác nhau chưa đủ để kết luận có mã mới. Các PR Actions #19/#21 là trường hợp này; cập nhật dùng trực tiếp commit được tag trỏ tới.
