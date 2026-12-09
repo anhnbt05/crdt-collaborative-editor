@@ -1,0 +1,37 @@
+[Unit]
+Description=SyncWrite collaboration sandbox
+After=network.target
+RequiresMountsFor=/var/lib/syncwrite
+
+[Service]
+Type=simple
+User=syncwrite
+Group=syncwrite
+WorkingDirectory=/opt/syncwrite/current/server
+Environment=NODE_ENV=production
+Environment=NODE_OPTIONS=--max-old-space-size=384
+EnvironmentFile=/etc/syncwrite/server.env
+ExecStart=/usr/bin/node /opt/syncwrite/current/server/dist/server.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=60
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/syncwrite
+CapabilityBoundingSet=
+LockPersonality=true
+MemoryMax=512M
+TasksMax=128
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

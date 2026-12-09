@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { percentile, ScaleConfig, ScaleTrialRun } from './scale-workload';
+import { sourceEnvironment } from './environment';
 
 interface ScaleSummary {
   clients: number;
@@ -49,6 +50,7 @@ export function writeScaleReport(config: ScaleConfig, runs: ScaleTrialRun[]): st
   );
   const report = {
     metadata: {
+      source: sourceEnvironment(),
       generatedAt: new Date().toISOString(),
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
@@ -70,6 +72,9 @@ export function writeScaleReport(config: ScaleConfig, runs: ScaleTrialRun[]): st
     '# Concurrent rich-text editing benchmark',
     '',
     `Generated: ${report.metadata.generatedAt}`,
+    `Source: ${report.metadata.source.commit ?? 'unknown'} (dirty=${report.metadata.source.dirty ?? 'unknown'})`,
+    `Hardware: ${report.metadata.source.cpuModel}; ${report.metadata.source.logicalCpuCount} logical CPUs; ${report.metadata.source.systemMemoryBytes} bytes RAM`,
+    `Transport: ${report.metadata.source.transport}`,
     `Environment: ${report.metadata.node}, ${report.metadata.platform}`,
     `Workload: ${config.trials} trials per client count; one warm-up edit per client; ${config.durationMs} ms measured window at ${config.targetOpsPerSecond} target edits/s.`,
     '',

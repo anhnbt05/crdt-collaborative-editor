@@ -108,6 +108,16 @@ export default function HistoryPreviewFrame({ html, fontId, expanded = false, ti
         const frame = event.currentTarget;
         // Forward dialog keys to the focus trap; sandbox and CSP still forbid preview scripts.
         frame.contentDocument?.addEventListener('keydown', (key) => {
+          const toEnd = (key.ctrlKey && key.key === 'End') || (key.metaKey && key.key === 'ArrowDown');
+          const toStart = (key.ctrlKey && key.key === 'Home') || (key.metaKey && key.key === 'ArrowUp');
+          if (toEnd || toStart) {
+            const scrolling = frame.contentDocument?.scrollingElement;
+            if (scrolling) {
+              key.preventDefault();
+              scrolling.scrollTop = toEnd ? scrolling.scrollHeight : 0;
+            }
+            return;
+          }
           if (key.key !== 'Tab' && key.key !== 'Escape') return;
           if (!frame.dispatchEvent(new KeyboardEvent('keydown', {
             key: key.key, shiftKey: key.shiftKey, bubbles: true, cancelable: true,

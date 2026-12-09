@@ -1,0 +1,27 @@
+[Unit]
+Description=SyncWrite collaboration container
+Requires=docker.service
+After=docker.service network-online.target
+RequiresMountsFor=/var/lib/syncwrite
+
+[Service]
+Type=simple
+RuntimeDirectory=syncwrite-docker
+RuntimeDirectoryMode=0700
+Environment=DOCKER_CONFIG=/run/syncwrite-docker
+# The Docker client requires the daemon socket; the application runs as the host's syncwrite UID/GID.
+ExecStartPre=-/usr/bin/docker stop --time 30 syncwrite
+ExecStartPre=-/usr/bin/docker rm syncwrite
+ExecStart=/usr/local/libexec/syncwrite/run-container.sh
+ExecStop=/usr/bin/docker stop --time 30 syncwrite
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=60
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

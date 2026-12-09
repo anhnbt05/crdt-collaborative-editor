@@ -1,0 +1,21 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+packages:
+  - nginx
+  - certbot
+  - python3-certbot-nginx
+  - ca-certificates
+  - curl
+  - gnupg
+  - git
+  - unattended-upgrades
+runcmd:
+  - [bash, -c, 'install -d -m 0755 /etc/apt/keyrings; curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /etc/apt/keyrings/nodesource.asc']
+  - [bash, -c, 'echo "deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list']
+  - [bash, -c, 'apt-get update && apt-get install -y nodejs']
+  - [bash, -c, 'id syncwrite || useradd --system --home-dir /var/lib/syncwrite --shell /usr/sbin/nologin syncwrite']
+  - [bash, -c, 'install -d -m 0755 /opt/syncwrite/releases /srv/syncwrite/assets; install -d -m 0750 -o root -g syncwrite /etc/syncwrite']
+  - [bash, -c, 'rm -f /etc/nginx/sites-enabled/default; systemctl reload nginx']
+# The managed data disk is intentionally NOT formatted automatically.
+# Follow docs/deployment.md, verify the disk by LUN, and mount it first.

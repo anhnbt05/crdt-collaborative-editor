@@ -1,0 +1,10 @@
+# Explicit artifact allowlist: never send source credentials or node_modules to Docker.
+**
+!Dockerfile
+!LICENSE
+!client/
+!client/dist/
+!client/dist/**
+!server/
+!server/dist/
+!server/dist/**

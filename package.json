@@ -1,24 +1,38 @@
 {
   "name": "crdt-collaborative-editor",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.14.0 <23"
+  },
   "packageManager": "pnpm@10.34.1",
   "scripts": {
     "dev": "pnpm --parallel --filter server --filter client dev",
     "dev:server": "pnpm --filter server dev",
     "dev:client": "pnpm --filter client dev",
-    "build": "pnpm --filter client build",
+    "build": "pnpm typecheck && pnpm --filter server build && pnpm --filter client build",
+    "typecheck": "pnpm --filter server typecheck && pnpm --filter client exec tsc --noEmit",
+    "notices": "node scripts/third-party-notices.mjs",
     "test": "pnpm --filter tests test",
     "test:unit": "pnpm --filter tests test:unit",
     "test:e2e": "pnpm --filter tests test:e2e",
     "test:e2e:pwa": "pnpm --filter tests test:e2e:pwa",
+    "test:deployment": "pnpm --filter tests exec tsx src/deployment-smoke.ts",
+    "test:container": "pnpm --filter tests exec tsx src/container-smoke.ts",
     "test:benchmark": "pnpm --filter tests test:benchmark",
     "test:benchmark:scale": "pnpm --filter tests test:benchmark:scale"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "typescript": "^5.3.3"
   },
   "pnpm": {
+    "overrides": {
+      "vite": "6.4.6",
+      "glob": "14.0.6",
+      "minimatch": "11.0.11"
+    },
     "onlyBuiltDependencies": [
       "esbuild"
     ]

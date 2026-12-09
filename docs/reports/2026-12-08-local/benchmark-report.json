@@ -1,0 +1,517 @@
+{
+  "metadata": {
+    "source": {
+      "commit": "9b26fb620f621967c1c535b2cfeb81abfcaf2e0a",
+      "dirty": false,
+      "cpuModel": "13th Gen Intel(R) Core(TM) i7-1370P",
+      "logicalCpuCount": 20,
+      "systemMemoryBytes": 33759584256,
+      "transport": "loopback WebSocket; no network shaping"
+    },
+    "generatedAt": "2026-12-08T10:43:04.950Z",
+    "node": "v22.14.0",
+    "platform": "win32-x64",
+    "yjs": "13.6.33",
+    "hocuspocusProvider": "2.15.3",
+    "hocuspocusServer": "2.15.3",
+    "warmupTrials": 2,
+    "trialCount": 15,
+    "stress": false,
+    "convergenceDefinition": "All replicas have byte-independent normalized Y.XmlFragment structure equality, including node types, attributes, text, and mark runs."
+  },
+  "measurements": [
+    {
+      "name": "Local editing latency (Y.XmlFragment)",
+      "scope": "2 warm-up + 15 measured runs; local mutation + normalized state serialization",
+      "metrics": {
+        "trials": 15,
+        "p50_ms": 0.11920000000009168,
+        "p95_ms": 0.15840000000002874,
+        "min_ms": 0.09399999999993724,
+        "max_ms": 0.15840000000002874
+      }
+    },
+    {
+      "name": "Networked source-to-destination convergence",
+      "scope": "Event-driven Hocuspocus WebSocket; 2 warm-up + 15 measured runs (zero polling)",
+      "metrics": {
+        "trials": 15,
+        "p50_ms": 0.6295999999999822,
+        "p95_ms": 0.8640000000000327,
+        "min_ms": 0.4559999999999036,
+        "max_ms": 0.8640000000000327
+      }
+    },
+    {
+      "name": "Networked convergence rate",
+      "scope": "Measured trials from source-to-destination latency",
+      "metrics": {
+        "trials": 15,
+        "converged": 15,
+        "rate_percent": 100
+      }
+    },
+    {
+      "name": "Reconnect-to-normalized-convergence",
+      "scope": "Concurrent Promise.all reconnect (50 offline edits per client; 2 warm-up + 15 measured)",
+      "metrics": {
+        "trials": 15,
+        "p50_ms": 2.143300000000181,
+        "p95_ms": 3.1666999999999916,
+        "min_ms": 2.024699999999939,
+        "max_ms": 3.1666999999999916
+      }
+    },
+    {
+      "name": "Reconnect catch-up traffic",
+      "scope": "Bytes and WebSocket messages observed by the instrumented Hocuspocus server",
+      "metrics": {
+        "trials": 15,
+        "p50_messages": 22,
+        "p95_messages": 22,
+        "p50_bytes_in": 800,
+        "p95_bytes_in": 810,
+        "p50_bytes_out": 1312,
+        "p95_bytes_out": 1324
+      }
+    },
+    {
+      "name": "Steady-state editing traffic",
+      "scope": "One live rich-text mutation over WebSocket",
+      "metrics": {
+        "elapsed_ms": 0.5595000000000709,
+        "messages_in": 1,
+        "messages_out": 3,
+        "bytes_in": 70,
+        "bytes_out": 174
+      }
+    },
+    {
+      "name": "Throughput (append, 1000 ops)",
+      "scope": "Live WebSocket provider; source write speed vs event-driven destination convergence",
+      "metrics": {
+        "operations": 1000,
+        "source_write_ms": 26.96250000000009,
+        "source_write_ops_per_sec": 37088.54891052375,
+        "destination_convergence_ms": 79.4077000000002,
+        "destination_apply_ops_per_sec": 12593.237179769687
+      }
+    },
+    {
+      "name": "Throughput (mixed, 1000 ops)",
+      "scope": "Live WebSocket provider; source write speed vs event-driven destination convergence",
+      "metrics": {
+        "operations": 1000,
+        "source_write_ms": 24.437700000000177,
+        "source_write_ops_per_sec": 40920.381214271096,
+        "destination_convergence_ms": 100.44450000000006,
+        "destination_apply_ops_per_sec": 9955.746705892303
+      }
+    },
+    {
+      "name": "Memory & Load (append, 2 clients, 1000 ops/client, 100 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 2,
+        "operations_per_client": 1000,
+        "initial_chars": 100,
+        "final_document_bytes": 6298,
+        "encode_ms": 1.4809999999999945,
+        "parse_ms": 1.0278000000000134,
+        "heap_used_retained_bytes": 9166264,
+        "rss_retained_bytes": 83210240
+      }
+    },
+    {
+      "name": "Memory & Load (append, 2 clients, 1000 ops/client, 10000 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 2,
+        "operations_per_client": 1000,
+        "initial_chars": 10000,
+        "final_document_bytes": 26098,
+        "encode_ms": 0.9321000000000197,
+        "parse_ms": 1.0012999999999863,
+        "heap_used_retained_bytes": 9203576,
+        "rss_retained_bytes": 83345408
+      }
+    },
+    {
+      "name": "Memory & Load (append, 3 clients, 1000 ops/client, 100 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 3,
+        "operations_per_client": 1000,
+        "initial_chars": 100,
+        "final_document_bytes": 9447,
+        "encode_ms": 1.419700000000006,
+        "parse_ms": 1.7094999999999914,
+        "heap_used_retained_bytes": 9224544,
+        "rss_retained_bytes": 84107264
+      }
+    },
+    {
+      "name": "Memory & Load (append, 3 clients, 1000 ops/client, 10000 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 3,
+        "operations_per_client": 1000,
+        "initial_chars": 10000,
+        "final_document_bytes": 39144,
+        "encode_ms": 0.9183999999999912,
+        "parse_ms": 1.4930999999999983,
+        "heap_used_retained_bytes": 9297640,
+        "rss_retained_bytes": 84082688
+      }
+    },
+    {
+      "name": "Memory & Load (append, 5 clients, 1000 ops/client, 100 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 5,
+        "operations_per_client": 1000,
+        "initial_chars": 100,
+        "final_document_bytes": 15742,
+        "encode_ms": 2.878299999999996,
+        "parse_ms": 1.8512000000000057,
+        "heap_used_retained_bytes": 9374760,
+        "rss_retained_bytes": 84041728
+      }
+    },
+    {
+      "name": "Memory & Load (append, 5 clients, 1000 ops/client, 10000 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 5,
+        "operations_per_client": 1000,
+        "initial_chars": 10000,
+        "final_document_bytes": 65245,
+        "encode_ms": 2.3264000000000067,
+        "parse_ms": 1.966099999999983,
+        "heap_used_retained_bytes": 9452432,
+        "rss_retained_bytes": 84070400
+      }
+    },
+    {
+      "name": "Memory & Load (mixed, 2 clients, 1000 ops/client, 1000 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 2,
+        "operations_per_client": 1000,
+        "initial_chars": 1000,
+        "final_document_bytes": 48813,
+        "encode_ms": 4.4062999999999874,
+        "parse_ms": 10.52940000000001,
+        "heap_used_retained_bytes": 10727600,
+        "rss_retained_bytes": 86003712
+      }
+    },
+    {
+      "name": "Memory & Load (mixed, 5 clients, 1000 ops/client, 1000 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 5,
+        "operations_per_client": 1000,
+        "initial_chars": 1000,
+        "final_document_bytes": 118129,
+        "encode_ms": 10.80219999999997,
+        "parse_ms": 16.992999999999995,
+        "heap_used_retained_bytes": 13430384,
+        "rss_retained_bytes": 98406400
+      }
+    },
+    {
+      "name": "Memory & Load (middle, 2 clients, 1000 ops/client, 1000 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 2,
+        "operations_per_client": 1000,
+        "initial_chars": 1000,
+        "final_document_bytes": 36120,
+        "encode_ms": 4.006,
+        "parse_ms": 7.755000000000024,
+        "heap_used_retained_bytes": 10149640,
+        "rss_retained_bytes": 84189184
+      }
+    },
+    {
+      "name": "Memory & Load (middle, 5 clients, 1000 ops/client, 1000 chars)",
+      "scope": "Isolated Node process (--expose-gc); encode/parse load times, state bytes & retained heap/RSS",
+      "metrics": {
+        "client_count": 5,
+        "operations_per_client": 1000,
+        "initial_chars": 1000,
+        "final_document_bytes": 88296,
+        "encode_ms": 9.86529999999999,
+        "parse_ms": 14.398200000000003,
+        "heap_used_retained_bytes": 11750184,
+        "rss_retained_bytes": 86892544
+      }
+    }
+  ],
+  "testCaseMatrix": [
+    {
+      "name": "1. Same-position concurrent chunk inserts",
+      "initialState": "abcdef",
+      "operations": [
+        "C1: insert(3, LEFT)",
+        "C2: insert(3, RIGHT)"
+      ],
+      "clientCount": 2,
+      "workload": "1 concurrent chunk insert per client",
+      "convergenceCondition": "normalized Y.XmlFragment equality",
+      "expectedOutput": "Both chunks retained; order deterministic",
+      "actualOutput": "abcRIGHTLEFTdef",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 1,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "2. Same-position char-by-char concurrent inserts",
+      "initialState": "\"\"",
+      "operations": [
+        "C1: H-e-l-l-o at 0..4",
+        "C2: W-o-r-l-d at 0..4"
+      ],
+      "clientCount": 2,
+      "workload": "5 single-char transactions per client at index 0",
+      "convergenceCondition": "normalized Y.XmlFragment equality",
+      "expectedOutput": "All 10 chars retained; watch for interleaving",
+      "actualOutput": "WorldHello",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 2,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "3. Overlapping delete and insert",
+      "initialState": "ABCDEF",
+      "operations": [
+        "C1: delete(1, 3) [BCD]",
+        "C2: insert(2, XYZ)"
+      ],
+      "clientCount": 2,
+      "workload": "overlapping delete vs insert",
+      "convergenceCondition": "normalized Y.XmlFragment equality",
+      "expectedOutput": "XYZ retained; deleted span removed -> AXYZEF",
+      "actualOutput": "AXYZEF",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 3,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "4. Overlapping range deletions",
+      "initialState": "ABCDEFGH",
+      "operations": [
+        "C1: delete(1, 4) [BCDE]",
+        "C2: delete(3, 4) [DEFG]"
+      ],
+      "clientCount": 2,
+      "workload": "overlapping deletes",
+      "convergenceCondition": "normalized Y.XmlFragment equality",
+      "expectedOutput": "Union of deleted ranges removed -> AH",
+      "actualOutput": "AH",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 4,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "5. Overlapping bold and italic spans",
+      "initialState": "abcdefghij",
+      "operations": [
+        "C1: bold(1, 6)",
+        "C2: italic(4, 5)"
+      ],
+      "clientCount": 2,
+      "workload": "overlapping distinct marks",
+      "convergenceCondition": "normalized node/text/mark-run equality",
+      "expectedOutput": "bcd=bold, efg=bold+italic, hi=italic",
+      "actualOutput": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{},\"content\":[{\"text\":\"a\",\"marks\":{}},{\"text\":\"bcd\",\"marks\":{\"bold\":true}},{\"text\":\"efg\",\"marks\":{\"bold\":true,\"italic\":true}},{\"text\":\"hi\",\"marks\":{\"italic\":true}},{\"text\":\"j\",\"marks\":{}}]}]}",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 5,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "6. Formatting boundary insertion (Peritext)",
+      "initialState": "abcd",
+      "operations": [
+        "C1: bold(0, 2)",
+        "C2: insert(2, X) at boundary"
+      ],
+      "clientCount": 2,
+      "workload": "concurrent format + insert at span edge",
+      "convergenceCondition": "normalized node/text/mark-run equality",
+      "expectedOutput": "ab=bold, Xcd=plain (or consistent span boundary)",
+      "actualOutput": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{},\"content\":[{\"text\":\"abX\",\"marks\":{\"bold\":true}},{\"text\":\"cd\",\"marks\":{}}]}]}",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 6,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "7. Conflicting bold true/false toggle",
+      "initialState": "abcdefghij",
+      "operations": [
+        "C1: bold(0, 6, true)",
+        "C2: bold(2, 4, false)"
+      ],
+      "clientCount": 2,
+      "workload": "conflicting same-attribute toggles",
+      "convergenceCondition": "normalized node/text/mark-run equality",
+      "expectedOutput": "Deterministic LWW per item/clock across replicas",
+      "actualOutput": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{},\"content\":[{\"text\":\"ab\",\"marks\":{\"bold\":true}},{\"text\":\"cdef\",\"marks\":{\"bold\":false}},{\"text\":\"ghij\",\"marks\":{}}]}]}",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 7,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "8. Out-of-order and duplicate updates",
+      "initialState": "ABC",
+      "operations": [
+        "3 incremental updates replayed in order [2,0,1,1,0]"
+      ],
+      "clientCount": 2,
+      "workload": "reordered + duplicate binary delivery",
+      "convergenceCondition": "normalized Y.XmlFragment equality",
+      "expectedOutput": "Idempotent convergence matching source state",
+      "actualOutput": "AXBCD",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 8,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "9. Multi-round offline partition & reconnect",
+      "initialState": "Base",
+      "operations": [
+        "3 offline/reconnect rounds with concurrent inserts and delete"
+      ],
+      "clientCount": 2,
+      "workload": "3 partition-merge cycles",
+      "convergenceCondition": "normalized Y.XmlFragment equality after each round",
+      "expectedOutput": "All rounds converge with zero lost edits",
+      "actualOutput": "-R1B-R1A-R2B-R2A-END",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 9,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "10. Cursor-hop concurrent inserts (interleaving stress)",
+      "initialState": "12345",
+      "operations": [
+        "C1: ins(2,A), ins(1,B)",
+        "C2: ins(2,X), ins(1,Y)"
+      ],
+      "clientCount": 2,
+      "workload": "non-monotonic cursor jumps",
+      "convergenceCondition": "normalized Y.XmlFragment equality",
+      "expectedOutput": "All chars retained identically across replicas",
+      "actualOutput": "1YB2XA345",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 10,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "11. Concurrent replacement of identical word",
+      "initialState": "The cat sleeps",
+      "operations": [
+        "C1: \"cat\"->\"dog\"",
+        "C2: \"cat\"->\"fox\""
+      ],
+      "clientCount": 2,
+      "workload": "competing delete+insert replacements",
+      "convergenceCondition": "normalized Y.XmlFragment equality",
+      "expectedOutput": "Replicas converge; semantic conflict yields concatenated words",
+      "actualOutput": "The dogfox sleeps",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 11,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "12. Full text wipe vs concurrent insert",
+      "initialState": "Old sentence.",
+      "operations": [
+        "C1: delete(0, 13)",
+        "C2: insert(4, \"kept \")"
+      ],
+      "clientCount": 2,
+      "workload": "full delete vs localized insert",
+      "convergenceCondition": "normalized Y.XmlFragment equality",
+      "expectedOutput": "New insertion \"kept \" survives full deletion",
+      "actualOutput": "kept ",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 12,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "13. Format range overlapping partial delete",
+      "initialState": "FormattingTarget",
+      "operations": [
+        "C1: italic(0, 10)",
+        "C2: delete(3, 5)"
+      ],
+      "clientCount": 2,
+      "workload": "format + concurrent partial delete",
+      "convergenceCondition": "normalized node/text/mark-run equality",
+      "expectedOutput": "Surviving prefix stays italic -> ForngTarget",
+      "actualOutput": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{},\"content\":[{\"text\":\"Forng\",\"marks\":{\"italic\":true}},{\"text\":\"Target\",\"marks\":{}}]}]}",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 13,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "14. Block heading level + concurrent bold/insert",
+      "initialState": "Chapter Title",
+      "operations": [
+        "C1: paragraph.level=1",
+        "C2: bold(0,7) + insert(13,\" One\")"
+      ],
+      "clientCount": 2,
+      "workload": "block attribute + inline edit",
+      "convergenceCondition": "normalized node/text/mark-run equality",
+      "expectedOutput": "Heading level=1 preserved alongside bold/text edits",
+      "actualOutput": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{\"level\":\"1\"},\"content\":[{\"text\":\"Chapter\",\"marks\":{\"bold\":true}},{\"text\":\" Title One\",\"marks\":{}}]}]}",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 14,
+      "reproduction": "pnpm test:benchmark"
+    },
+    {
+      "name": "15. Unicode/emoji + selective per-user undo",
+      "initialState": "Xin chào 🚀 ",
+      "operations": [
+        "C1: insert(\"Alpha \") then undo()",
+        "C2: insert(\"Việt Nam\")"
+      ],
+      "clientCount": 2,
+      "workload": "UTF-16 surrogate pairs + isolated UndoManager",
+      "convergenceCondition": "normalized Y.XmlFragment equality",
+      "expectedOutput": "Undo removes only C1 edit; emoji and C2 Vietnamese text preserved",
+      "actualOutput": "Xin chào 🚀 Việt Nam",
+      "pass": true,
+      "convergenceRatePercent": 100,
+      "seed": 15,
+      "reproduction": "pnpm test:benchmark"
+    }
+  ],
+  "qualitativeObservations": [
+    "Chunk insert order: \"abcRIGHTLEFTdef\" — both blocks kept contiguous without intra-word interleaving.",
+    "Char-by-char concurrent insert produced \"WorldHello\" (checked whether Yjs kept runs contiguous or interleaved).",
+    "Delete/insert merge produced \"AXYZEF\": new insertion \"XYZ\" preserved despite deleted surrounding range.",
+    "Formatting merge produced normalized runs: {\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{},\"content\":[{\"text\":\"a\",\"marks\":{}},{\"text\":\"bcd\",\"marks\":{\"bold\":true}},{\"text\":\"efg\",\"marks\":{\"bold\":true,\"italic\":true}},{\"text\":\"hi\",\"marks\":{\"italic\":true}},{\"text\":\"j\",\"marks\":{}}]}]}.",
+    "Boundary insertion at bold edge resulted in: {\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{},\"content\":[{\"text\":\"abX\",\"marks\":{\"bold\":true}},{\"text\":\"cd\",\"marks\":{}}]}]}.",
+    "Same-attribute bold toggle conflict converged deterministically to: {\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"attrs\":{},\"content\":[{\"text\":\"ab\",\"marks\":{\"bold\":true}},{\"text\":\"cdef\",\"marks\":{\"bold\":false}},{\"text\":\"ghij\",\"marks\":{}}]}]}.",
+    "Cursor-hop concurrent insert produced \"1YB2XA345\" — all edits retained with exact replica convergence.",
+    "Concurrent word replacement produced \"The dogfox sleeps\" — illustrates syntactic convergence vs semantic conflict."
+  ]
+}

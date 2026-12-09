@@ -1,0 +1,101 @@
+{
+  "recordedOn": "2026-12-08",
+  "sourceCommit": "3a1a414168639a01b531e529dde6284d0360d6ff",
+  "ciRun": "https://github.com/anhnbt05/crdt-collaborative-editor/actions/runs/48058074050",
+  "runtimeArtifactSha256": "f468e1ae01db70855a3d3116ebfcdc2cf61659e058976de2aea2cfc0f3c037fb",
+  "checks": {
+    "after-vm-reboot": {
+      "checkedAtUtc": "2026-12-08T12:23:46.686Z",
+      "mode": "verify",
+      "origin": "https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com",
+      "sourceCommit": "3a1a414168639a01b531e529dde6284d0360d6ff",
+      "document": "azure-browser-acceptance-1796732486725",
+      "freshBrowserContext": true,
+      "content": "Live Azure WSS synthetic sample. Bob connected. Bob offline. Alice online.",
+      "historyIds": [
+        "c60ee1c1-a1b9-413b-86f1-c66cb14bd89d"
+      ],
+      "persistentContentAndHistoryAfterVmReboot": true
+    },
+    "resources": {
+      "region": "eastasia",
+      "vmSize": "Standard_B2ats_v2",
+      "osDiskGiB": 32,
+      "dataDiskGiB": 4,
+      "dataDiskDeleteOption": "Detach",
+      "vmNicVerified": true,
+      "nicStaticIpVerified": true,
+      "publicIp": "52.229.154.6",
+      "ipSku": "Standard",
+      "allocation": "Static",
+      "hostname": "syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com",
+      "passwordAuthenticationDisabled": true
+    },
+    "recovery": {
+      "archive": "syncwrite-20261208T121326Z.tar.gz",
+      "note": "Recovery drill preceded the hostname-only runtime replacement; server bundle unchanged.",
+      "separateLoopbackPort": true,
+      "metadataUpdateVerified": true,
+      "validRestoreAndFreshGenerationReconnect": true,
+      "sha256": "668e797fc48d363701b7b2d86450e29ea5e8d82f010b6a2da943e8e4b238868a",
+      "restoredToSeparateDirectory": true,
+      "offHostCopyChecksumVerified": true,
+      "initialSourceCommit": "946dca90d627e0e0f4dccb2784e63c243dacccb7",
+      "twoClientContentAndHistoryVerified": true,
+      "staleRestoreRejected": true
+    },
+    "browser": {
+      "checkedAtUtc": "2026-12-08T12:21:37.301Z",
+      "origin": "https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com",
+      "sourceCommit": "3a1a414168639a01b531e529dde6284d0360d6ff",
+      "document": "azure-browser-acceptance-1796732486725",
+      "checks": {
+        "homeMetadataAndSecurityHeaders": true,
+        "apiHealthMetricsAndOriginGuards": true,
+        "documentNoindex": true,
+        "twoBrowserWssConvergence": true,
+        "offlinePwaReloadPreservesDraft": true,
+        "offlineReconnectConvergence": true,
+        "persistedHistory": true,
+        "noUnhandledBrowserErrors": true
+      },
+      "pageErrors": [],
+      "websocketUrls": [
+        "wss://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/collaboration",
+        "wss://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/collaboration",
+        "wss://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/collaboration",
+        "wss://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com/collaboration"
+      ]
+    },
+    "history-browser": {
+      "checkedAtUtc": "2026-12-08T12:25:51.780Z",
+      "origin": "https://syncwrite-demo-nxxg3kyzsvzv2.eastasia.cloudapp.azure.com",
+      "sourceCommit": "3a1a414168639a01b531e529dde6284d0360d6ff",
+      "document": "azure-history-acceptance-1796732738713",
+      "previewWithProductionCsp": true,
+      "previewFontsLoaded": true,
+      "comparisonWithProductionCsp": true,
+      "browserRestore": true,
+      "errors": [],
+      "cspViolations": []
+    },
+    "budget": {
+      "selectedEmailMatchVerified": true,
+      "amountUsd": 20,
+      "resourceGroup": "rg-syncwrite",
+      "emailDeliveryVerified": false,
+      "thresholds": [
+        50,
+        80,
+        100
+      ],
+      "hardCap": false
+    },
+    "latestOffHostBackup": {
+      "checksumVerified": true,
+      "sha256": "a397492072e0f77c620ff07fb5451b155ddb2951d980b845bfdc3e46f2306338",
+      "sourceCommit": "3a1a414168639a01b531e529dde6284d0360d6ff",
+      "archive": "syncwrite-20261208T122248Z.tar.gz"
+    }
+  }
+}

@@ -1,3 +1,5 @@
+import { useCollaborationServer } from './helpers/collaboration';
+import { selectHistoryVersion } from './helpers/history';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -21,16 +23,7 @@ test.afterAll(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 test.beforeEach(async ({ context }) => {
-  await context.addInitScript((port) => {
-    const NativeWebSocket = window.WebSocket;
-    window.WebSocket = class extends NativeWebSocket {
-      constructor(url: string | URL, protocols?: string | string[]) {
-        const target = new URL(url);
-        if (target.port === '1234') target.port = port;
-        super(target, protocols);
-      }
-    };
-  }, new URL(runtime.server.webSocketURL).port);
+  await useCollaborationServer(context, runtime.server.webSocketURL);
   await context.route('**/api/history**', async (route) => {
     const target = new URL(route.request().url());
     const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });
@@ -72,6 +65,15 @@ test('preview, cancel, stale confirmation, explicit review and undo restore work
   await page.locator('.tiptap-editor').fill('Original');
   await expect.poll(async () => (await versions(name)).length).toBe(1);
   const original = (await versions(name))[0];
+  // Force the original into a different time group without waiting for a wall-clock boundary.
+  // Only presentation timestamps change; snapshot identity/content and restore checks stay real.
+  await context.route('**/api/history?**', async (route) => {
+    const target = new URL(route.request().url());
+    const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });
+    const entries = await response.json() as Array<{ id: string; timestamp: number }>;
+    await route.fulfill({ response, json: entries.map((entry) => entry.id === original.id
+      ? { ...entry, timestamp: Date.now() - 20 * 60 * 1000 } : entry) });
+  });
   await page.locator('.tiptap-editor').fill('Live before preview');
   await expect.poll(() => content(bob)).toBe('Live before preview');
   await page.setViewportSize({ width: 320, height: 740 });
@@ -79,7 +81,7 @@ test('preview, cancel, stale confirmation, explicit review and undo restore work
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
   const panel = page.getByRole('dialog', { name: 'Lịch sử phiên bản', exact: true });
-  await panel.locator('.history-version').last().click();
+  await selectHistoryVersion(panel, original.id);
   await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
   await expect(panel).toContainText('Chỉ đọc');
   await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
@@ -102,7 +104,7 @@ test('preview, cancel, stale confirmation, explicit review and undo restore work
   await page.getByRole('button', { name: 'Công cụ khác', exact: true }).focus();
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
-  await panel.locator('.history-version').last().click();
+  await selectHistoryVersion(panel, original.id);
   await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
   await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
   expect(await modal.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);

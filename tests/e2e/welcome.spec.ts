@@ -5,7 +5,7 @@ for (const width of [320, 375, 768, 1440]) {
     await page.setViewportSize({ width, height: 812 });
     let connections = 0;
     page.on('websocket', (socket) => {
-      if (socket.url().includes(':1234')) connections += 1;
+      if (new URL(socket.url()).pathname === '/collaboration') connections += 1;
     });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Ý tưởng của bạn.');

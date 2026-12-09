@@ -1,0 +1,10 @@
+# Upstream license copies
+
+Some locked npm packages omit a license file. The notice generator uses these reviewed, version-specific copies instead of guessing from an SPDX identifier:
+
+- Hocuspocus 2.15.3: [upstream LICENSE.md](https://github.com/ueberdosis/hocuspocus/blob/v2.15.3/LICENSE.md).
+- Tiptap 2.27.3: [LICENSE.md at the npm package gitHead](https://github.com/ueberdosis/tiptap/blob/0ed4a30a6cda23799a01881f67d01ad218a2ac6d/LICENSE.md).
+- Tiptap collaboration cursor 2.26.2: [upstream LICENSE.md](https://github.com/ueberdosis/tiptap/blob/v2.26.2/LICENSE.md).
+- Punycode.js 2.3.1: [upstream LICENSE-MIT.txt](https://github.com/mathiasbynens/punycode.js/blob/v2.3.1/LICENSE-MIT.txt).
+
+`pnpm notices` reads the locked production dependency graph and copies copyright and license texts into `client/public/third-party-notices.txt`. It fails if a dependency is missing a license text or a reviewed fallback. Regenerate and review this file after dependency updates. Fontsource's installed SIL OFL texts are included without changing the fonts or their reserved names. Development tools remain governed by their own licenses; inspect all of them with `pnpm licenses list`.

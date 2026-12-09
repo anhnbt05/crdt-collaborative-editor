@@ -3,6 +3,7 @@ import spectralCss from '../styles/fonts/spectral.css?inline';
 import type { EditorFontId } from './fonts';
 
 const FONT_STYLES: Partial<Record<EditorFontId, string>> = {
+  default: jakartaCss,
   'google-sans': jakartaCss,
   spectral: spectralCss,
 };

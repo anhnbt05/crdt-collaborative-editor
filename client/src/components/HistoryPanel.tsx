@@ -237,7 +237,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
                   <ul className="history-version-list">
                     {versions.map((entry) => (
                       <li key={entry.id}>
-                        <button type="button" className={`history-version ${selectedId === entry.id ? 'is-selected' : ''}`}
+                        <button type="button" data-version-id={entry.id} className={`history-version ${selectedId === entry.id ? 'is-selected' : ''}`}
                           onClick={() => { closeModal(); setSelectedId(entry.id); }} aria-pressed={selectedId === entry.id}>
                           <span className="history-version-dot" aria-hidden="true" />
                           <span className="history-version-info">

@@ -1,3 +1,4 @@
+import { useCollaborationServer } from './helpers/collaboration';
 import { test, expect } from '@playwright/test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,16 +20,7 @@ test.afterAll(async () => {
   if (directory) await rm(directory, { recursive: true, force: true });
 });
 test.beforeEach(async ({ context }) => {
-  await context.addInitScript((port) => {
-    const NativeWebSocket = window.WebSocket;
-    window.WebSocket = class extends NativeWebSocket {
-      constructor(url: string | URL, protocols?: string | string[]) {
-        const target = new URL(url);
-        if (target.port === '1234') target.port = port;
-        super(target, protocols);
-      }
-    };
-  }, new URL(runtime.server.webSocketURL).port);
+  await useCollaborationServer(context, runtime.server.webSocketURL);
 });
 
 test('offline edits are quarantined after the server schema changes and survive reload', async ({ page }) => {
