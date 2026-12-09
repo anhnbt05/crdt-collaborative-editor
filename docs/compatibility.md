@@ -1,48 +1,48 @@
-# Tương thích ứng dụng và tài liệu
+# Application and document compatibility
 
-Release và build trong mục phiên bản ứng dụng chỉ phục vụ hiển thị và chẩn đoán. Hai build khác nhau vẫn cộng tác nếu cùng hợp đồng protocol/schema được hỗ trợ. Hợp đồng hiện tại trong `shared/compatibility.ts` là:
+The release and build values in the application version panel serve display and diagnostics only. Two different builds can collaborate when they support the same protocol and schema contract. The current contract in `shared/compatibility.ts` is:
 
 ```json
 { "protocolVersion": 2, "schemaVersion": 1 }
 ```
 
-Protocol 2 bổ sung hàng rào mốc restore cho giao thức Hocuspocus/Yjs. Schema 1 vẫn là schema Tiptap, định dạng, font và các map đang dùng. Không có migration nội dung hoặc hỗ trợ schema 2.
+Protocol 2 adds restore-generation guards to the Hocuspocus and Yjs protocol. Schema 1 remains the current Tiptap schema, formatting, font and map structure. There is no content migration or support for schema 2.
 
-## Kiểm tra tại server
+## Server checks
 
-Client phải gửi `protocolVersion=2&schemaVersion=1&restoreGeneration=<mốc đã biết>` trong tham số WebSocket. Mốc restore là số nguyên an toàn không âm, dạng thập phân chuẩn. Client chỉ được gửi `restoreGeneration=new` với một Y.Doc local mới, trống; sau xác nhận phải lưu mốc server cấp và dùng lại mốc đó khi reconnect. Không gán mốc mới cho nội dung đã hydrate. Metadata thiếu/sai không được suy ra là baseline. Server kiểm tra contract và mốc trước khi tải tài liệu, trước mọi incoming message và outgoing message, kể cả phiên đã mở.
+The client must send `protocolVersion=2&schemaVersion=1&restoreGeneration=<known generation>` in the WebSocket query parameters. The restore generation is a non-negative safe integer in canonical decimal form. The client may send `restoreGeneration=new` only with a new, empty local Y.Doc. After confirmation, the client must store the server-issued generation and reuse it when it reconnects. Do not assign a new generation to hydrated content. The server must not infer a baseline from missing or invalid metadata. It checks the contract and generation before loading a document, before every incoming message and before every outgoing message, including for an open session.
 
-Server thông báo chấp nhận bằng stateless message:
+The server accepts a connection with a stateless message:
 
 ```json
 { "type": "compatibility", "contract": { "protocolVersion": 2, "schemaVersion": 1 }, "restoreGeneration": 0 }
 ```
 
-Kết nối bị từ chối đóng với mã `4409`. Lý do ổn định gồm `missing-or-invalid-contract` và `incompatible-contract`. Metadata tài liệu không hợp lệ cũng chặn truy cập; không tự sửa bằng baseline. Client khai báo đúng metadata chưa phải client đã được xác thực: xác thực/phân quyền thuộc issue #12.
+A rejected connection closes with code `4409`. Stable reasons include `missing-or-invalid-contract` and `incompatible-contract`. Invalid document metadata also blocks access, and the server does not repair it with the baseline. A client that declares correct metadata is not authenticated. Authentication and authorization are tracked in issue #12.
 
-Hợp đồng tài liệu nằm trong file `<sha256(tên tài liệu)>.contract.json` bên cạnh file `.yjs`, do server quản lý. Client không thể thay đổi hợp đồng này bằng map trong CRDT. Dữ liệu trước cơ chế restore có baseline bất biến 1/1. Server nâng sidecar 1/1 hoặc chưa có sidecar thành 2/1, chấp nhận snapshot lịch sử 1/1 trong protocol 2 vì schema nội dung vẫn là 1; contract khác không tự nâng. Snapshot mới ghi rõ contract 2/1.
+The server stores the document contract in `<sha256(document-name)>.contract.json` beside the `.yjs` file. A client cannot change this contract through a CRDT map. Data created before the restore mechanism has the immutable 1/1 baseline. The server upgrades a 1/1 sidecar, or a document without a sidecar, to 2/1. It accepts 1/1 historical snapshots under protocol 2 because their content schema is still 1. It does not automatically upgrade other contracts. New snapshots record contract 2/1 explicitly.
 
-File `.yjs` raw cũ được đọc ở mốc 0. Khi lưu, server ghi atomically một file có header `CRDT-STATE-1\n` và JSON `{restoreGeneration, update}` với update Yjs base64. Mốc và nội dung cùng một lần rename, tránh lưu mốc mới với nội dung cũ hoặc ngược lại. Các công cụ đọc trực tiếp file cần dùng `FileDocumentPersistence.load/loadRecord`, không đưa envelope vào `Y.applyUpdate`.
+The server reads an old raw `.yjs` file at generation 0. When it saves, it atomically writes a file with the header `CRDT-STATE-1\n` and JSON `{restoreGeneration, update}` where `update` is base64-encoded Yjs state. The generation and content change in one rename, which prevents a new generation from being stored with old content or the reverse. Tools that read the file directly must use `FileDocumentPersistence.load/loadRecord` and must not pass the envelope to `Y.applyUpdate`.
 
-API `GET /api/history/preview?doc=demo&id=snapshot-id` trả thêm `precondition` gắn với trạng thái live tại lúc mở preview. `POST /api/history/restore` yêu cầu giữ nguyên mốc này và `contract` trong JSON body:
+`GET /api/history/preview?doc=demo&id=snapshot-id` also returns a `precondition` tied to the live state when the preview opens. `POST /api/history/restore` requires that marker and the `contract` in the JSON body:
 
 ```json
 { "docName": "demo", "id": "snapshot-id", "userId": "alice", "contract": { "protocolVersion": 2, "schemaVersion": 1 }, "precondition": "token-from-preview" }
 ```
 
-Caller hoặc snapshot không tương thích nhận HTTP `409`, ví dụ `{ "ok": false, "error": "incompatible-contract" }`, trước khi thay đổi nội dung. Kiểm tra áp dụng cả khi tài liệu chưa được tải. Xem [chính sách khôi phục an toàn](restore-safety.md) về conflict, lỗi lưu và các phiên quanh ranh giới restore.
+An incompatible caller or snapshot receives HTTP `409`, for example `{ "ok": false, "error": "incompatible-contract" }`, before any content changes. The check also applies when the document is not loaded. See [restore safety](restore-safety.md) for conflicts, save failures and sessions around a restore boundary.
 
-## Bản nháp trên trình duyệt
+## Browser drafts
 
-Registry IndexedDB `crdt-editor-draft-registry`, store `documents`, lưu tên tài liệu, database đang hoạt động, contract và `restoreGeneration` đã biết, trạng thái xác nhận/cách ly và các bản lưu riêng. Mỗi bản nháp dùng namespace `crdt-editor-document:<UUID>`. Database cũ mang tên tài liệu được đọc bằng Yjs thuần để sao lưu; nội dung chưa biết schema hoặc mốc restore không được gắn vào Tiptap hoặc tự nhập vào tài liệu chung.
+The IndexedDB registry `crdt-editor-draft-registry` and store `documents` record the document name, active database, contract, known `restoreGeneration`, confirmation or quarantine state, and retained backups. Each draft uses the namespace `crdt-editor-document:<UUID>`. The application reads an old database named after the document with plain Yjs for backup. It does not attach content with an unknown schema or restore generation to Tiptap or import that content automatically into the shared document.
 
-Lần mở đầu tiên cần kết nối và xác nhận tương thích trước khi gắn editor. Bản nháp đã được xác nhận với cùng contract có thể mở offline; khi reconnect server vẫn kiểm tra lại. BroadcastChannel của Hocuspocus bị tắt để các tab không truyền nội dung vòng qua kiểm tra phía server.
+The first open requires a connection and compatibility confirmation before the application attaches the editor. A draft confirmed with the same contract can open offline. The server checks it again on reconnect. Hocuspocus BroadcastChannel is disabled so tabs cannot pass content around the server-side checks.
 
-Nếu server từ chối, client dừng chỉnh sửa/đồng bộ và đánh dấu cách ly bản nháp. Tải lại cùng app hoặc cập nhật app không tự gửi lại bản đã cách ly. Nút **Mở bản trên máy chủ** tạo bản local mới, giữ bản cũ trong danh sách sao lưu; bản mới vẫn cần server chấp nhận. Không xóa hoặc tự merge bản cũ.
+If the server rejects the client, the client stops editing and synchronization and marks the draft as quarantined. Reloading or updating the application does not resend a quarantined draft automatically. **Open a server copy** creates a new local copy and keeps the old copy in the backup list. The new copy still needs server acceptance. Do not delete or automatically merge the old copy.
 
-**Tải bản sao lưu** xuất JSON `crdt-editor-backup-v1`, chứa `docName`, `contract`, `restoreGeneration` (hoặc `null` khi chưa biết) và `update` là toàn bộ trạng thái Yjs mã hóa base64. Sao lưu bản đang mở lấy trực tiếp trạng thái trong bộ nhớ, gồm cả sửa đổi chưa ghi được xuống IndexedDB. Node/attribute lạ vẫn được giữ vì không đi qua Tiptap hay Markdown.
+**Download backup** exports JSON in the `crdt-editor-backup-v1` format. The file contains `docName`, `contract`, `restoreGeneration` (or `null` when unknown) and `update`, which is the complete base64-encoded Yjs state. An open draft backup takes the state directly from memory and includes edits that the application could not write to IndexedDB. Unknown nodes and attributes remain because the data does not pass through Tiptap or Markdown.
 
-Để kiểm tra/phục hồi thủ công bằng Node.js và Yjs, đọc backup trong môi trường đáng tin cậy:
+To inspect or recover a backup manually with Node.js and Yjs, read it in a trusted environment:
 
 ```js
 import { readFile } from 'node:fs/promises';
@@ -55,14 +55,14 @@ Y.applyUpdate(document, Buffer.from(backup.update, 'base64'));
 // Inspect using raw Yjs; choose an editor/migration that supports backup.contract.
 ```
 
-Chưa có UI import backup. Chỉ nhập lại vào tài liệu sau khi đã xác minh contract và quyết định cách xử lý nội dung; không đưa update chưa rõ schema thẳng vào phiên cộng tác. File backup chứa nội dung tài liệu nên cần được giữ như dữ liệu gốc.
+There is no backup import UI. Import data into a document only after you verify the contract and decide how to handle the content. Do not pass an update with an unknown schema directly into a collaboration session. A backup file contains document content and must be handled as source data.
 
-## Triển khai và giới hạn
+## Deployment and limits
 
-- Triển khai server và client protocol 2 cùng đợt. Server mới từ chối cả client protocol 1 của #8 và client không gửi metadata; cần tải app mới. Các phiên đang mở bị ngắt khi server restart và kiểm tra lại trước sync. Không xóa IndexedDB: bản local cũ được giữ riêng để sao lưu, không tự gán mốc 0 hoặc mốc hiện tại. Giữ asset PWA cũ cho đến khi người dùng chọn cập nhật.
-- Cập nhật PWA tiếp tục do người dùng chọn. Chỉ reload sau khi đã lưu được bản nháp và metadata cách ly; lỗi lưu giữ nguyên trang. Khi chưa có bản mới hoặc mất mạng, UI giải thích và vẫn cho sao lưu. Cập nhật app không đồng nghĩa đã đồng bộ với server.
-- Sidecar được cache trong một tiến trình server. `DocumentContracts.set()` là điểm tích hợp nội bộ cho operator/test, không phải API migration. Chỉnh file bên ngoài cần khởi động lại server; chưa hỗ trợ nhiều tiến trình cùng đổi contract. Không chỉ tăng số schema rồi coi nội dung đã được migrate.
-- Khi có thay đổi schema thực tế, cần đặc tả migration, backup và thứ tự triển khai riêng. Không có bảo đảm tự chuyển đổi hoặc downgrade lossless giữa các schema.
-- Dữ liệu local phụ thuộc dung lượng và chính sách lưu trữ của trình duyệt. Cần tải backup ra ngoài trước khi xóa site data; chế độ riêng tư hoặc trình duyệt thu hồi dữ liệu không được IndexedDB bảo đảm lưu lâu dài.
+- Deploy the protocol 2 server and client together. The new server rejects protocol 1 clients from #8 and clients that omit metadata. Users must load the new application. Open sessions disconnect when the server restarts and the server checks them again before synchronization. Do not clear IndexedDB. The application keeps old local copies quarantined for backup and does not assign them generation 0 or the current generation automatically. Keep old PWA assets until users choose to update.
+- PWA updates remain user controlled. Reload only after the application saves the draft and quarantine metadata. A save failure leaves the page in place. When no update is ready or the network is unavailable, the UI explains the state and still offers backup. Updating the application does not mean the client is synchronized with the server.
+- The server caches sidecars in one process. `DocumentContracts.set()` is an internal integration point for operators and tests, not a migration API. An external file change requires a server restart. Concurrent contract changes from multiple processes are not supported. Do not increase the schema number and assume the content has been migrated.
+- A real schema change requires a separate migration specification, backup plan and deployment order. No automatic conversion or lossless downgrade between schemas is guaranteed.
+- Local data depends on browser storage capacity and eviction policy. Download a backup before you clear site data. Private browsing and browser eviction do not provide durable IndexedDB storage.
 
-Các ca kiểm thử tại `tests/src/compatibility.test.ts`, `tests/src/local-draft.test.ts`, `tests/e2e/compatibility.spec.ts` và `tests/e2e/app-update.spec.ts` bao phủ kết nối trực tiếp, reconnect/restart, restore, node lạ, sao lưu, mobile và cập nhật service worker thật. Log mặc định không chứa nội dung tài liệu/bản nháp.
+Tests in `tests/src/compatibility.test.ts`, `tests/src/local-draft.test.ts`, `tests/e2e/compatibility.spec.ts` and `tests/e2e/app-update.spec.ts` cover direct connections, reconnect and restart, restore, unknown nodes, backup, mobile behavior and real service-worker updates. Default logs do not contain document or draft content.

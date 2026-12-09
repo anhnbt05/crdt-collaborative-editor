@@ -10,7 +10,7 @@ Developed for **SE400 — CRDT and Local-First Architecture for Real-Time Collab
 
 [View the editor screenshot](docs/images/editor.png). Screenshots use isolated local sample data.
 
-Vietnamese guides: [Use SyncWrite](docs/user-guide.vi.md) · [PRs, Dependabot and release/image tags](docs/maintainer-guide.vi.md).
+Guides: [Use SyncWrite](docs/user-guide.md) · [PRs, Dependabot and release/image tags](docs/maintainer-guide.md) · [Azure quickstart](docs/azure-quickstart.md).
 
 > **Sandbox only:** participant names are display labels, not authenticated identities. Anyone who knows a document identifier can read, edit, change history metadata and restore that document. Use sample data only. Do not enter personal, confidential or regulated information.
 
@@ -116,7 +116,7 @@ The web build is in `client/dist/` and the standalone backend is `server/dist/se
 
 [CI/CD and GHCR delivery](docs/ci-cd.md) package those tested artifacts into one non-root runtime image, scan/test it, publish only from main, then deploy by digest through VM-scoped Azure OIDC when enabled. The image contains both frontend/backend so their release identity remains aligned; Nginx/TLS stay on the host. For a local container check, build with the actual `SITE_URL` and full `APP_BUILD_ID`, run `docker build --build-arg APP_COMMIT=<full-sha> -t syncwrite:ci .`, then `pnpm test:container syncwrite:ci`.
 
-Application release/build identity is independent of protocol/schema and document history. Do not downgrade across incompatible schema or restore-generation changes. [The Azure guide](docs/deployment.md) covers provisioning, TLS, backup verification, rollback and acceptance checks. **Mới dùng Azure?** Bắt đầu với [hướng dẫn tiếng Việt](docs/azure-quickstart.vi.md).
+Application release/build identity is independent of protocol/schema and document history. Do not downgrade across incompatible schema or restore-generation changes. [The Azure guide](docs/deployment.md) covers provisioning, TLS, backup verification, rollback and acceptance checks. New Azure operators can start with the [Azure quickstart](docs/azure-quickstart.md).
 
 ## Open source
 

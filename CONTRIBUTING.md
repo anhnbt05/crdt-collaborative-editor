@@ -34,7 +34,7 @@ Install Chromium with `pnpm --filter tests exec playwright install chromium`. On
 
 Dependency updates must include the lockfile and regenerated `pnpm notices` output. Review any missing license text and pinned security overrides. Re-run PWA tests after build-tool changes.
 
-Dependabot's `npm` ecosystem includes this pnpm workspace; keep `pnpm-lock.yaml` as its only package-manager lockfile. Minor/patch Actions updates are grouped, while Node major upgrades require a coordinated runtime review. See [the maintainer guide](docs/maintainer-guide.vi.md) for bot review, PR templates and release/image tags.
+Dependabot's `npm` ecosystem includes this pnpm workspace; keep `pnpm-lock.yaml` as its only package-manager lockfile. Minor/patch Actions updates are grouped, while Node major upgrades require a coordinated runtime review. See [the maintainer guide](docs/maintainer-guide.md) for bot review, PR templates and release/image tags.
 
 Property-test failure artifacts record a seed, shrink path and operation trace under `tests/reports/`. Preserve them when reporting a failure. Do not hide nondeterminism with blanket retries or weaken convergence/restore checks to make CI green.
 

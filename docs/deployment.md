@@ -1,6 +1,6 @@
 # Azure deployment and recovery
 
-This is a **single-VM sandbox runbook**. Templates and local checks do not prove Azure quota, actual pricing, DNS, TLS, VM stability or recoverable backups. Those checks remain pending until executed against the chosen subscription. For first-time Azure setup, use the [Vietnamese walkthrough](azure-quickstart.vi.md).
+This is a **single-VM sandbox runbook**. Templates and local checks do not prove Azure quota, actual pricing, DNS, TLS, VM stability or recoverable backups. Those checks remain pending until executed against the chosen subscription. For first-time Azure setup, use the [Azure quickstart](azure-quickstart.md).
 
 The custom-domain sandbox is now live at **https://crdt.ngocanh2005it.site**. The following sections retain the standalone artifact/recovery path. The prepared [GHCR/OIDC workflow](ci-cd.md) reuses Nginx, the persistent disk and frontend release paths; activation status and owner steps are documented there. Container tooling installation does not itself switch the existing service.
 

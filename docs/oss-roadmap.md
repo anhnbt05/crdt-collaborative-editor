@@ -49,7 +49,7 @@ The attempt to update About and enable private vulnerability reporting was denie
 | Public exposure and residual risks | Anonymous sample-data sandbox only; auth/ACL issue #12, ongoing abuse/resource monitoring and private reporting remain outstanding |
 | GHCR / container CD | Active; `DEPLOY_ENABLED=true`; publish, attestation verification, VM-scoped OIDC exchange and exact-digest activation passed; [acceptance](reports/2026-12-09-ci-cd.md) |
 
-Use [the Vietnamese onboarding guide](azure-quickstart.vi.md) to collect inputs and [the deployment runbook](deployment.md) to execute. Static IP must be retrieved from Azure, verified against the VM and handed to the domain owner before DNS/TLS work.
+Use [the Azure quickstart](azure-quickstart.md) to collect inputs and [the deployment runbook](deployment.md) to execute. Static IP must be retrieved from Azure, verified against the VM and handed to the domain owner before DNS/TLS work.
 
 ## Release process and remaining work
 

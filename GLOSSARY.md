@@ -1,61 +1,61 @@
 # SyncWrite
 
-Các khái niệm về nội dung tài liệu, so sánh và khôi phục trong một phiên cộng tác.
+Concepts for document content, comparison and restore in a collaboration session.
 
 ## Language
 
-**Trạng thái live**:
-Nội dung và định dạng hiện tại được chấp nhận của tài liệu chung, bao gồm phông chữ tài liệu.
-_Avoid_: Phiên bản mới, bản mới nhất khi không nói rõ là nội dung hay ứng dụng
+**Live state**:
+The shared document's current accepted content and formatting, including its document font.
+_Avoid_: New version or latest version when it is unclear whether the reference is to document content or the application.
 
-**Snapshot lịch sử**:
-Bản ghi nội dung và định dạng của tài liệu tại một thời điểm đã lưu; xem snapshot không thay đổi **Trạng thái live**.
-_Avoid_: Bản live cũ
+**Historical snapshot**:
+A stored record of the document's content and formatting at a point in time. Viewing a snapshot does not change the **Live state**.
+_Avoid_: Old live version.
 
-**Metadata phiên bản**:
-Thông tin mô tả và quản lý một **Snapshot lịch sử**, gồm tên và trạng thái ghim, được dùng chung giữa các cộng tác viên. Thay đổi metadata không thay đổi nội dung snapshot hoặc **Trạng thái live**.
-_Avoid_: Nội dung phiên bản, tùy chọn cá nhân
+**Version metadata**:
+Descriptive and management information for a **Historical snapshot**, including its name and pinned state. Collaborators share this metadata. A metadata change does not change the snapshot content or the **Live state**.
+_Avoid_: Version content, personal preference.
 
-**Tên phiên bản**:
-Nhãn tùy chọn do người dùng đặt cho một **Snapshot lịch sử** để dễ nhận ra; có thể trùng giữa các snapshot và độc lập với trạng thái ghim.
-_Avoid_: Tên tài liệu, ID phiên bản
+**Version name**:
+An optional label that a user assigns to a **Historical snapshot** to make it easier to recognize. Names can repeat across snapshots and are independent of the pinned state.
+_Avoid_: Document name, version ID.
 
-**Bản ghim**:
-Một **Snapshot lịch sử** được người dùng chủ động giữ lại khỏi đợt dọn lịch sử thông thường. Bỏ ghim đưa snapshot về chính sách lưu giữ thông thường.
-_Avoid_: Bản mới nhất, bản có tên
+**Pinned version**:
+A **Historical snapshot** that a user explicitly keeps outside the normal history cleanup. Unpinning returns the snapshot to the normal retention policy.
+_Avoid_: Latest version, named version.
 
-**Mốc metadata phiên bản**:
-Mốc nhận diện trạng thái **Metadata phiên bản** mà một thao tác dựa vào, dùng để phát hiện cập nhật từ thông tin đã cũ; độc lập với **Mốc kiểm tra restore** và **Mốc restore**.
-_Avoid_: Phiên bản ứng dụng, mốc nội dung live
+**Version metadata revision**:
+The marker that identifies the **Version metadata** state on which an operation is based. It detects updates made from stale information and is independent of the **Restore precondition** and **Restore generation**.
+_Avoid_: Application version, live content revision.
 
-**Bản chụp live để so sánh**:
-Bản ghi cố định của **Trạng thái live** được máy chủ xác nhận tại thời điểm lấy dữ liệu so sánh; không bao gồm chỉnh sửa local chưa được xác nhận.
-_Avoid_: Live đang cập nhật, bản nháp hiện tại
+**Live comparison capture**:
+A fixed record of the **Live state** that the server confirms when it retrieves comparison data. It does not include local edits that the server has not confirmed.
+_Avoid_: Updating live content, current draft.
 
-**Nguồn so sánh**:
-Một **Snapshot lịch sử** hoặc **Bản chụp live để so sánh**, được chọn làm phía Từ hoặc Đến trong một lần so sánh.
-_Avoid_: Bản cũ/bản mới khi không rõ chiều so sánh
+**Comparison source**:
+A **Historical snapshot** or **Live comparison capture** selected as the From or To side of a comparison.
+_Avoid_: Old version or new version when the comparison direction is unclear.
 
-**So sánh nội dung**:
-Việc xem các khối nội dung được thêm hoặc xóa khi đi từ **Nguồn so sánh** Từ sang **Nguồn so sánh** Đến, không thay đổi **Trạng thái live**.
-_Avoid_: Restore, theo dõi chỉnh sửa theo tác giả
+**Content comparison**:
+The display of content blocks added or removed from the From **Comparison source** to the To **Comparison source**. It does not change the **Live state**.
+_Avoid_: Restore, author-level edit tracking.
 
 **Restore**:
-Thao tác có chủ đích đưa nội dung của một **Snapshot lịch sử** thành **Trạng thái live**, ảnh hưởng tới những người đang cộng tác.
-_Avoid_: Mở bản cũ, đồng bộ lại
+An explicit operation that makes the content of a **Historical snapshot** the **Live state**, affecting current collaborators.
+_Avoid_: Open an old version, resync.
 
-**Mốc kiểm tra restore**:
-Mốc nhận diện **Trạng thái live** mà người dùng đã xem xét khi mở preview, dùng để xác định có thay đổi mới trước khi chấp nhận **Restore** hay không.
-_Avoid_: Số phiên bản ứng dụng
+**Restore precondition**:
+A marker that identifies the **Live state** that the user reviewed in a preview. It determines whether new changes arrived before the **Restore** is accepted.
+_Avoid_: Application version number.
 
-**Mốc restore**:
-Mốc phân biệt các giai đoạn cộng tác trước và sau mỗi lần **Restore** được chấp nhận; không thay đổi chỉ vì có chỉnh sửa thông thường.
-_Avoid_: Phiên bản schema, mốc kiểm tra restore
+**Restore generation**:
+A marker that separates collaboration periods before and after each accepted **Restore**. Ordinary edits do not change it.
+_Avoid_: Schema version, restore precondition.
 
-**Bản nháp offline**:
-Bản tài liệu trên thiết bị chứa những sửa đổi chưa được tài liệu chung xác nhận trong lúc mất hoặc ngắt kết nối.
-_Avoid_: Snapshot lịch sử
+**Offline draft**:
+A document copy on a device that contains edits that the shared document did not confirm while the client was offline or disconnected.
+_Avoid_: Historical snapshot.
 
-**Bản nháp giữ riêng**:
-Bản tài liệu trên thiết bị được bảo toàn để sao lưu hoặc phục hồi có chủ đích, chưa được tự nhập vào **Trạng thái live**.
-_Avoid_: Bản nháp đã bỏ, bản đã đồng bộ
+**Quarantined draft**:
+A document copy on a device that is preserved for deliberate backup or recovery and has not been imported automatically into the **Live state**.
+_Avoid_: Abandoned draft, synchronized copy.

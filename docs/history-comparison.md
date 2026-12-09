@@ -1,18 +1,18 @@
-# So sánh nội dung
+# Content comparison
 
-Trong lịch sử, chọn một phiên bản rồi bấm **So sánh phiên bản**. Hai nguồn **Từ → Đến** có thể là hai snapshot (kể cả cùng snapshot), hoặc một snapshot và **Live trên máy chủ** ở một trong hai phía. Thời điểm, danh sách tác giả snapshot và thời điểm chụp live hiển thị riêng. Tác giả là metadata của phiên bản, không quy kết từng thay đổi.
+In version history, select a version and choose **Compare versions**. The two **From → To** sources can be the same snapshot or two different snapshots, or either side can be **Live on server**. The interface shows the snapshot timestamp and author list separately from the time of the live capture. Snapshot authors are version metadata and do not attribute individual changes.
 
-Đây là diff văn bản theo khối: đoạn/tiêu đề cũ được đánh dấu **− Đã xóa**, nội dung mới có **+ Đã thêm**, kèm màu. Danh sách và danh sách lồng nhau giữ cấu trúc. Chưa có diff định dạng chi tiết; thông báo bằng nhau chỉ khẳng định văn bản giống nhau và nhắc định dạng có thể khác. Căn lề, dấu định dạng và font không tạo hunk riêng.
+This is a block-based text diff. Removed paragraphs or headings appear as **− Removed**, and new content appears as **+ Added**, with color. Lists and nested lists keep their structure. Detailed formatting differences are not available. The "unchanged" message means that the text is the same and warns that formatting may differ. Alignment, formatting marks and font do not create separate hunks.
 
-Dùng Tab để chuyển giữa các điều khiển và vùng kết quả; khi vùng kết quả có focus, dùng Page Up/Page Down để cuộn. Escape đóng so sánh và trả focus về nút mở.
+Use Tab to move between controls and the result region. When the result region has focus, use Page Up and Page Down to scroll. Escape closes the comparison and returns focus to the button that opened it.
 
-Live được lấy từ Y.Doc server đang hoạt động, gồm chỉnh sửa đã nhận nhưng chưa flush xuống đĩa. Khi tài liệu chưa được tải, server đọc state persisted vào một Y.Doc tạm, rồi kiểm tra lại xem tài liệu có vừa được mở trong lúc đọc đĩa không. Nội dung, font, thời điểm và revision được chụp đồng bộ; không dùng bản nháp local làm nguồn thay thế.
+Live content comes from the active server Y.Doc and includes edits that the server has received but not yet flushed to disk. When the document is not loaded, the server reads the persisted state into a temporary Y.Doc and checks again whether the document opened while it read the disk. The server captures content, font, timestamp and revision together. A local draft is never used as a replacement source.
 
-Kết quả giữ nguyên sau khi tải. Client kiểm tra revision ngay sau response và mỗi 2 giây; thay đổi nội dung/cấu trúc/định dạng/font báo **Có thay đổi mới**. Presence hoặc đổi tên không thay revision. Nếu kiểm tra revision lỗi thì UI báo chưa kiểm tra được. **Làm mới so sánh** chụp lại theo đúng hai nguồn đã chọn, chỉ thay kết quả khi tải thành công; lỗi giữ rõ lựa chọn và cho thử lại. Đổi nguồn hủy request trước để response chậm không gắn vào lựa chọn mới.
+The result remains after the request completes. The client checks the revision immediately after the response and every 2 seconds. A content, structure, formatting or font change produces **New changes**. Presence changes and display-name changes do not change the revision. If a revision check fails, the UI reports that it could not check. **Refresh comparison** captures the same two selected sources again and replaces the result only after a successful load. A failed refresh keeps the selection visible and lets the user retry. Selecting a different source cancels the previous request so a slow response cannot attach to the new selection.
 
-## API chỉ đọc
+## Read-only API
 
-`GET /api/history/compare?doc=demo&from=<snapshot-id>&to=live` trả:
+`GET /api/history/compare?doc=demo&from=<snapshot-id>&to=live` returns:
 
 ```json
 {
@@ -24,10 +24,10 @@ Kết quả giữ nguyên sau khi tải. Client kiểm tra revision ngay sau res
 }
 ```
 
-`live` là nguồn dành riêng; không được chọn live ở cả hai phía. `liveRevision` là `null` nếu cả hai phía là snapshot. `GET /api/history/revision?doc=demo` trả `{ "revision": "content-sha256" }` của server hiện tại. Cả hai endpoint có `Cache-Control: no-store`, không mở kết nối trực tiếp, không sửa Yjs, không lưu state hoặc tạo snapshot.
+`live` is a reserved source and cannot be selected on both sides. `liveRevision` is `null` when both sources are snapshots. `GET /api/history/revision?doc=demo` returns `{ "revision": "content-sha256" }` for the current server state. Both endpoints send `Cache-Control: no-store`. They do not open a direct connection, modify Yjs, save state or create a snapshot.
 
-Lỗi: 400 cho nguồn không hợp lệ, 404 cho snapshot mất/hết hạn, 409 cho hợp đồng không tương thích, 413 cho so sánh quá lớn, 422 cho nội dung không hỗ trợ và 503 cho lỗi đọc/giải mã dữ liệu. Lỗi không được coi là tài liệu trống hoặc văn bản bằng nhau. HTML dùng bộ render escape và whitelist hiện có, hiển thị trong iframe sandbox với CSP.
+Errors are 400 for an invalid source, 404 for a missing or expired snapshot, 409 for an incompatible contract, 413 for an oversized comparison, 422 for unsupported content and 503 for a read or decode failure. A client must not treat an error as an empty document or equal text. HTML passes through the existing escaping and allowlist renderer and appears in a sandboxed iframe with a CSP.
 
-Diff bỏ qua đầu/cuối khớp nhau rồi dùng LCS ở các khối còn lại. Mỗi bảng LCS giới hạn 1.000.000 ô để chặn chi phí bậc hai; hai tài liệu dài nhưng thay đổi gần như toàn bộ có thể trả 413. Chưa đo tải nhiều người cùng so sánh hoặc giới hạn tài liệu cực lớn.
+The diff skips matching prefixes and suffixes and then applies LCS to the remaining blocks. Each LCS table is limited to 1,000,000 cells to bound quadratic work. Two long documents with changes in almost every block can receive 413. Load from many simultaneous comparisons and extreme document-size limits have not been measured.
 
-So sánh không trả hoặc gia hạn `precondition` restore. Muốn khôi phục, đóng so sánh rồi qua preview/xác nhận và kiểm tra stale của [luồng restore](restore-safety.md). Chỉnh sửa chưa đồng bộ tiếp tục được bảo vệ bởi cơ chế giữ riêng bản nháp.
+Comparison does not return or extend a restore `precondition`. To restore content, close the comparison and use the preview and confirmation flow in [restore safety](restore-safety.md). Quarantining drafts continues to protect edits that have not synchronized.

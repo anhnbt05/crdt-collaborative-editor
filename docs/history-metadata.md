@@ -1,49 +1,49 @@
-# Nhu cầu đặt tên và ghim phiên bản
+# Naming and pinning versions
 
-Trong lịch sử, chọn snapshot rồi bấm **Đặt tên và ghim**. Tên và trạng thái ghim dùng chung giữa các cộng tác viên, vẫn còn sau restart server. **Chỉ hiện bản ghim** giúp tìm lại các bản quan trọng. Tên/ghim cũng xuất hiện khi xem trước hoặc chọn nguồn so sánh; snapshot luôn được nhận diện bằng ID, không bằng tên.
+In version history, select a snapshot and choose **Name and pin**. Collaborators share the name and pinned state, and both survive a server restart. **Show pinned only** makes important versions easier to find. Names and pinned states also appear when you preview a snapshot or select a comparison source. A snapshot is always identified by its ID, never by its name.
 
-Tên là văn bản một dòng, trim đầu/cuối, tối đa **80 Unicode code point**; cho phép trùng tên và để trống để bỏ tên. Một emoji ghép có thể gồm nhiều code point. Đặt tên không tự ghim hoặc bảo đảm giữ bản khỏi dọn lịch sử.
+The name is single-line text with leading and trailing whitespace removed. It is limited to **80 Unicode code points** and may repeat or be empty. A combined emoji can use more than one code point. Naming a snapshot does not pin it or guarantee that it survives history cleanup.
 
-Mỗi tài liệu giữ tối đa **200 snapshot không ghim và 20 snapshot ghim**, tổng tối đa 220 bản. Bản ghim không chiếm suất của 200 bản thường. Đủ 20 ghim thì server từ chối ghim thêm; không tự bỏ ghim bản khác. Quota theo số lượng không phải trần dung lượng byte; các snapshot lớn vẫn tốn nhiều bộ nhớ đĩa.
+Each document retains at most **200 unpinned snapshots and 20 pinned snapshots**, for at most 220 versions. Pinned snapshots do not use the capacity reserved for the 200 regular snapshots. When 20 snapshots are pinned, the server rejects another pin and does not unpin a different snapshot automatically. The quota limits snapshot count rather than bytes, so large snapshots can still use substantial disk space.
 
-Bỏ ghim đưa snapshot về thứ tự lịch sử gốc. Nếu còn trong 200 bản thường mới nhất thì giữ nguyên tên/nội dung. Nếu quá cũ, UI yêu cầu xác nhận **Bỏ ghim và dọn** trước khi xóa khỏi lịch sử. Hủy giữ nguyên bản ghim. Server kiểm tra lại ngay khi xử lý, kể cả nếu bản mới vừa xuất hiện; không nhận yêu cầu chưa có xác nhận khi nó đã trở thành thao tác dọn bản.
+Unpinning returns a snapshot to its original position in the history order. If it is still among the 200 most recent regular snapshots, its name and content remain unchanged. If it is too old, the UI requires **Unpin and clean up** confirmation before removing it from history. Cancel leaves the snapshot pinned. The server checks again while it processes the request, including when a new snapshot has just appeared. A request without confirmation is rejected when it has become a cleanup operation.
 
-Metadata có mốc riêng. Hai người sửa từ cùng mốc không thể ghi đè nhau âm thầm: người đến sau nhận conflict. **Tải lại metadata** cập nhật mốc và giữ bản nhập chưa lưu để xem lại; người dùng tự quyết định lưu tiếp. Mốc này độc lập với revision nội dung, mốc kiểm tra restore và mốc restore. Thao tác metadata không sửa Yjs, sinh snapshot, làm cũ kết quả so sánh hoặc gia hạn phê duyệt restore.
+Version metadata has its own revision. Two users who edit from the same revision cannot overwrite each other silently, and the later writer receives a conflict. **Reload metadata** updates the revision and keeps unsaved input available for comparison. The user decides whether to save again. This revision is independent of the content revision, restore precondition and restore generation. A metadata operation does not modify Yjs, create a snapshot, make a comparison result stale or extend a restore approval.
 
-Client khác nhận cập nhật khi làm mới hoặc qua polling lịch sử hiện có. Chưa có lưu metadata offline: lỗi mạng giữ bản nhập và không hiện thành công. Nếu mất response sau khi server đã lưu, tải lại metadata trước khi thử lại để biết kết quả thực tế.
+Other clients receive updates when they refresh or through the existing history polling. Metadata does not save offline. A network error keeps the input and does not report success. If the response is lost after the server saves, reload the metadata before retrying so you can determine the actual result.
 
 ## HTTP
 
-Danh sách lịch sử trả thêm `name`, `pinned`, `metadataVersion`. Entry cũ thiếu các field được đọc mặc định thành tên rỗng, không ghim, mốc 0.
+History entries also include `name`, `pinned` and `metadataVersion`. When an older entry omits these fields, the client reads an empty name, an unpinned state and version 0.
 
-`POST /api/history/metadata` nhận:
+`POST /api/history/metadata` accepts:
 
 ```json
 {
   "docName": "demo",
   "id": "snapshot-id",
   "metadataVersion": 0,
-  "name": "Bản gửi khách",
+  "name": "Client review",
   "pinned": true
 }
 ```
 
-Chỉ các thuộc tính có trong request được đổi. `name` hoặc `pinned` phải có ít nhất một; `metadataVersion` bắt buộc là số nguyên an toàn không âm. `confirmRemoval: true` chỉ dùng khi người dùng đã xác nhận dọn do bỏ ghim. Server không tự nâng mốc rồi thử lại request cũ.
+Only properties present in the request change. At least one of `name` or `pinned` is required. `metadataVersion` must be a non-negative safe integer. `confirmRemoval: true` is used only after the user confirms cleanup caused by unpinning. The server never increments the revision and retries an old request automatically.
 
-Thành công trả `{ "applied": true, "entry": { "id": "…", "name": "…", "pinned": true, "metadataVersion": 1 } }`. `entry: null` nghĩa là snapshot đã bị dọn sau lần bỏ ghim được xác nhận. Nếu index đã commit nhưng dọn file thất bại, response vẫn báo `applied: true`, có `cleanupFailed: true`; bản đã hết retention không còn được phục vụ qua API dù file có thể chưa xóa được. Không lặp lại thao tác phá hủy để xử lý cảnh báo đó.
+Success returns `{ "applied": true, "entry": { "id": "…", "name": "…", "pinned": true, "metadataVersion": 1 } }`. `entry: null` means that cleanup removed the snapshot after a confirmed unpin. If the index commits but file cleanup fails, the response still reports `applied: true` with `cleanupFailed: true`. A snapshot that is no longer retained is unavailable through the API even if its file could not be deleted. Do not repeat the destructive operation to handle that warning.
 
-Lỗi trả `{ "applied": false, "error": "…" }`:
+Errors return `{ "applied": false, "error": "…" }`:
 
-| HTTP | Reason | Ý nghĩa |
+| HTTP | Reason | Meaning |
 | --- | --- | --- |
-| 400 | `invalid-metadata` | Dữ liệu/mốc thiếu hoặc sai kiểu, tên quá dài/nhiều dòng/ký tự điều khiển |
-| 404 | `snapshot-not-found` | Snapshot mất, hết hạn hoặc không thuộc tài liệu |
-| 409 | `metadata-conflict` | Mốc đã cũ; tải lại để xem xét |
-| 409 | `pin-limit-reached` | Đã đủ 20 ghim |
-| 409 | `unpin-confirmation-required` | Bỏ ghim sẽ dọn snapshot, cần xác nhận |
-| 409 | `metadata-version-exhausted` | Không thể tăng mốc metadata an toàn |
-| 503 | `metadata-save-failed` | Chưa commit metadata; snapshot và index trước đó được giữ |
+| 400 | `invalid-metadata` | Data or revision is missing or has the wrong type, or the name is too long, has multiple lines or contains control characters |
+| 404 | `snapshot-not-found` | The snapshot is missing, expired or belongs to another document |
+| 409 | `metadata-conflict` | The revision is stale. Reload the metadata before trying again |
+| 409 | `pin-limit-reached` | The document already has 20 pinned snapshots |
+| 409 | `unpin-confirmation-required` | Unpinning will remove the snapshot and needs confirmation |
+| 409 | `metadata-version-exhausted` | The metadata revision cannot increase safely |
+| 503 | `metadata-save-failed` | Metadata did not commit, and the previous snapshot and index remain |
 
-Các response có `Cache-Control: no-store`. Metadata và retention được tuần tự hóa theo tài liệu trong cùng server process. Index được thay trước khi dọn file; lỗi trước commit không xóa snapshot. Chỉ hỗ trợ một process dùng kho dữ liệu này. Việc dọn orphan tổng quát, quota byte và kênh WebSocket metadata riêng nằm ngoài phạm vi.
+Responses send `Cache-Control: no-store`. Metadata and retention operations are serialized per document within one server process. The index changes before file cleanup, and a failure before commit does not delete the snapshot. Only one process may use the data store. General orphan cleanup, byte quotas and a dedicated metadata WebSocket are outside the current scope.
 
-Quyền truy cập vẫn theo cơ chế hiện tại; userId/presence chưa phải xác thực hay quyền sở hữu. Auth/phân quyền được theo dõi riêng ở #12. Preview/so sánh/restore tiếp tục tuân theo hợp đồng tương thích và các kiểm tra trong [restore safety](restore-safety.md).
+Access still uses the current mechanism. The `userId` and presence state are not authentication or proof of ownership. Authentication and authorization are tracked in #12. Preview, comparison and restore continue to follow the compatibility contract and the checks in [restore safety](restore-safety.md).
