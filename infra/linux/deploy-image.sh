@@ -78,8 +78,8 @@ ln -s "$release" "$work/activate-link"
 mv -Tf "$work/activate-link" /opt/syncwrite/current
 systemctl daemon-reload
 systemctl start syncwrite
-curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:1234/healthz
-curl --fail --silent --retry 3 --retry-delay 1 "https://$SYNCWRITE_HOST/healthz"
+wait_for_health http://127.0.0.1:1234/healthz
+wait_for_health "https://$SYNCWRITE_HOST/healthz"
 curl --fail --silent --show-error --max-time 15 \
   "https://$SYNCWRITE_HOST/release.json?deployment=$commit" > "$work/public-release.json"
 node "$directory/verify-release.mjs" "$work/public-release.json" "$commit" "$SYNCWRITE_HOST"
