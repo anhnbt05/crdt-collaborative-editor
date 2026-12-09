@@ -49,8 +49,12 @@ async function versions(name: string) {
   return (await (await fetch(`${runtime.server.httpURL}/api/history?doc=${name}`)).json()) as Array<{ id: string; kind: string }>;
 }
 
+async function preview(name: string, id: string) {
+  return (await (await fetch(`${runtime.server.httpURL}/api/history/preview?doc=${name}&id=${id}`)).json()) as { precondition: string; html: string };
+}
+
 async function restore(name: string, id: string) {
-  const selected = await (await fetch(`${runtime.server.httpURL}/api/history/preview?doc=${name}&id=${id}`)).json() as { precondition: string };
+  const selected = await preview(name, id);
   return fetch(`${runtime.server.httpURL}/api/history/restore`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ docName: name, id, contract: CURRENT_CONTRACT, precondition: selected.precondition }),
@@ -106,14 +110,22 @@ test('preview, cancel, stale confirmation, explicit review and undo restore work
   await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
   await selectHistoryVersion(panel, original.id);
   await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
+  // Freeze the snapshot to undo to before restore/reconnection can add newer history entries.
+  let beforeRestoreId = '';
+  await expect.poll(async () => {
+    const latest = (await versions(name))[0];
+    const selected = await preview(name, latest.id);
+    if (selected.html.includes('Bob changed after preview')) beforeRestoreId = latest.id;
+    return selected.html;
+  }).toContain('Bob changed after preview');
   await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
   expect(await modal.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await modal.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
   await expect.poll(() => content(page)).toBe('Original');
   await expect.poll(() => content(bob)).toBe('Original');
   await expect.poll(async () => (await versions(name))[0].kind).toBe('restore');
-  const beforeRestore = (await versions(name)).find((entry) => entry.id !== original.id && entry.kind === 'edit')!;
-  expect((await restore(name, beforeRestore.id)).ok).toBe(true);
+  await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
+  expect((await restore(name, beforeRestoreId)).ok).toBe(true);
   await expect.poll(() => content(bob)).toBe('Bob changed after preview');
 });
 
