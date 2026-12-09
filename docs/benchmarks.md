@@ -24,7 +24,11 @@ Control the standard suite with `BENCHMARK_TRIALS` (15 by default), `BENCHMARK_W
 
 Each new report records the source commit plus dirty state, CPU model/count, total memory, OS/Node version, transport and workload. The standard suite also records Yjs/Hocuspocus versions. Keep the lockfile, raw JSON, run configuration and randomized failure trace alongside any published interpretation. Run on a quiet dedicated machine when comparing performance across versions.
 
-## Local observation on 2026-12-08
+## Release measurements
+
+The [v0.1.0 release assets](https://github.com/anhnbt05/crdt-collaborative-editor/releases/tag/v0.1.0) contain fresh standard/scale JSON and Markdown reports from the clean tagged commit, with their workload and environment metadata. `release-manifest.json` binds those records to the release source and CI/image identity; `SHA256SUMS` checks their downloaded bytes. These remain local loopback measurements, not production capacity claims.
+
+## Historical local observation on 2026-12-08
 
 Measured on Windows x64, Node v22.14.0, Intel i7-1370P (20 logical CPUs), approximately 31.4 GiB system RAM, Yjs 13.6.33 and Hocuspocus 2.15.3. The preserved run uses **clean commit `9b26fb620f621967c1c535b2cfeb81abfcaf2e0a`**, recorded as `dirty: false`. Earlier exploratory measurements used a modified checkout; they are not the results summarized below. This remains a local-host observation, not an Azure or released-build capacity result.
 

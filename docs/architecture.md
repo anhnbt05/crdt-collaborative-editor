@@ -34,7 +34,7 @@ Preview and comparison are read-only. Comparison captures server-confirmed live 
 
 Nginx serves `client/dist` and proxies HTTPS/WSS requests to `127.0.0.1:1234`. The backend is never a public VM ingress port. A separate managed disk mounted at `/var/lib/syncwrite` holds state, contracts and history. The service runs as an unprivileged user; release files are administrator-owned and read-only to that user.
 
-Production uses a standalone Node bundle built/tested off the VM and shipped with the static client in one `runtime-build` artifact. Deployment checks the embedded commit and origin before activating it; it does not install build tools or run tests on the 1 GiB student VM. The development server still uses tsx for its watch/start lifecycle.
+Production uses a standalone Node bundle built/tested off the VM. CI's `runtime-build` artifact supplies the backend/static client to one tested container image, which is published to GHCR and deployed by digest after provenance verification. Nginx serves the matching extracted frontend while the non-root backend container binds through host loopback. Deployment checks the embedded commit and origin before activation; it does not install build tools or run tests on the 1 GiB student VM. The development server still uses tsx for its watch/start lifecycle.
 
 This is an anonymous sandbox. A room identifier conveys no authorization, and an allowed Origin can be forged outside a browser. [SECURITY.md](../SECURITY.md) defines the threat model and the gate before private-document use. Keep demo and real data separate. Multiple backend processes must not write the same data directory: the locking and connection coordination are process-local.
 

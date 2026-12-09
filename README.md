@@ -2,9 +2,9 @@
 
 A local-first collaborative rich-text editor built with React, Tiptap/ProseMirror, Yjs and Hocuspocus. Write together in real time, keep drafts in IndexedDB, and reconnect after editing offline.
 
-Developed for **SE400 — CRDT and Local-First Architecture for Real-Time Collaborative Editing**. The upcoming release is **v0.1.0**; the release remains unpublished.
+Developed for **SE400 — CRDT and Local-First Architecture for Real-Time Collaborative Editing**. **[v0.1.0](https://github.com/anhnbt05/crdt-collaborative-editor/releases/tag/v0.1.0)** is the initial public OSS/demo release. Its release page records the exact source, CI run, image digest and downloadable verification records.
 
-[Try the sample-data sandbox](https://crdt.ngocanh2005it.site/). The original Azure hostname remains available for existing browser-local drafts. HTTPS/WSS, offline reconnection, history/restore and VM-restart persistence were verified on 2026-12-08; see the [deployment acceptance record](docs/reports/2026-12-08-azure.md). This small demo has no uptime or concurrent-user guarantee.
+[Try the sample-data sandbox](https://crdt.ngocanh2005it.site/). The original Azure hostname remains available for existing browser-local drafts. See the [Azure persistence/recovery acceptance](docs/reports/2026-12-08-azure.md) and [GHCR/OIDC delivery acceptance](docs/reports/2026-12-09-ci-cd.md). The demo follows main and can advance beyond a release; `/release.json` identifies its current build. This small demo has no uptime or concurrent-user guarantee.
 
 ![SyncWrite welcome screen with document creation and collaboration options](docs/images/welcome.png)
 
