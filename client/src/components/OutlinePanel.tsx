@@ -33,7 +33,7 @@ export default function OutlinePanel({
   };
 
   return (
-    <aside
+    <div
       ref={dialogRef}
       className="outline-panel"
       role={isCompact ? 'dialog' : 'region'}
@@ -42,7 +42,7 @@ export default function OutlinePanel({
     >
       <div className="drawer-header">
         <div className="drawer-title">
-          <h3 id="outline-panel-title">Mục lục</h3>
+          <h2 id="outline-panel-title">Mục lục</h2>
           <span className="drawer-count">{headings.length}</span>
         </div>
         {onClose && (
@@ -85,6 +85,6 @@ export default function OutlinePanel({
           </ul>
         )}
       </nav>
-    </aside>
+    </div>
   );
 }

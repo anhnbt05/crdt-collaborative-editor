@@ -47,7 +47,10 @@ export default function AppHeader({
     };
   }, [docName, setShareOpen, setEditingDoc]);
   useEffect(() => {
-    if (shareOpen) sharePopoverRef.current?.querySelector('input')?.focus({ preventScroll: true });
+    if (!shareOpen) return;
+    const input = sharePopoverRef.current?.querySelector('input');
+    input?.focus({ preventScroll: true });
+    input?.select();
   }, [shareOpen, sharePopoverRef]);
 
   useEffect(() => {

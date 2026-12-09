@@ -69,6 +69,7 @@ test.describe('Responsive editor', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`/?user=VeryLongCollaboratorNameForMobile&doc=responsive-long-document-name-${Date.now()}`);
     await expect(page.locator('.tiptap-editor')).toBeVisible();
+    await expect(page.locator('h1')).toHaveCount(1);
   });
 
   for (const viewport of [

@@ -195,7 +195,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
 
   return (
     <>
-      <aside
+      <div
         ref={dialogRef}
         className="history-panel"
         role="dialog"
@@ -203,7 +203,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
         aria-labelledby="history-panel-title"
       >
         <div className="history-header">
-          <div className="history-title"><h3 id="history-panel-title">Lịch sử phiên bản</h3><span className="history-count">{entries.length}</span></div>
+          <div className="history-title"><h2 id="history-panel-title">Lịch sử phiên bản</h2><span className="history-count">{entries.length}</span></div>
           <div className="history-actions">
             <button type="button" className="toolbar-btn" onClick={() => void refresh()} disabled={loading}
               title="Làm mới" aria-label="Làm mới lịch sử"><RefreshCw size={14} /></button>
@@ -296,7 +296,7 @@ export default function HistoryPanel({ docName, userId, ydoc, onClose, onRestore
             </section>
           )}
         </div>
-      </aside>
+      </div>
       {expandedModal && selected && preview !== null && (
         <HistoryPreviewModal entry={selected} html={preview} fontId={previewFontId} restoring={restoring}
           confirming={confirming} error={restoreFailure} reviewRequired={reviewRequired}

@@ -20,13 +20,14 @@ import { downloadDraftBackup } from '../utils/localDraft';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
 import { X } from 'lucide-react';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { getDocumentTitle } from '../utils/documentName';
 
 const HistoryPanel = lazy(() => import('./HistoryPanel'));
 
 function HistoryPanelLoading({ isCompact, onClose }: { isCompact: boolean; onClose: () => void }) {
   const { dialogRef, closeRef } = useDialogFocus(onClose, isCompact);
   return (
-    <aside
+    <div
       ref={dialogRef}
       className="history-panel"
       role="dialog"
@@ -35,7 +36,7 @@ function HistoryPanelLoading({ isCompact, onClose }: { isCompact: boolean; onClo
       aria-busy="true"
     >
       <div className="history-header">
-        <div className="history-title"><h3 id="history-panel-title">Lịch sử phiên bản</h3></div>
+        <div className="history-title"><h2 id="history-panel-title">Lịch sử phiên bản</h2></div>
         <div className="history-actions">
           <button ref={closeRef} type="button" className="toolbar-btn" onClick={onClose} title="Đóng" aria-label="Đóng lịch sử">
             <X size={15} />
@@ -45,7 +46,7 @@ function HistoryPanelLoading({ isCompact, onClose }: { isCompact: boolean; onClo
       <div className="history-body">
         <p className="history-empty" role="status">Đang tải lịch sử…</p>
       </div>
-    </aside>
+    </div>
   );
 }
 
@@ -223,6 +224,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
 
   return (
     <div className="editor-shell" style={{ '--editor-font': getEditorFontDefinition(fontId).stack } as CSSProperties}>
+      <h1 className="visually-hidden">{getDocumentTitle(docName)}</h1>
       <Toolbar
         editor={editor}
         fontId={fontId}

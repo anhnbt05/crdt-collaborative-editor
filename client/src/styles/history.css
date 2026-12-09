@@ -25,7 +25,7 @@
   gap: 8px;
 }
 
-.history-panel h3 {
+.history-panel h2 {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
@@ -601,6 +601,11 @@
     flex-direction: column;
     padding: 10px 12px;
     gap: 8px;
+  }
+
+  .history-metadata-modal .history-modal-header {
+    align-items: flex-start;
+    flex-direction: row;
   }
 
   .history-modal-title strong {
