@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
@@ -10,6 +11,7 @@ import { closeProviders, waitForDocsConverged, waitForSynced } from './benchmark
 
 const image = process.argv[2];
 assert.ok(image, 'Usage: tsx src/container-smoke.ts IMAGE');
+const expectedNodeMajor = readFileSync(new URL('../../.nvmrc', import.meta.url), 'utf8').trim().replace(/^v/, '').split('.')[0];
 const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8', timeout: 90_000 }).trim();
 const name = `syncwrite-smoke-${randomUUID()}`;
 const volume = `${name}-data`;
@@ -76,6 +78,8 @@ try {
   origin = `http://127.0.0.1:${port.HostPort}`;
   await waitForHealth();
   assert.equal(docker('exec', name, 'node', '-p', 'process.getuid()'), '10001');
+  assert.equal(docker('exec', name, 'node', '-p', 'process.versions.node.split(".")[0]'), expectedNodeMajor,
+    'Container Node major must match .nvmrc; review runtime upgrades together.');
   assert.equal((await request('/api/metrics')).status, 404);
   assert.equal((await request('/api/history', { Origin: 'https://untrusted.invalid' })).status, 403);
   const first = await connect(), second = await connect();
@@ -95,7 +99,7 @@ try {
   await waitForHealth();
   assert.equal(normalizedRichDocument(await connect()), expected);
   assert.ok((await (await request('/api/history?doc=container-smoke')).json()).length > 0);
-  console.log('Container passed: non-root/read-only/capability/memory/loopback controls, production Origin guards, two-client convergence, persistent history and restart.');
+  console.log('Container passed: supported Node major, non-root/read-only/capability/memory/loopback controls, production Origin guards, two-client convergence, persistent history and restart.');
 } finally {
   await disconnect();
   documents.forEach(document => document.destroy());

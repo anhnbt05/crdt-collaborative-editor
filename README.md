@@ -10,6 +10,8 @@ Developed for **SE400 — CRDT and Local-First Architecture for Real-Time Collab
 
 [View the editor screenshot](docs/images/editor.png). Screenshots use isolated local sample data.
 
+Vietnamese guides: [Use SyncWrite](docs/user-guide.vi.md) · [PRs, Dependabot and release/image tags](docs/maintainer-guide.vi.md).
+
 > **Sandbox only:** participant names are display labels, not authenticated identities. Anyone who knows a document identifier can read, edit, change history metadata and restore that document. Use sample data only. Do not enter personal, confidential or regulated information.
 
 ## Features

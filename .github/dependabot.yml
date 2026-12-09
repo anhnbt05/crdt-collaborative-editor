@@ -1,5 +1,6 @@
 version: 2
 updates:
+  # Dependabot names the pnpm ecosystem "npm"; pnpm-lock.yaml remains authoritative.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -13,7 +14,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+        update-types: [minor, patch]
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    # A Node major upgrade must also review engines, .nvmrc, CI and persisted-data compatibility.
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
