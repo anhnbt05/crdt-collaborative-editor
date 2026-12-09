@@ -15,7 +15,7 @@ Status recorded on **2026-12-09**. This file separates work prepared in source f
 | GitHub Actions | Merged and live | Five validation jobs; tested-image GHCR publication/provenance and main-only Azure OIDC deployment passed; see [CI/CD acceptance](reports/2026-12-09-ci-cd.md) |
 | OSS contribution/security docs | Prepared; private reporting setting pending | CONTRIBUTING, SECURITY, CHANGELOG, templates, LICENSE and notices |
 | Tests and benchmarks | Local, CI and Azure smoke results recorded | `docs/validation.md`, `docs/benchmarks.md`, `docs/reports/2026-12-08-azure.md` |
-| v0.1.0 release | Prepared; not published | Verified commit, review, CI, deployment acceptance and team release decision |
+| v0.1.0 release | Initial public OSS/demo scope | [Release page](https://github.com/anhnbt05/crdt-collaborative-editor/releases/tag/v0.1.0) records the tagged source, CI/image identity, checksums and clean-source benchmark assets |
 | Codex for OSS | Draft prepared; not submitted | Applicant details and final review required |
 
 ## GitHub owner actions
@@ -51,15 +51,15 @@ The attempt to update About and enable private vulnerability reporting was denie
 
 Use [the Vietnamese onboarding guide](azure-quickstart.vi.md) to collect inputs and [the deployment runbook](deployment.md) to execute. Static IP must be retrieved from Azure, verified against the VM and handed to the domain owner before DNS/TLS work.
 
-## Release checklist
+## Release process and remaining work
 
-- [x] Review the implementation and merge only after required CI checks pass: PR #17 merged after all five validation jobs passed.
-- [ ] Verify the final clean commit, lockfile, versions, notices, changelog and no existing `v0.1.0` tag/release.
-- [ ] Re-run benchmarks on an isolated environment; record source identity and preserve raw output. Never reuse a dirty-checkout result as a clean release result.
-- [x] Verify sample-data deployment acceptance, restart persistence and backup/recovery; rollback runbook and compatibility contract retained. No production SLA or live rollback exercise claimed.
-- [ ] Have the team confirm release scope and known limitations.
-- [ ] Prepare a draft GitHub Release with [the release notes](releases/v0.1.0.md), pinned to the verified commit; publish/tag only after the review above.
-- [ ] Record actual demo URL, deployed SHA and release URL.
-- [ ] Review and submit the [OSS application draft](codex-oss-application.md) with accurate applicant information.
+The user authorized publication of v0.1.0 as the existing public OSS/demo scope on 2026-12-09. Authentication/ACL in issue #12 and PR #18 are excluded from this release. The [release page](https://github.com/anhnbt05/crdt-collaborative-editor/releases/tag/v0.1.0) is the source of truth for actual publication, tagged SHA, CI/image identity and verification assets; the demo follows main independently.
 
-No automatic merge, tag publication, paid provisioning or application submission is implied by a checkbox being prepared in source.
+For each release:
+
+1. Review the implementation and merge only after all validation gates pass. Update versions, notices, changelog and [release notes](releases/v0.1.0.md); confirm scope and known limitations before freezing the final commit.
+2. Verify a clean final checkout and matching successful main CI/CD. Run benchmarks locally in isolation at that exact commit and retain raw source/environment metadata. Do not run load tests on the public demo.
+3. Verify image provenance, digest, public release identity and sample-data persistence. Keep the documented backup/recovery and code rollback boundaries; dated older acceptance records retain their own source identities.
+4. Prepare a draft with the exact target, notes, SBOM, benchmark records, release manifest and checksums. Create/verify the annotated tag, then publish only after those records agree. Keep published tags fixed.
+
+Owner/admin settings listed above remain operational follow-up. The [OSS application draft](codex-oss-application.md) still needs the actual applicant's private details and approval of the program terms before submission; publishing a software release does not submit that application.
