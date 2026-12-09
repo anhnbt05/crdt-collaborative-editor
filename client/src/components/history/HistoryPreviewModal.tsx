@@ -22,7 +22,7 @@ interface HistoryPreviewModalProps {
 }
 
 export default function HistoryPreviewModal({ entry, html, fontId, restoring, confirming, error, reviewRequired, onReview, onCancel, onConfirm, onClose, onRestore }: HistoryPreviewModalProps) {
-  const { dialogRef, closeRef } = useDialogFocus(onClose);
+  const { dialogRef, closeRef } = useDialogFocus(confirming ? onCancel : onClose);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => { (confirming ? cancelRef : closeRef).current?.focus(); }, [confirming]);

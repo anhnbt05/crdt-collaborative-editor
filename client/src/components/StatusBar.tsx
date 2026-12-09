@@ -46,7 +46,7 @@ export default function StatusBar({
     <footer className="status-bar">
       <div className="status-left">
         <span className={'status-indicator ' + (!isSyncPaused && isBrowserOnline && status === 'connected' ? 'is-online' : '')} title={connectionLabel}>
-          <span className={`status-dot ${status}`} aria-hidden="true" />
+          <span className={`status-dot ${!isBrowserOnline || isSyncPaused ? 'disconnected' : status}`} aria-hidden="true" />
           <span>{connectionLabel}</span>
         </span>
 
@@ -56,7 +56,7 @@ export default function StatusBar({
             : localSaveStatus === 'saved' ? 'Đã lưu trên thiết bị' : 'Chưa lưu được trên thiết bị · Hãy tải Markdown để sao lưu'}
         </span>
 
-        {isSynced && !hasPendingLocalChanges && status === 'connected' && (
+        {isSynced && !hasPendingLocalChanges && status === 'connected' && isBrowserOnline && !isSyncPaused && (
           <span className="sync-badge">
             <Check size={12} strokeWidth={2.5} />
             <span>Đã đồng bộ</span>
@@ -71,9 +71,6 @@ export default function StatusBar({
           <span className="sync-badge is-pending" role="status">Đang đồng bộ lên máy chủ…</span>
         )}
 
-        {!isBrowserOnline && (
-          <span className="offline-net-badge">Mất mạng</span>
-        )}
       </div>
 
       <div className="status-center">

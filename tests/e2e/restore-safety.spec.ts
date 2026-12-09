@@ -91,7 +91,9 @@ test('preview, cancel, stale confirmation, explicit review and undo restore work
   await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
   const modal = page.locator('.history-modal');
   await expect(modal.getByRole('button', { name: 'Hủy khôi phục' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole('button', { name: 'Khôi phục phiên bản này' })).toBeVisible();
   await expect.poll(() => content(bob)).toBe('Live before preview');
   await modal.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
   await bob.locator('.tiptap-editor').fill('Bob changed after preview');

@@ -333,6 +333,7 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ');
     await context.setOffline(true);
     await expect(page.locator('.status-indicator')).toHaveText('Mất mạng · Tự kết nối lại khi có mạng');
+    await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Tạm ngắt đồng bộ', exact: true })).toBeVisible();
     await page.locator('.tiptap-editor').fill('Chỉnh sửa khi mất mạng');
     await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
