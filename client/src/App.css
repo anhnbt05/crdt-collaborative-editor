@@ -527,6 +527,10 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.user-pill-compact {
+  display: none;
+}
+
 .user-pill:hover {
   background-color: var(--bg-hover);
   border-color: var(--border-strong);
@@ -744,16 +748,16 @@ select:focus-visible {
 
   .welcome-features {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     margin-top: 20px;
-    gap: 12px;
-    font-size: 11px;
+    gap: 8px;
+    font-size: 12px;
   }
 
   .welcome-features li {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
   }
 
   .welcome-actions h2 {
@@ -826,6 +830,29 @@ select:focus-visible {
   }
 }
 
+@media (max-width: 360px) {
+  .user-pill {
+    width: 40px;
+    min-width: 40px;
+    max-width: 40px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+
+  .user-pill-dot,
+  .user-pill-name,
+  .user-pill-edit-icon {
+    display: none;
+  }
+
+  .user-pill-compact {
+    display: inline;
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -887,5 +914,22 @@ select:focus-visible {
   text-align: center;
 }
 
-.demo-notice summary { cursor: pointer; }
+.demo-notice summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.demo-notice summary::-webkit-details-marker { display: none; }
+.demo-notice-toggle {
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.demo-notice-collapse { display: none; }
+.demo-notice details[open] .demo-notice-expand { display: none; }
+.demo-notice details[open] .demo-notice-collapse { display: inline; }
 .demo-notice p { margin: 6px auto 0; max-width: 70ch; }

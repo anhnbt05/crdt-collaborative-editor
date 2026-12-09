@@ -18,8 +18,36 @@ import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../document/fonts';
 import { downloadDraftBackup } from '../utils/localDraft';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
+import { X } from 'lucide-react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 const HistoryPanel = lazy(() => import('./HistoryPanel'));
+
+function HistoryPanelLoading({ isCompact, onClose }: { isCompact: boolean; onClose: () => void }) {
+  const { dialogRef, closeRef } = useDialogFocus(onClose, isCompact);
+  return (
+    <aside
+      ref={dialogRef}
+      className="history-panel"
+      role="dialog"
+      aria-modal={isCompact ? 'true' : 'false'}
+      aria-labelledby="history-panel-title"
+      aria-busy="true"
+    >
+      <div className="history-header">
+        <div className="history-title"><h3 id="history-panel-title">Lịch sử phiên bản</h3></div>
+        <div className="history-actions">
+          <button ref={closeRef} type="button" className="toolbar-btn" onClick={onClose} title="Đóng" aria-label="Đóng lịch sử">
+            <X size={15} />
+          </button>
+        </div>
+      </div>
+      <div className="history-body">
+        <p className="history-empty" role="status">Đang tải lịch sử…</p>
+      </div>
+    </aside>
+  );
+}
 
 interface EditorProps {
   userId: string;
@@ -237,7 +265,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
         </div>
 
         {historyOpen && (
-          <Suspense fallback={<aside className="history-panel history-panel-loading" role="status">Đang tải lịch sử…</aside>}>
+          <Suspense fallback={<HistoryPanelLoading isCompact={isCompact} onClose={() => closeDrawer('history')} />}>
             <HistoryPanel
               docName={docName}
               userId={userId}

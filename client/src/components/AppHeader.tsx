@@ -170,6 +170,7 @@ export default function AppHeader({
           >
             <span className="user-pill-dot" />
             <span className="user-pill-name">{userName}</span>
+            <span className="user-pill-compact" aria-hidden="true">{Array.from(userName.trim())[0]?.toUpperCase() || '?'}</span>
             <Pencil size={11} className="user-pill-edit-icon" strokeWidth={2} />
           </button>
         )}
