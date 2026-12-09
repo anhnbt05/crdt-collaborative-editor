@@ -43,6 +43,6 @@ if systemctl is-active --quiet syncwrite; then
 fi
 rollback_started=true
 restore_deployment_state "$work/previous"
-curl --fail --silent --retry 3 --retry-delay 1 "https://$SYNCWRITE_HOST/healthz"
+wait_for_health "https://$SYNCWRITE_HOST/healthz"
 save_rollback_state "$work/current"
 echo 'Previous service, image and frontend restored. Persistent data was not rolled back.'

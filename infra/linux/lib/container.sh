@@ -19,6 +19,12 @@ validate_image_reference() {
   }
 }
 
+wait_for_health() {
+  # Docker can accept a connection before Node is ready, then reset it during startup.
+  curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 \
+    --connect-timeout 2 --max-time 5 --retry-max-time 90 "$1"
+}
+
 capture_deployment_state() {
   local destination=$1
   readlink -f /opt/syncwrite/current > "$destination/previous.release" || return 1
@@ -47,7 +53,7 @@ restore_deployment_state() {
   mv -Tf "$state/restore-link" /opt/syncwrite/current || return 1
   systemctl daemon-reload || return 1
   systemctl start syncwrite || return 1
-  curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:1234/healthz
+  wait_for_health http://127.0.0.1:1234/healthz
 }
 
 save_rollback_state() {
