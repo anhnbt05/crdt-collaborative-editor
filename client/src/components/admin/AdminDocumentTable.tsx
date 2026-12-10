@@ -1,13 +1,11 @@
 import type { AdminDocument } from '../../../../shared/documentAdmin';
 import { FileText, Trash2 } from 'lucide-react';
+import Button from '../ui/Button';
+import { adminDocumentTitle } from '../../admin/documentPresentation';
 
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 const numberFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
 const date = (time: number | null) => time === null ? 'Không rõ (tài liệu cũ)' : dateFormat.format(time);
-
-export function adminDocumentTitle(document: AdminDocument): string {
-  return document.deletedAt !== null ? 'Tài liệu đã xóa' : document.title || document.docId || 'Tài liệu cũ chưa rõ ID';
-}
 
 export default function AdminDocumentTable({ documents, busy, onDelete }: {
   documents: AdminDocument[]; busy: boolean; onDelete: (document: AdminDocument) => void;
@@ -27,10 +25,10 @@ export default function AdminDocumentTable({ documents, busy, onDelete }: {
               {document.deletedAt === null ? 'Đang còn' : document.purgedAt === null ? 'Chờ dọn file' : 'Đã xóa'}
             </span></td>
             <td>{(document.deletedAt === null || document.purgedAt === null) && (
-              <button className="admin-button admin-danger" type="button" disabled={busy} onClick={() => onDelete(document)}>
+              <Button variant="danger" disabled={busy} onClick={() => onDelete(document)}>
                 <Trash2 size={14} aria-hidden="true" />
                 {document.deletedAt === null ? 'Xóa tài liệu' : 'Dọn file còn lại'}
-              </button>
+              </Button>
             )}</td>
           </tr>
         ))}</tbody>

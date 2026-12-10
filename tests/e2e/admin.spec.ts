@@ -58,6 +58,43 @@ test('admin header controls stay aligned on desktop and mobile in light and dark
   await expect(page.getByRole('table')).toHaveCount(0);
 });
 
+test('admin pagination handles boundaries and resets to the first page after a search', async ({ page }) => {
+  const documents = Array.from({ length: 26 }, (_, index) => ({
+    storageKey: (index + 1).toString(16).padStart(64, '0'), docId: crypto.randomUUID(), title: `Tài liệu ${index + 1}`,
+    createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null, purgedAt: null, stateBytes: 0, connectedUsers: 0,
+  }));
+  await page.route('**/api/admin/documents?*', async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const pageNumber = Number(query.get('page'));
+    const matches = documents.filter((document) => document.docId.includes(query.get('q') || ''));
+    await route.fulfill({ json: {
+      totalCreated: 26, activeCount: 26, deletedCount: 0, totalMatches: matches.length, page: pageNumber, pageSize: 25,
+      documents: matches.slice((pageNumber - 1) * 25, pageNumber * 25),
+    } });
+  });
+  await page.goto('/admin');
+  await page.getByLabel('Khóa quản trị', { exact: true }).fill(token);
+  await page.getByRole('button', { name: 'Mở trang quản trị', exact: true }).click();
+  const pagination = page.getByRole('navigation', { name: 'Phân trang tài liệu', exact: true });
+  const previous = pagination.getByRole('button', { name: 'Trang trước', exact: true });
+  const next = pagination.getByRole('button', { name: 'Trang sau', exact: true });
+  await expect(pagination).toContainText('1–25 / 26');
+  await expect(previous).toBeDisabled();
+  await next.click();
+  await expect(pagination).toContainText('26–26 / 26');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(page.locator('tbody tr')).toHaveCount(25);
+  await next.click();
+  await expect(pagination).toContainText('26–26 / 26');
+  await page.getByRole('textbox', { name: 'Tìm tài liệu', exact: true }).fill(documents[0].docId);
+  await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+  await expect(pagination).toContainText('1–1 / 1');
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeDisabled();
+});
+
 test('admin inventory requires a key, distinguishes duplicate names, confirms deletion and preserves local backups', async ({ page, context }, testInfo) => {
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Tên tài liệu mới' }).fill('Cùng tên quản trị');
@@ -95,8 +132,10 @@ test('admin inventory requires a key, distinguishes duplicate names, confirms de
   await expect(admin.locator('tbody tr')).toHaveCount(1);
   await admin.getByRole('button', { name: 'Xóa tài liệu', exact: true }).click();
   await expect(admin.getByRole('dialog')).toBeVisible();
+  await expect(admin.getByRole('button', { name: 'Hủy', exact: true })).toBeFocused();
   await admin.keyboard.press('Escape');
   await expect(admin.getByRole('dialog')).toHaveCount(0);
+  await expect(admin.getByRole('button', { name: 'Xóa tài liệu', exact: true })).toBeFocused();
   await admin.getByRole('button', { name: 'Xóa tài liệu', exact: true }).click();
   const confirm = admin.getByRole('button', { name: 'Xác nhận xóa', exact: true });
   await expect(confirm).toBeDisabled();
