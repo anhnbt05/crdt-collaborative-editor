@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, MouseEvent } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type MouseEvent } from 'react';
+import Button from '../ui/Button';
 
 interface ToolbarButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label' | 'aria-pressed'> {
   label: string;
@@ -10,21 +11,18 @@ function keepEditorFocus(event: MouseEvent<HTMLButtonElement>) {
   event.preventDefault();
 }
 
-export default function ToolbarButton({
-  label,
-  title = label,
-  active,
-  preserveEditorFocus = false,
-  className = '',
-  children,
-  ...props
-}: ToolbarButtonProps) {
+const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(function ToolbarButton(
+  { label, title = label, active, preserveEditorFocus = false, className = '', children, ...props },
+  ref,
+) {
   const classes = ['toolbar-btn', active ? 'is-active' : '', className].filter(Boolean).join(' ');
 
   return (
-    <button
+    <Button
       {...props}
       type="button"
+      ref={ref}
+      variant="unstyled"
       className={classes}
       title={title}
       aria-label={label}
@@ -32,6 +30,8 @@ export default function ToolbarButton({
       onMouseDown={preserveEditorFocus ? keepEditorFocus : props.onMouseDown}
     >
       {children}
-    </button>
+    </Button>
   );
-}
+});
+
+export default ToolbarButton;

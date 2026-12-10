@@ -1,3 +1,5 @@
+import PanelActionButton from './ui/PanelActionButton';
+import ToolbarButton from './toolbar/ToolbarButton';
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
 import { EditorContent } from '@tiptap/react';
 import { useCollaboration } from '../hooks/useCollaboration';
@@ -36,15 +38,19 @@ function HistoryPanelLoading({ isCompact, onClose }: { isCompact: boolean; onClo
       aria-busy="true"
     >
       <div className="history-header">
-        <div className="history-title"><h2 id="history-panel-title">Lịch sử phiên bản</h2></div>
+        <div className="history-title">
+          <h2 id="history-panel-title">Lịch sử phiên bản</h2>
+        </div>
         <div className="history-actions">
-          <button ref={closeRef} type="button" className="toolbar-btn" onClick={onClose} title="Đóng" aria-label="Đóng lịch sử">
+          <ToolbarButton ref={closeRef} onClick={onClose} title="Đóng" label="Đóng lịch sử">
             <X size={15} />
-          </button>
+          </ToolbarButton>
         </div>
       </div>
       <div className="history-body">
-        <p className="history-empty" role="status">Đang tải lịch sử…</p>
+        <p className="history-empty" role="status">
+          Đang tải lịch sử…
+        </p>
       </div>
     </div>
   );
@@ -61,7 +67,16 @@ interface EditorProps {
   appUpdate: ReturnType<typeof useAppUpdate>;
 }
 
-export default function Editor({ userId, userName, docName, docTitle, initialTitle, onTitleChange, onReloadGuardChange, appUpdate }: EditorProps) {
+export default function Editor({
+  userId,
+  userName,
+  docName,
+  docTitle,
+  initialTitle,
+  onTitleChange,
+  onReloadGuardChange,
+  appUpdate,
+}: EditorProps) {
   const collaboration = useCollaboration({ docName, userId, userName });
   const { prepareForReload, compatibility, backups, problem, error } = collaboration;
   const recovery = recoveryMessage(problem, compatibility === 'blocked');
@@ -76,43 +91,92 @@ export default function Editor({ userId, userName, docName, docTitle, initialTit
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
     setActionError(null);
-    try { await action(); }
-    catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Không thực hiện được. Hãy thử lại.'); }
-    finally { setBusy(false); }
+    try {
+      await action();
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Không thực hiện được. Hãy thử lại.');
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <div className="editor-session">
-      {restoreNotice && <p className="history-error" role="alert">{restoreNotice}</p>}
+      {restoreNotice && (
+        <p className="history-error" role="alert">
+          {restoreNotice}
+        </p>
+      )}
       {(compatibility === 'blocked' || backups.length > 0) && (
         <section className="draft-recovery" aria-label="Bảo vệ bản nháp">
           <h2>{recovery.title}</h2>
           <p>{recovery.body}</p>
           <div className="draft-recovery-actions">
             {backups.map((backup, index) => (
-              <button type="button" className="release-copy-btn" key={backup.database} disabled={busy}
-                onClick={() => void run(() => downloadDraftBackup(docName, backup,
-                  backup.database === collaboration.activeDraft?.database ? collaboration.ydoc ?? undefined : undefined))}>Tải bản sao lưu {index + 1}</button>
+              <PanelActionButton
+                key={backup.database}
+                disabled={busy}
+                onClick={() =>
+                  void run(() =>
+                    downloadDraftBackup(
+                      docName,
+                      backup,
+                      backup.database === collaboration.activeDraft?.database
+                        ? (collaboration.ydoc ?? undefined)
+                        : undefined,
+                    ),
+                  )
+                }
+              >
+                Tải bản sao lưu {index + 1}
+              </PanelActionButton>
             ))}
             {compatibility === 'blocked' && problem !== 'storage' && problem !== 'deleted' && (
-              <button type="button" className="release-copy-btn" disabled={busy || appUpdate.updating}
-                onClick={() => void run(collaboration.openServerCopy)}>Mở bản trên máy chủ</button>
+              <PanelActionButton
+                disabled={busy || appUpdate.updating}
+                onClick={() => void run(collaboration.openServerCopy)}
+              >
+                Mở bản trên máy chủ
+              </PanelActionButton>
             )}
             {compatibility === 'blocked' && problem !== 'deleted' && (
-              <button type="button" className="release-update-btn" disabled={busy || appUpdate.updating}
-                onClick={() => void appUpdate.update()}>{appUpdate.updating ? 'Đang lưu và cập nhật…' : 'Cập nhật ứng dụng'}</button>
+              <PanelActionButton
+                primary
+                disabled={busy || appUpdate.updating}
+                onClick={() => void appUpdate.update()}
+              >
+                {appUpdate.updating ? 'Đang lưu và cập nhật…' : 'Cập nhật ứng dụng'}
+              </PanelActionButton>
             )}
           </div>
           {(error || actionError || appUpdate.error) && <p role="alert">{actionError || error || appUpdate.error}</p>}
         </section>
       )}
-      {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider
-        ? <EditorWorkspace userId={userId} userName={userName} docName={docName} docTitle={docTitle} collaboration={collaboration} onRestoreNotice={setRestoreNotice} />
-        : compatibility === 'checking' && <LoadingStatus>Đang kiểm tra tài liệu… Cần kết nối cho lần mở đầu tiên.</LoadingStatus>}
+      {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider ? (
+        <EditorWorkspace
+          userId={userId}
+          userName={userName}
+          docName={docName}
+          docTitle={docTitle}
+          collaboration={collaboration}
+          onRestoreNotice={setRestoreNotice}
+        />
+      ) : (
+        compatibility === 'checking' && (
+          <LoadingStatus>Đang kiểm tra tài liệu… Cần kết nối cho lần mở đầu tiên.</LoadingStatus>
+        )
+      )}
     </div>
   );
 }
 
-function EditorWorkspace({ userId, userName, docName, docTitle, collaboration, onRestoreNotice }: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'docTitle'> & {
+function EditorWorkspace({
+  userId,
+  userName,
+  docName,
+  docTitle,
+  collaboration,
+  onRestoreNotice,
+}: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'docTitle'> & {
   collaboration: ReturnType<typeof useCollaboration>;
   onRestoreNotice: (message: string) => void;
 }) {
@@ -136,7 +200,11 @@ function EditorWorkspace({ userId, userName, docName, docTitle, collaboration, o
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const editor = useCollaborativeEditor({
-    docId: docName, ydoc, provider, userName, userColor,
+    docId: docName,
+    ydoc,
+    provider,
+    userName,
+    userColor,
     restoreGeneration: collaboration.activeDraft?.restoreGeneration,
     onImageError: setImageError,
     onImageUploading: setUploadingImage,
@@ -164,8 +232,16 @@ function EditorWorkspace({ userId, userName, docName, docTitle, collaboration, o
         onExportMarkdown={() => editor && downloadMarkdown(editor.getJSON(), docTitle)}
       />
 
-      {uploadingImage && <p className="image-paste-notice" role="status">Đang tải ảnh lên…</p>}
-      {imageError && <p className="image-paste-notice history-error" role="alert">{imageError}</p>}
+      {uploadingImage && (
+        <p className="image-paste-notice" role="status">
+          Đang tải ảnh lên…
+        </p>
+      )}
+      {imageError && (
+        <p className="image-paste-notice history-error" role="alert">
+          {imageError}
+        </p>
+      )}
 
       <div className="editor-workspace">
         {isCompact && (outlineOpen || historyOpen) && (

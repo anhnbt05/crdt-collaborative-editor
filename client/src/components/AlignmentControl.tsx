@@ -1,3 +1,4 @@
+import ListboxOption from './ui/ListboxOption';
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Check, ChevronDown } from 'lucide-react';
 import ToolbarButton from './toolbar/ToolbarButton';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
@@ -10,8 +11,8 @@ const OPTIONS = [
 ] as const;
 
 interface AlignmentControlProps {
-  value: typeof OPTIONS[number]['value'] | null;
-  onChange: (value: typeof OPTIONS[number]['value']) => void;
+  value: (typeof OPTIONS)[number]['value'] | null;
+  onChange: (value: (typeof OPTIONS)[number]['value']) => void;
 }
 
 export default function AlignmentControl({ value, onChange }: AlignmentControlProps) {
@@ -22,26 +23,48 @@ export default function AlignmentControl({ value, onChange }: AlignmentControlPr
     <div className="alignment-control">
       <div className="alignment-buttons" role="group" aria-label="Căn lề đoạn văn">
         {OPTIONS.map(({ value: alignment, label, icon: Icon }) => (
-          <ToolbarButton key={alignment} label={label} active={value === alignment} preserveEditorFocus
-            onClick={() => onChange(alignment)}><Icon size={15} strokeWidth={1.9} /></ToolbarButton>
+          <ToolbarButton
+            key={alignment}
+            label={label}
+            active={value === alignment}
+            preserveEditorFocus
+            onClick={() => onChange(alignment)}
+          >
+            <Icon size={15} strokeWidth={1.9} />
+          </ToolbarButton>
         ))}
       </div>
       <div className="alignment-picker-wrapper" ref={containerRef}>
-        <button type="button" className="toolbar-btn alignment-picker-trigger" onClick={() => setOpen((current) => !current)}
-          aria-label="Chọn căn lề đoạn văn" title={selected?.label ?? 'Căn lề hỗn hợp'}
-          aria-haspopup="listbox" aria-expanded={open}>
-          <ActiveIcon size={17} aria-hidden="true" /><ChevronDown size={12} aria-hidden="true" />
-        </button>
+        <ToolbarButton
+          className="alignment-picker-trigger"
+          onClick={() => setOpen((current) => !current)}
+          label="Chọn căn lề đoạn văn"
+          title={selected?.label ?? 'Căn lề hỗn hợp'}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+        >
+          <ActiveIcon size={17} aria-hidden="true" />
+          <ChevronDown size={12} aria-hidden="true" />
+        </ToolbarButton>
         {open && (
           <div className="alignment-popover" ref={popoverRef} role="listbox" aria-label="Căn lề đoạn văn">
             {OPTIONS.map(({ value: alignment, label, icon: Icon }, index) => (
-              <button key={alignment} type="button" role="option" aria-selected={value === alignment}
+              <ListboxOption
+                key={alignment}
+                selected={value === alignment}
                 tabIndex={value === alignment || (value === null && index === 0) ? 0 : -1}
-                className={'font-option ' + (value === alignment ? 'is-selected' : '')}
-                onClick={() => { onChange(alignment); closePopover(); }}>
-                <span className="alignment-option-label"><Icon size={17} aria-hidden="true" />{label}</span>
+                className="font-option"
+                onClick={() => {
+                  onChange(alignment);
+                  closePopover();
+                }}
+              >
+                <span className="alignment-option-label">
+                  <Icon size={17} aria-hidden="true" />
+                  {label}
+                </span>
                 {value === alignment && <Check size={14} aria-hidden="true" />}
-              </button>
+              </ListboxOption>
             ))}
           </div>
         )}

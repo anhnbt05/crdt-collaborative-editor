@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { randomUUID } from 'node:crypto';
-import { FileHistoryStore, HistoryEntry } from './history';
+import type { HistoryStore, HistoryEntry } from './history';
 import { authorNames, contentHash, renderHistoryPreview } from './historyContent';
 import { DocumentPersistence } from './persistence';
 import { restoreEditorContent } from './restore';
@@ -57,7 +57,7 @@ export class VersionHistoryService {
 
   constructor(
     private readonly persistence: DocumentPersistence,
-    private readonly history: FileHistoryStore,
+    private readonly history: HistoryStore,
     private readonly contractFor: (name: string) => Readonly<CollaborationContract> = () => CURRENT_CONTRACT,
     private readonly restorePhase: (name: string, phase: 'prepare' | 'commit' | 'finish') => void = () => {},
   ) {}

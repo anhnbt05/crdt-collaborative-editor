@@ -1,3 +1,5 @@
+import Button from './ui/Button';
+import ToolbarButton from './toolbar/ToolbarButton';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Editor } from '@tiptap/react';
 import { X } from 'lucide-react';
@@ -23,7 +25,11 @@ export default function OutlinePanel({
   const { dialogRef, closeRef } = useDialogFocus(onClose ?? (() => {}), isCompact && Boolean(onClose));
   const jumpToHeading = (pos: number) => {
     if (!editor || editor.isDestroyed) return;
-    editor.chain().focus().setTextSelection(pos + 1).run();
+    editor
+      .chain()
+      .focus()
+      .setTextSelection(pos + 1)
+      .run();
     const dom = editor.view.nodeDOM(pos);
     if (dom instanceof HTMLElement) {
       const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
@@ -46,16 +52,9 @@ export default function OutlinePanel({
           <span className="drawer-count">{headings.length}</span>
         </div>
         {onClose && (
-          <button
-            type="button"
-            ref={closeRef}
-            className="toolbar-btn"
-            onClick={onClose}
-            title="Đóng mục lục"
-            aria-label="Đóng mục lục"
-          >
+          <ToolbarButton ref={closeRef} onClick={onClose} title="Đóng mục lục" label="Đóng mục lục">
             <X size={14} strokeWidth={2} />
-          </button>
+          </ToolbarButton>
         )}
       </div>
 
@@ -70,15 +69,15 @@ export default function OutlinePanel({
               const isActive = activeId === item.id;
               return (
                 <li key={item.id}>
-                  <button
-                    type="button"
+                  <Button
+                    variant="unstyled"
                     className={`outline-item level-${item.level} ${isActive ? 'is-active' : ''}`}
                     onClick={() => jumpToHeading(item.pos)}
                     title={item.text}
                   >
                     <span className="outline-level-tag">H{item.level}</span>
                     <span className="outline-item-text">{item.text}</span>
-                  </button>
+                  </Button>
                 </li>
               );
             })}

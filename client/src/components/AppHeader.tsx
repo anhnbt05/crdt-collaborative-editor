@@ -28,14 +28,25 @@ export default function AppHeader({
   onCopyShareUrl,
   appUpdate,
 }: AppHeaderProps) {
-  const { open: editingDoc, setOpen: setEditingDoc, closePopover: closeDocEditor, containerRef: docContainerRef, popoverRef: docPopoverRef } = useDismissiblePopover();
+  const {
+    open: editingDoc,
+    setOpen: setEditingDoc,
+    closePopover: closeDocEditor,
+    containerRef: docContainerRef,
+    popoverRef: docPopoverRef,
+  } = useDismissiblePopover();
 
   const [editingUser, setEditingUser] = useState(false);
   const [draftUser, setDraftUser] = useState(userName);
   const userTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [copied, setCopied] = useState(false);
-  const { open: shareOpen, setOpen: setShareOpen, containerRef: shareRef, popoverRef: sharePopoverRef } = useDismissiblePopover();
+  const {
+    open: shareOpen,
+    setOpen: setShareOpen,
+    containerRef: shareRef,
+    popoverRef: sharePopoverRef,
+  } = useDismissiblePopover();
   const copyTimer = useRef<number>();
   const copyRequest = useRef(0);
   useEffect(() => {
@@ -91,50 +102,70 @@ export default function AppHeader({
     }
   };
 
-  const headerClasses = [
-    'app-header',
-    editingUser ? 'is-editing-user' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const headerClasses = ['app-header', editingUser ? 'is-editing-user' : ''].filter(Boolean).join(' ');
 
   return (
     <header className={headerClasses}>
       <div className="header-left">
         <AppVersion update={appUpdate} />
         <div className="header-breadcrumb">
-          <button type="button" className="brand-title" onClick={onGoHome} aria-label="Trang bắt đầu SyncWrite">SyncWrite</button>
+          <Button variant="unstyled" className="brand-title" onClick={onGoHome} aria-label="Trang bắt đầu SyncWrite">
+            SyncWrite
+          </Button>
           {docName && <span className="header-divider">/</span>}
-          {docName && <div className="doc-switcher-wrapper" ref={docContainerRef}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setEditingDoc(false);
-            }}>
-            <button type="button" className="doc-switcher-trigger" onClick={openDocEditor}
-              title={docTitle} aria-label={'Mở hoặc tạo tài liệu (hiện tại: ' + docTitle + ')' }
-              aria-expanded={editingDoc} aria-controls="document-actions">
-              <span>{docTitle}</span>
-              <ChevronDown size={13} aria-hidden="true" />
-            </button>
-            {editingDoc && (
-              <div id="document-actions" className="release-popover document-popover" ref={docPopoverRef}>
-                <p className="document-current-title">{docTitle}</p>
-                <DocumentActions docName={docName} initialMode="open" onOpen={(id, title) => {
-                  onSwitchDoc(id, title);
-                  closeDocEditor();
-                }} />
-                <button type="button" className="document-home-btn" onClick={() => {
-                  onGoHome();
-                  closeDocEditor();
-                }}>Về trang bắt đầu</button>
-              </div>
-            )}
-          </div>}
+          {docName && (
+            <div
+              className="doc-switcher-wrapper"
+              ref={docContainerRef}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setEditingDoc(false);
+              }}
+            >
+              <Button
+                variant="unstyled"
+                className="doc-switcher-trigger"
+                onClick={openDocEditor}
+                title={docTitle}
+                aria-label={'Mở hoặc tạo tài liệu (hiện tại: ' + docTitle + ')'}
+                aria-expanded={editingDoc}
+                aria-controls="document-actions"
+              >
+                <span>{docTitle}</span>
+                <ChevronDown size={13} aria-hidden="true" />
+              </Button>
+              {editingDoc && (
+                <div id="document-actions" className="release-popover document-popover" ref={docPopoverRef}>
+                  <p className="document-current-title">{docTitle}</p>
+                  <DocumentActions
+                    docName={docName}
+                    initialMode="open"
+                    onOpen={(id, title) => {
+                      onSwitchDoc(id, title);
+                      closeDocEditor();
+                    }}
+                  />
+                  <Button
+                    variant="unstyled"
+                    className="document-home-btn"
+                    onClick={() => {
+                      onGoHome();
+                      closeDocEditor();
+                    }}
+                  >
+                    Về trang bắt đầu
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="header-right">
         {editingUser ? (
-          <form className="inline-edit-form" onSubmit={submitUser}
+          <form
+            className="inline-edit-form"
+            onSubmit={submitUser}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setEditingUser(false);
             }}
@@ -142,7 +173,8 @@ export default function AppHeader({
               if (event.key !== 'Escape') return;
               setEditingUser(false);
               window.requestAnimationFrame(() => userTriggerRef.current?.focus());
-            }}>
+            }}
+          >
             <input
               type="text"
               className="inline-edit-input"
@@ -155,18 +187,19 @@ export default function AppHeader({
               autoFocus
               aria-label="Tên hiển thị của bạn"
             />
-            <button
+            <Button
+              variant="unstyled"
               type="submit"
               className="inline-edit-submit"
               onMouseDown={(e) => e.preventDefault()}
             >
               Lưu
-            </button>
+            </Button>
           </form>
         ) : (
-          <button
+          <Button
+            variant="unstyled"
             ref={userTriggerRef}
-            type="button"
             className="user-pill"
             onClick={openUserEditor}
             title="Nhấn để đổi tên hiển thị của bạn"
@@ -174,32 +207,43 @@ export default function AppHeader({
           >
             <span className="user-pill-dot" />
             <span className="user-pill-name">{userName}</span>
-            <span className="user-pill-compact" aria-hidden="true">{Array.from(userName.trim())[0]?.toUpperCase() || '?'}</span>
+            <span className="user-pill-compact" aria-hidden="true">
+              {Array.from(userName.trim())[0]?.toUpperCase() || '?'}
+            </span>
             <Pencil size={11} className="user-pill-edit-icon" strokeWidth={2} />
-          </button>
+          </Button>
         )}
 
-        {docName && <div className="share-link-wrapper" ref={shareRef}>
-          <Button
-            variant="header"
-            className={copied ? 'is-active' : ''}
-            onClick={handleCopy}
-            title="Sao chép liên kết cộng tác cho tài liệu này"
-            aria-label={copied ? 'Đã sao chép liên kết' : 'Sao chép liên kết cộng tác'}
-          >
-            {copied ? <Check size={14} strokeWidth={2} /> : <Link2 size={14} strokeWidth={1.8} />}
-            <span className="header-action-label">{copied ? 'Đã chép' : 'Sao chép liên kết cộng tác'}</span>
-          </Button>
-          <span className="visually-hidden" aria-live="polite">{copied ? 'Đã sao chép liên kết' : ''}</span>
-          {shareOpen && (
-            <div className="release-popover share-popover" ref={sharePopoverRef}>
-              <p role="alert">Không sao chép được. Bạn có thể chọn liên kết bên dưới để sao chép.</p>
-              <input className="share-link-input" type="text" readOnly
-                aria-label="Liên kết cộng tác" value={onCopyShareUrl()}
-                onFocus={(event) => event.currentTarget.select()} />
-            </div>
-          )}
-        </div>}
+        {docName && (
+          <div className="share-link-wrapper" ref={shareRef}>
+            <Button
+              variant="header"
+              className={copied ? 'is-active' : ''}
+              onClick={handleCopy}
+              title="Sao chép liên kết cộng tác cho tài liệu này"
+              aria-label={copied ? 'Đã sao chép liên kết' : 'Sao chép liên kết cộng tác'}
+            >
+              {copied ? <Check size={14} strokeWidth={2} /> : <Link2 size={14} strokeWidth={1.8} />}
+              <span className="header-action-label">{copied ? 'Đã chép' : 'Sao chép liên kết cộng tác'}</span>
+            </Button>
+            <span className="visually-hidden" aria-live="polite">
+              {copied ? 'Đã sao chép liên kết' : ''}
+            </span>
+            {shareOpen && (
+              <div className="release-popover share-popover" ref={sharePopoverRef}>
+                <p role="alert">Không sao chép được. Bạn có thể chọn liên kết bên dưới để sao chép.</p>
+                <input
+                  className="share-link-input"
+                  type="text"
+                  readOnly
+                  aria-label="Liên kết cộng tác"
+                  value={onCopyShareUrl()}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         <ThemePicker />
       </div>

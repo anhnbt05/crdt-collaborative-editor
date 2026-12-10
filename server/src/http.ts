@@ -10,7 +10,8 @@ import { HistoryComparisonError } from './historyComparison';
 import { readJsonBody, RequestError, RequestSecurity, requireDocumentName } from './security';
 import { DocumentDeletedError } from '../../shared/documentAdmin';
 import type { DocumentCatalog } from './documentCatalog';
-import type { AdminAccess, DocumentAdminService } from './documentAdmin';
+import type { DocumentAdminService } from './documentAdmin';
+import type { AdminAccess } from './adminAccess';
 import { createAdminHttpHandler } from './adminHttp';
 
 interface HttpDependencies {

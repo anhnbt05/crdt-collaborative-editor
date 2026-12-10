@@ -1,4 +1,4 @@
-import type { HistoryMetadata } from '../../../../shared/historyMetadata';
+import type { HistoryMetadata } from '../../../shared/historyMetadata';
 
 export interface HistoryEntry extends HistoryMetadata {
   id: string;
