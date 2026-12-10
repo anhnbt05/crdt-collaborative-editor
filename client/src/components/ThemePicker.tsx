@@ -1,3 +1,4 @@
+import ListboxOption from './ui/ListboxOption';
 import { Check, ChevronDown, Palette } from 'lucide-react';
 import { THEMES, getThemeDefinition } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
@@ -21,11 +22,7 @@ export default function ThemePicker({ triggerVariant = 'header' }: { triggerVari
         title="Chủ đề giao diện"
       >
         <Palette size={15} strokeWidth={2} className="theme-trigger-icon" aria-hidden="true" />
-        <span
-          className="theme-trigger-dot"
-          style={{ backgroundColor: activeTheme.swatches[2] }}
-          aria-hidden="true"
-        />
+        <span className="theme-trigger-dot" style={{ backgroundColor: activeTheme.swatches[2] }} aria-hidden="true" />
         <span className="header-action-label">{activeTheme.label}</span>
         <ChevronDown size={13} strokeWidth={2} />
       </Button>
@@ -37,13 +34,10 @@ export default function ThemePicker({ triggerVariant = 'header' }: { triggerVari
             {THEMES.map((item) => {
               const selected = theme === item.id;
               return (
-                <button
+                <ListboxOption
                   key={item.id}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  tabIndex={selected ? 0 : -1}
-                  className={`theme-option ${selected ? 'is-selected' : ''}`}
+                  selected={selected}
+                  className="theme-option"
                   onClick={() => {
                     setTheme(item.id);
                     closePopover();
@@ -61,7 +55,7 @@ export default function ThemePicker({ triggerVariant = 'header' }: { triggerVari
                     <span className="theme-option-tone">{item.tone}</span>
                     {selected && <Check size={14} strokeWidth={2.5} />}
                   </span>
-                </button>
+                </ListboxOption>
               );
             })}
           </div>

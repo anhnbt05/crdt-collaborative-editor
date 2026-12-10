@@ -1,3 +1,5 @@
+import ListboxOption from './ui/ListboxOption';
+import ToolbarButton from './toolbar/ToolbarButton';
 import { Check, ChevronDown, Type } from 'lucide-react';
 import { EDITOR_FONTS, EditorFontId, getEditorFontDefinition } from '../document/fonts';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
@@ -13,13 +15,12 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
 
   return (
     <div className="font-picker-wrapper" ref={containerRef}>
-      <button
-        type="button"
-        className={`toolbar-btn font-picker-trigger ${open ? 'is-active' : ''}`}
+      <ToolbarButton
+        className={`font-picker-trigger ${open ? 'is-active' : ''}`}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        aria-label="Chọn phông chữ tài liệu"
+        label="Chọn phông chữ tài liệu"
         title={`Phông chữ tài liệu (${activeFont.label})`}
       >
         <Type size={14} strokeWidth={1.9} />
@@ -27,7 +28,7 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
           {activeFont.label}
         </span>
         <ChevronDown size={12} strokeWidth={2} />
-      </button>
+      </ToolbarButton>
 
       {open && (
         <div ref={popoverRef} className="font-popover" role="listbox" aria-label="Danh sách phông chữ">
@@ -36,13 +37,10 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
             {EDITOR_FONTS.map((item) => {
               const selected = fontId === item.id;
               return (
-                <button
+                <ListboxOption
                   key={item.id}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  tabIndex={selected ? 0 : -1}
-                  className={`font-option ${selected ? 'is-selected' : ''}`}
+                  selected={selected}
+                  className="font-option"
                   onClick={() => {
                     onChange(item.id);
                     closePopover();
@@ -55,7 +53,7 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
                     <span className="font-option-cat">{item.category}</span>
                     {selected && <Check size={13} strokeWidth={2.5} />}
                   </span>
-                </button>
+                </ListboxOption>
               );
             })}
           </div>
