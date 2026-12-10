@@ -10,6 +10,7 @@ import { createServer as createCollaborationServer, type ServerRuntime } from '.
 import { CURRENT_CONTRACT } from '../../shared/compatibility';
 
 const clientDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../../client');
+const publicSite = 'https://syncwrite.example';
 let builds: string[];
 let activeBuild: string;
 let origin: string;
@@ -33,12 +34,12 @@ test.beforeAll(async () => {
     if (index === 2) {
       execFileSync(process.execPath, ['--input-type=module', '-e',
         'import {build} from "vite"; await build({define:{__APP_RELEASE__:JSON.stringify({development:false})},build:{outDir:process.env.PWA_FIXTURE_DIR},logLevel:"error"})',
-      ], { cwd: clientDirectory, env: { ...process.env, PWA_FIXTURE_DIR: build }, stdio: 'pipe' });
+      ], { cwd: clientDirectory, env: { ...process.env, SITE_URL: publicSite, PWA_FIXTURE_DIR: build }, stdio: 'pipe' });
       continue;
     }
     execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', build, '--logLevel', 'error'], {
       cwd: clientDirectory,
-      env: { ...process.env, APP_BUILD_ID: index === 0 ? 'build-A' : 'build-B' },
+      env: { ...process.env, SITE_URL: publicSite, APP_BUILD_ID: index === 0 ? 'build-A' : 'build-B' },
       stdio: 'pipe',
     });
   }
@@ -107,6 +108,27 @@ async function deployNextBuild(page: Page) {
   await page.evaluate(async () => { await (await navigator.serviceWorker.ready).update(); });
   await expect(page.getByRole('region', { name: 'Cập nhật ứng dụng' })).toBeVisible({ timeout: 20000 });
 }
+
+test('production homepage defers editor scripts and keeps document titles out of public metadata', async ({ page }) => {
+  await useCollaborationServer(page, collaboration.server.webSocketURL);
+  const response = await page.goto(origin);
+  const html = await response!.text();
+  expect(html).toContain(`rel="canonical" href="${publicSite}/"`);
+  expect(html).toContain('name="robots" content="index, follow"');
+  await expect(page.locator('.welcome')).toBeVisible();
+  const resources = await page.evaluate(() => performance.getEntriesByType('resource').map((resource) => resource.name));
+  expect(resources.some((url) => /\/(Editor-|tiptap-vendor-|collaboration-vendor-)/.test(new URL(url).pathname))).toBe(false);
+  await page.getByRole('textbox', { name: 'Tên tài liệu mới' }).fill('Tài liệu thử SEO');
+  await page.getByRole('button', { name: 'Tạo tài liệu', exact: true }).click();
+  await expect(page.locator('.tiptap-editor')).toBeVisible();
+  await expect(page).toHaveTitle('Tài liệu thử SEO · SyncWrite');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'SyncWrite · Cùng viết, cùng hoàn thành');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${publicSite}/`);
+  await page.getByRole('button', { name: 'Trang bắt đầu SyncWrite', exact: true }).click();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow');
+  await expect(page).toHaveTitle('SyncWrite · Cùng viết, cùng hoàn thành');
+});
 
 test('missing release metadata stays readable and can be copied at 320px', async ({ page }) => {
   activeBuild = builds[2];

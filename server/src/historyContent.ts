@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { documentFontId } from './documentSettings';
+import { isDocumentImageSource } from '../../shared/images';
 
 const PROFILE_MAP = 'userProfiles';
 
@@ -56,6 +57,10 @@ function renderText(node: Y.XmlText): string {
 export function renderNode(node: Y.XmlElement | Y.XmlText | Y.XmlHook, childrenHtml?: string): string {
   if (node instanceof Y.XmlText) return renderText(node);
   if (!(node instanceof Y.XmlElement)) return '';
+  if (node.nodeName === 'image') {
+    const src = node.getAttribute('src');
+    return isDocumentImageSource(src) ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(String(node.getAttribute('alt') || ''))}">` : '';
+  }
   const headingLevel = Number(node.getAttribute('level'));
   const tag = node.nodeName === 'heading'
     ? `h${Number.isInteger(headingLevel) && headingLevel >= 1 && headingLevel <= 6 ? headingLevel : 2}`

@@ -28,7 +28,7 @@ export class DocumentContracts {
       return stored;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      // Protocol 2 adds restore fencing; existing content remains schema 1.
+      // Schema 2 adds image nodes without rewriting existing schema 1 content.
       this.set(name, CURRENT_CONTRACT);
       return this.loaded.get(name)!;
     }

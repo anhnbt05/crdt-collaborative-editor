@@ -5,7 +5,7 @@ import { parseDocumentInput } from '../utils/documentName';
 interface DocumentActionsProps {
   docName: string;
   initialMode: 'create' | 'open';
-  onOpen: (name: string) => void;
+  onOpen: (id: string, title?: string) => void;
 }
 
 export default function DocumentActions({ docName, initialMode, onOpen }: DocumentActionsProps) {
@@ -21,8 +21,8 @@ export default function DocumentActions({ docName, initialMode, onOpen }: Docume
     event.preventDefault();
     if (!value.trim()) return;
     try {
-      const name = creating ? title.trim() + '~' + crypto.randomUUID() : parseDocumentInput(reference, window.location.origin);
-      onOpen(name);
+      const id = creating ? crypto.randomUUID() : parseDocumentInput(reference, window.location.origin);
+      onOpen(id, creating ? title.trim() : undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Không mở được tài liệu. Hãy thử lại.');
     }

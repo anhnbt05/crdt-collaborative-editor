@@ -12,6 +12,7 @@ function blockContent(node: HistoryNode): unknown {
     if (typeof part.insert !== 'string') throw new HistoryComparisonError('unsupported-content', 422);
     return part.insert;
   }).join('');
+  if (node instanceof Y.XmlElement && node.nodeName === 'image') return ['image', node.getAttribute('src'), node.getAttribute('alt')];
   if (!(node instanceof Y.XmlElement) || ![
     'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'codeBlock', 'horizontalRule', 'hardBreak',
   ].includes(node.nodeName)) throw new HistoryComparisonError('unsupported-content', 422);

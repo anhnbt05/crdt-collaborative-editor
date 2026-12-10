@@ -6,7 +6,7 @@ The controls below are described in English. The current application displays th
 
 ## Create, open and share a document
 
-1. Enter a **New document name** and choose **Create document**. Every new document has its own identifier, even when names are the same.
+1. Enter a **New document name** and choose **Create document**. Every creation gets an independent UUID, even when titles match. URLs use `/?doc=<UUID>` and omit the display name. Titles live in document metadata. Old name-based and `title~UUID` links keep their original keys.
 2. Select the user name in the header to change your display name.
 3. Choose **Copy collaboration link** and send the link to another writer. You can try collaboration with two browsers or two tabs.
 4. Keep the link to reopen the same document. On the home page, choose **Open document** and paste the link or complete identifier. A display name alone may not open the newly created document you intended.
@@ -16,6 +16,17 @@ Two people who open the same link see each other's content and cursors. Select t
 ## Edit and check save status
 
 The toolbar provides bold and italic text, headings, lists, alignment, document font and font size. **Markdown** downloads a content export to your device. This format omits some formatting, including paragraph alignment.
+
+Paste clipboard images with **Ctrl+V** (macOS: **Command+V**). PNG, JPEG, GIF and WebP are supported up to **5 MiB per image**. Uploads require a connection and keep their original paste position through concurrent edits. Images synchronize and remain available in history, comparison and restore. Each document retains at most 100 distinct files or 50 MiB; removing a visible image leaves the file available to old snapshots. Markdown exports image URLs, not image bytes.
+
+## Where content, formatting and images are stored
+
+- **Browser:** IndexedDB registry `crdt-editor-draft-registry` points to `crdt-editor-document:<UUID>` databases containing raw Yjs drafts. Text, bold/italic and font-size marks live in the `default` tree; alignment is a paragraph/heading attribute. Shared title and font choice use `documentSettings.title` and `documentSettings.fontFamily`.
+- **Server:** `<CRDT_DATA_DIR>/<sha256(document-ID)>.yjs` stores Yjs state and `history/` stores snapshots. The local-development default is `server/data/`. The file is binary Yjs or an envelope containing base64 Yjs, not separate text or formatting files.
+- **Fonts:** font assets ship with the app. Documents store a font identifier; bold/italic are content marks, not separate font files per document.
+- **Images:** original bytes live under `<CRDT_DATA_DIR>/images/<sha256(document-ID)>/<sha256(file)>.<extension>`. The document stores the URL and description. Yjs and Markdown exports alone do not include the image bytes; server backups must include `images/`.
+
+## Save indicators
 
 Read the connection, local-save and synchronization indicators at the bottom of the page separately.
 
@@ -54,3 +65,7 @@ Select the SyncWrite logo in the top corner to view **Application version** and 
 When **Update available** appears, choose **Update** to save the draft and reload the tab, or choose **Later**. If saving fails, keep the tab open and back up the content first. Other tabs do not reload automatically with this tab.
 
 Application version, build ID, Git tag and historical snapshot refer to different concepts. See the [PR, bot and tag guide](maintainer-guide.md) if you develop or operate the repository.
+
+## Operator administration
+
+Operators can use `/admin` to inspect counts and delete documents with a backend-configured key; user accounts and roles are deferred. Deleted IDs cannot be recreated by stale links or offline replicas. Device drafts remain available for backup. See [operator setup and deletion behavior](admin.md).

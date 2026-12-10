@@ -1,28 +1,33 @@
 import type { onRequestPayload } from '@hocuspocus/server';
-import type { ServerResponse } from 'node:http';
 import type { ServerMetrics } from './createServer';
 import { HistoryMetadataError } from './history';
 import { RestoreConflict, RestoreWriteError, VersionHistoryService } from './versionHistory';
-import { CompatibilityError, readContract, type CollaborationContract } from '../../shared/compatibility';
+import { CompatibilityError, RestoreGenerationError, readContract, type CollaborationContract } from '../../shared/compatibility';
+import type { ImageStore } from './images';
+import { createImageHttpHandler } from './imageHttp';
+import { replyJson, requireHttpMethod } from './httpResponse';
 import { HistoryComparisonError } from './historyComparison';
 import { readJsonBody, RequestError, RequestSecurity, requireDocumentName } from './security';
+import { DocumentDeletedError } from '../../shared/documentAdmin';
+import type { DocumentCatalog } from './documentCatalog';
+import type { AdminAccess, DocumentAdminService } from './documentAdmin';
+import { createAdminHttpHandler } from './adminHttp';
 
 interface HttpDependencies {
   versions: VersionHistoryService;
   security: RequestSecurity;
   metrics: ServerMetrics;
+  images: ImageStore;
+  catalog: DocumentCatalog;
+  admin: DocumentAdminService;
+  adminAccess: AdminAccess;
   validateContract: (contract: CollaborationContract | null, name: string) => void;
 }
 
-function replyJson(response: ServerResponse, body: unknown, status = 200): never {
-  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  response.end(JSON.stringify(body));
-  // Hocuspocus uses a falsy rejection to skip its default HTTP response.
-  throw undefined;
-}
-
 /** All HTTP routes share validation and safe error handling before touching document services. */
-export function createHttpHandler({ versions, security, metrics, validateContract }: HttpDependencies) {
+export function createHttpHandler({ versions, security, metrics, validateContract, images, catalog, admin, adminAccess }: HttpDependencies) {
+  const handleImages = createImageHttpHandler({ images, versions, validateContract });
+  const handleAdmin = createAdminHttpHandler(adminAccess, admin);
   return async (data: onRequestPayload) => {
     const { request, response, instance } = data;
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -30,8 +35,15 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
     try {
       security.checkRequest(request);
       const url = new URL(request.url ?? '/', 'http://localhost');
+      await catalog.ready();
 
       if (url.pathname === '/healthz' && request.method === 'GET') replyJson(response, { status: 'ok' });
+      await handleAdmin(data, url);
+      if (url.searchParams.has('doc')) catalog.requireActive(url.searchParams.get('doc')!);
+      if (url.pathname.startsWith('/api/history')) catalog.requireActive(url.searchParams.get('doc') || 'default-doc');
+      if (url.pathname.startsWith('/api/images/')) catalog.requireStorageActive(url.pathname.split('/')[3]);
+
+      await handleImages(data, url);
 
       const routes: Record<string, string> = {
         '/api/metrics': 'GET',
@@ -43,10 +55,7 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
         '/api/history/restore': 'POST',
       };
       if (!routes[url.pathname]) replyJson(response, { error: 'not-found' }, 404);
-      if (request.method !== routes[url.pathname]) {
-        response.setHeader('Allow', routes[url.pathname]);
-        replyJson(response, { error: 'method-not-allowed' }, 405);
-      }
+      requireHttpMethod(request, response, routes[url.pathname]);
       if (url.searchParams.has('doc')) requireDocumentName(url.searchParams.get('doc')!);
 
       if (url.pathname === '/api/metrics' && request.method === 'GET') {
@@ -73,9 +82,11 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
             throw new HistoryMetadataError('invalid-metadata');
           }
           requireDocumentName(body.docName);
+          catalog.requireActive(body.docName);
           result = await versions.updateMetadata(body.docName, body.id, body);
         } catch (error) {
           if (error instanceof RequestError) throw error;
+          if (error instanceof DocumentDeletedError) throw error;
           if (error instanceof HistoryMetadataError)
             replyJson(response, { applied: false, error: error.reason }, error.status);
           replyJson(response, { applied: false, error: 'metadata-save-failed' }, 503);
@@ -116,6 +127,7 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
         const body = await readJsonBody(request);
         const docName = typeof body.docName === 'string' ? body.docName : 'default-doc';
         requireDocumentName(docName);
+        catalog.requireActive(docName);
         const id = typeof body.id === 'string' ? body.id : '';
         const userId = typeof body.userId === 'string' && body.userId.length <= 100 ? body.userId : '';
         let bytes: number | undefined;
@@ -146,6 +158,7 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
             }
           }
         } catch (error) {
+          if (error instanceof DocumentDeletedError) throw error;
           if (error instanceof RestoreConflict)
             replyJson(response, { ok: false, applied: false, error: error.reason }, 409);
           if (error instanceof RestoreWriteError)
@@ -167,9 +180,16 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
       }
     } catch (error) {
       if (error === undefined) throw undefined;
+      if (error instanceof DocumentDeletedError) replyJson(response, { error: error.reason }, 410);
+      if (error instanceof CompatibilityError || error instanceof RestoreGenerationError) replyJson(response, { error: error.reason }, 409);
       if (error instanceof RequestError) {
         if (error.status === 429) response.setHeader('Retry-After', '60');
-        if (error.status === 413) response.setHeader('Connection', 'close');
+        if (error.status === 413) {
+          // Drain a rejected raw upload so the client can receive the 413 response.
+          // Closing its socket while it is still sending produces ECONNRESET instead.
+          if (request.url?.startsWith('/api/images?')) request.resume();
+          else response.setHeader('Connection', 'close');
+        }
         replyJson(response, { error: error.reason }, error.status);
       }
       console.error('[HTTP] Request failed', error instanceof Error ? error.name : 'UnknownError');

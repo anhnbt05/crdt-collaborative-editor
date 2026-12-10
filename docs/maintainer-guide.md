@@ -10,10 +10,10 @@ GitHub also supports templates at the repository root or in `docs/`. Moving the 
 
 ## Change and deployment workflow
 
-1. Update `main`, create a branch and address one clearly scoped problem.
+1. Update `dev`, create a branch and address one clearly scoped problem.
 
    ```bash
-   git switch main
+   git switch dev
    git pull --ff-only
    git switch -c fix/issue-name
    pnpm install --frozen-lockfile
@@ -21,9 +21,9 @@ GitHub also supports templates at the repository root or in `docs/`. Moving the 
    ```
 
    The repository uses Node 22 from `.nvmrc` and pnpm 10.34.1 from `packageManager` in `package.json`. Run the appropriate checks in [CONTRIBUTING](../CONTRIBUTING.md). Update `pnpm-lock.yaml` and notices when changing dependencies. Keep `.env`, personal Azure configuration and keys out of commits.
-2. Commit, push the branch and open a PR into `main`. Complete the template's three sections. **Change** describes the problem and resulting behavior. **Validation** records the checks you ran. **Risks** explains any data, security, deployment or rollback implications.
+2. Commit, push the branch and open a PR into `dev`. Complete the template's three sections. **Change** describes the problem and resulting behavior. **Validation** records the checks you ran. **Risks** explains any data, security, deployment or rollback implications.
 3. Wait for five successful jobs covering build and unit tests, browser and PWA tests, secret scanning, infrastructure, and container security and persistence. PR runs intentionally skip **Publish** and **Deploy** because those jobs run only on `main`. Investigate jobs marked as failed. Bot changes require review and the same checks.
-4. Merge the PR after review. CI on `main` checks it again, publishes the tested image to GHCR, verifies provenance and deploys the exact digest through Azure OIDC when `DEPLOY_ENABLED=true`. Routine deployment does not require a Git tag.
+4. Merge into `dev` after review. A dev push runs validation only, with no GHCR publication or deployment. After integration checks and a separate promotion review, open a `dev` to `main` PR. CI on `main` checks the promoted changes again, publishes the tested image to GHCR, verifies provenance and deploys the exact digest through Azure OIDC when `DEPLOY_ENABLED=true`. Routine deployment does not require a Git tag.
 5. Confirm that **Deploy immutable image to Azure** succeeded. Open `/release.json` on the domain and compare `buildId` with the merge commit. Select the application logo to inspect the open tab's build ID. An older PWA tab may still run an earlier build.
 
 If CI fails, open **Details**, select the failed job and inspect its failed step. For browser tests, download `browser-reports` to inspect screenshots and traces. Read the cause before rerunning. Keep assertions and scans enabled, and avoid blanket retries that hide failures. A `main` build must pass the gates before the pipeline publishes or deploys it.

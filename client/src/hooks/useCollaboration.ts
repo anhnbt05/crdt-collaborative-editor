@@ -5,8 +5,10 @@ import { persistBeforeReload } from '../utils/persistBeforeReload';
 import { openLocalDraft, type LocalDraft, type DraftReference } from '../utils/localDraft';
 import { useLocalSaveStatus } from './useLocalSaveStatus';
 import { COMPATIBILITY_CLOSE_CODE, RESTORE_CLOSE_CODE, contractParameters, readContract, sameContract, readRestoreGeneration } from '../../../shared/compatibility';
+import { DOCUMENT_DELETED_CLOSE_CODE } from '../../../shared/documentAdmin';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
+export type CollaborationProblem = 'local' | 'server' | 'storage' | 'restore' | 'deleted';
 
 interface UseCollaborationOptions {
   docName: string;
@@ -56,7 +58,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
   const freshRequested = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [compatibility, setCompatibility] = useState<'checking' | 'allowed' | 'blocked'>('checking');
-  const [problem, setProblem] = useState<'local' | 'server' | 'storage' | 'restore' | null>(null);
+  const [problem, setProblem] = useState<CollaborationProblem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [backups, setBackups] = useState<DraftReference[]>([]);
   const [status, setStatus] = useState<ConnectionStatus>('connecting');
@@ -104,14 +106,14 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
       cleanup = () => { void draft.close(); };
       if (draft.blocked) {
         setCompatibility('blocked');
-        setProblem('local');
+        setProblem(draft.reference.deleted ? 'deleted' : 'local');
         markDisconnected();
         return;
       }
       if (draft.reference.verified) setCompatibility('allowed');
       const ydoc = draft.document;
       generation = draft.reference.restoreGeneration;
-      const block = (reason: 'server' | 'restore' = 'server', followRestore = false) => {
+      const block = (reason: 'server' | 'restore' | 'deleted' = 'server', followRestore = false) => {
         if (disposed || blocked) return;
         blocked = true;
         providerRef.current?.disconnect();
@@ -119,7 +121,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
         setCompatibility('blocked');
         setProblem(reason);
         setBackups([...draft.backups, draft.reference]);
-        quarantineSave.current = draft.quarantine().then(() => persistBeforeReload(ydoc, draft.persistence));
+        quarantineSave.current = draft.quarantine(reason === 'deleted').then(() => persistBeforeReload(ydoc, draft.persistence));
         if (followRestore) void quarantineSave.current.then(() => {
           if (disposed) return;
           freshRequested.current = true;
@@ -144,6 +146,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
           if (generation === undefined) parameters.restoreGeneration = 'unknown';
           markDisconnected();
           if (event.code === COMPATIBILITY_CLOSE_CODE) block();
+          if (event.code === DOCUMENT_DELETED_CLOSE_CODE) block('deleted');
           if (event.code === RESTORE_CLOSE_CODE) block('restore', event.reason === 'document-restored' && canFollowRestore);
         },
         onStatus({ status }) {

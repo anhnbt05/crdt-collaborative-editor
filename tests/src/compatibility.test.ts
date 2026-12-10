@@ -48,6 +48,7 @@ describe('collaboration compatibility at the server boundary', () => {
     { protocolVersion: '1', schemaVersion: '2' },
     { protocolVersion: '3', schemaVersion: '1' },
     { protocolVersion: '1', schemaVersion: '1' },
+    { protocolVersion: '2', schemaVersion: '1' },
     { protocolVersion: '1', schemaVersion: '1.0' },
     { protocolVersion: 'NaN', schemaVersion: '1' },
     { protocolVersion: '1' },

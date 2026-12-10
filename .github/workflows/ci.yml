@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
 
@@ -14,8 +14,8 @@ env:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Never interrupt an Azure deployment when a newer main commit arrives.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Superseded dev/PR checks may stop; main delivery must finish without interruption.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' }}
 
 jobs:
   quality:
@@ -215,7 +215,7 @@ jobs:
   deploy:
     name: Deploy immutable image to Azure
     needs: publish
-    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

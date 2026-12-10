@@ -1,0 +1,49 @@
+.admin-shell { min-height: 100%; }
+.admin-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-paper); }
+.admin-header a { text-decoration: none; }
+.admin-header-actions, .admin-dialog-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.admin-page { max-width: 1400px; padding: 32px 24px; margin: auto; }
+.admin-page h1 { font-size: clamp(24px, 4vw, 32px); }
+.admin-description { color: var(--text-secondary); margin: 8px 0 24px; }
+.admin-access, .admin-dialog { padding: 24px; background: var(--bg-paper); border: 1px solid var(--border-strong); border-radius: var(--radius-md); }
+.admin-access { max-width: 480px; }
+.admin-access p { margin: 12px 0; color: var(--text-secondary); }
+.admin-page label, .admin-dialog label { display: flex; flex-direction: column; gap: 8px; font-weight: 600; }
+.admin-page input, .admin-page select, .admin-dialog input { width: 100%; min-height: 44px; padding: 9px 12px; background: var(--bg-paper); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: inherit; color: var(--text-primary); }
+.admin-button { min-height: 44px; padding: 9px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-paper); cursor: pointer; font-weight: 600; }
+.admin-button:disabled { opacity: 0.5; cursor: default; }
+.admin-primary { background: var(--accent); color: white; }
+.admin-danger, .admin-error { color: var(--status-offline); }
+.admin-danger { border-color: var(--status-offline); }
+.admin-error, .admin-notice { margin-top: 16px; padding: 12px; overflow-wrap: anywhere; }
+.admin-notice { border: 1px solid var(--border-subtle); background: var(--bg-paper); border-radius: var(--radius-sm); }
+.admin-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+.admin-card { display: flex; flex-direction: column; padding: 20px; gap: 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-paper); }
+.admin-card span { color: var(--text-secondary); }
+.admin-card strong { font-size: 28px; }
+.admin-filters { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 20px; }
+.admin-search { flex: 1; min-width: min(100%, 220px); }
+.admin-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-paper); }
+.admin-table { width: 100%; min-width: 1050px; border-collapse: collapse; text-align: left; }
+.admin-table th, .admin-table td { padding: 14px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+.admin-table th { white-space: nowrap; background: var(--bg-subtle); }
+.admin-table td:nth-child(1) { min-width: 160px; max-width: 240px; overflow-wrap: anywhere; }
+.admin-table code { display: block; max-width: 290px; overflow-wrap: anywhere; }
+.admin-table small { display: block; margin-top: 4px; color: var(--text-secondary); }
+.admin-empty { padding: 24px; color: var(--text-secondary); }
+.admin-pagination { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 20px; }
+.admin-dialog-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 50%); }
+.admin-dialog { width: min(100%, 560px); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.admin-dialog p { margin: 12px 0; }
+.admin-confirmation-id { display: block; overflow-wrap: anywhere; padding: 12px 0; }
+.admin-dialog-actions { justify-content: flex-end; margin-top: 20px; }
+.admin-shell :focus-visible, .admin-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 600px) {
+  .admin-header, .admin-page { padding: 16px; }
+  .admin-header { align-items: flex-start; }
+  .admin-header-actions { justify-content: flex-end; }
+  .admin-summary { gap: 8px; }
+  .admin-card { padding: 12px; }
+  .admin-card strong { font-size: 24px; }
+  .admin-filters > label { flex-basis: 100%; }
+}

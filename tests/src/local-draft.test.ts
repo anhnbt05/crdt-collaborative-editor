@@ -4,8 +4,41 @@ import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
 import { openLocalDraft, encodeDraftBackup } from '../../client/src/utils/localDraft';
 import { persistBeforeReload } from '../../client/src/utils/persistBeforeReload';
+import { CURRENT_CONTRACT, PREVIOUS_CONTRACT } from '../../shared/compatibility';
 
 describe('local drafts across app contracts', () => {
+  it('upgrades schema 1 drafts additively without changing content, verification or the restore generation', async () => {
+    const name = `additive-upgrade-${crypto.randomUUID()}`;
+    const original = await openLocalDraft(name, PREVIOUS_CONTRACT);
+    await original.bindGeneration(7);
+    original.document.getText('content').insert(0, 'offline text');
+    original.document.getMap('documentSettings').set('fontFamily', 'spectral');
+    await original.verify();
+    await persistBeforeReload(original.document, original.persistence);
+    await original.close();
+    const upgraded = await openLocalDraft(name, CURRENT_CONTRACT);
+    expect(upgraded.blocked).toBe(false);
+    expect(upgraded.reference).toMatchObject({ contract: CURRENT_CONTRACT, restoreGeneration: 7, verified: true });
+    expect(upgraded.document.getText('content').toString()).toBe('offline text');
+    expect(upgraded.document.getMap('documentSettings').get('fontFamily')).toBe('spectral');
+    await upgraded.close();
+    const olderApp = await openLocalDraft(name, PREVIOUS_CONTRACT);
+    expect(olderApp.blocked).toBe(true);
+    await olderApp.close();
+  });
+
+  it('never upgrades a quarantined draft into an active editor', async () => {
+    const name = `quarantined-upgrade-${crypto.randomUUID()}`;
+    const original = await openLocalDraft(name, PREVIOUS_CONTRACT);
+    await original.bindGeneration(0);
+    await original.verify();
+    await original.quarantine();
+    await original.close();
+    const upgraded = await openLocalDraft(name, CURRENT_CONTRACT);
+    expect(upgraded.blocked).toBe(true);
+    expect(upgraded.reference.contract).toEqual(PREVIOUS_CONTRACT);
+    await upgraded.close();
+  });
   it('persists a draft restore generation and keeps it in an archived lossless backup', async () => {
     const name = `restore-generation-${crypto.randomUUID()}`;
     const draft = await openLocalDraft(name, { protocolVersion: 2, schemaVersion: 1 });

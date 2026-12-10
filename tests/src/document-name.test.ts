@@ -6,6 +6,7 @@ describe('document names and collaboration links', () => {
   it('shows a named document title and preserves legacy document names', () => {
     expect(getDocumentTitle('Kế hoạch nhóm~725f5f96-a8d9-47db-9d14-61aa1df8f56f')).toBe('Kế hoạch nhóm');
     expect(getDocumentTitle('default-doc')).toBe('default-doc');
+    expect(getDocumentTitle('725f5f96-a8d9-47db-9d14-61aa1df8f56f')).toBe('Tài liệu không tên');
     expect(getDocumentTitle('notes~unfinished')).toBe('notes~unfinished');
   });
   it('opens exact document identifiers from names and same-origin links', () => {

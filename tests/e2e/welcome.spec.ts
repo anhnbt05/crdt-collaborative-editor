@@ -20,7 +20,8 @@ for (const width of [320, 375, 768, 1440]) {
     await expect(page.locator('.tiptap-editor')).toBeVisible();
     await expect(page.locator('.doc-switcher-trigger')).toHaveText(title);
     await expect(page).toHaveTitle(title + ' · SyncWrite');
-    expect(new URL(page.url()).searchParams.get('doc')).toMatch(/^Kế hoạch & ý tưởng của nhóm~[0-9a-f-]{36}$/);
+    expect(new URL(page.url()).searchParams.get('doc')).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new URL(page.url()).searchParams.has('user')).toBe(false);
     await expect(page.getByRole('button', { name: 'Sao chép liên kết cộng tác', exact: true })).toBeVisible();
     await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
     if (width <= 640) {
