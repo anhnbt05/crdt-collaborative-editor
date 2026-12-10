@@ -1,10 +1,11 @@
 import type { onRequestPayload } from '@hocuspocus/server';
-import type { ServerResponse } from 'node:http';
 import type { ServerMetrics } from './createServer';
 import { HistoryMetadataError } from './history';
 import { RestoreConflict, RestoreWriteError, VersionHistoryService } from './versionHistory';
-import { CompatibilityError, RestoreGenerationError, readContract, readContractParameters, readRestoreGeneration, type CollaborationContract } from '../../shared/compatibility';
-import { FileImageStore, readImageBody } from './images';
+import { CompatibilityError, RestoreGenerationError, readContract, type CollaborationContract } from '../../shared/compatibility';
+import type { ImageStore } from './images';
+import { createImageHttpHandler } from './imageHttp';
+import { replyJson, requireHttpMethod } from './httpResponse';
 import { HistoryComparisonError } from './historyComparison';
 import { readJsonBody, RequestError, RequestSecurity, requireDocumentName } from './security';
 
@@ -12,19 +13,13 @@ interface HttpDependencies {
   versions: VersionHistoryService;
   security: RequestSecurity;
   metrics: ServerMetrics;
-  images: FileImageStore;
+  images: ImageStore;
   validateContract: (contract: CollaborationContract | null, name: string) => void;
-}
-
-function replyJson(response: ServerResponse, body: unknown, status = 200): never {
-  response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-  response.end(JSON.stringify(body));
-  // Hocuspocus uses a falsy rejection to skip its default HTTP response.
-  throw undefined;
 }
 
 /** All HTTP routes share validation and safe error handling before touching document services. */
 export function createHttpHandler({ versions, security, metrics, validateContract, images }: HttpDependencies) {
+  const handleImages = createImageHttpHandler({ images, versions, validateContract });
   return async (data: onRequestPayload) => {
     const { request, response, instance } = data;
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -35,36 +30,7 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
 
       if (url.pathname === '/healthz' && request.method === 'GET') replyJson(response, { status: 'ok' });
 
-      if (url.pathname.startsWith('/api/images/')) {
-        if (request.method !== 'GET') { response.setHeader('Allow', 'GET'); replyJson(response, { error: 'method-not-allowed' }, 405); }
-        const image = await images.load(url.pathname);
-        response.writeHead(200, { 'Content-Type': image.contentType, 'Content-Length': image.bytes.length,
-          'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'" });
-        response.end(image.bytes);
-        throw undefined;
-      }
-
-      if (url.pathname === '/api/images') {
-        if (request.method !== 'POST') { response.setHeader('Allow', 'POST'); replyJson(response, { error: 'method-not-allowed' }, 405); }
-        const docId = url.searchParams.get('doc') || '';
-        requireDocumentName(docId);
-        const validateUpload = async () => {
-          const document = instance.documents.get(docId);
-          if (!document || document.isLoading || versions.isRestoring(docId)) throw new RequestError(409, 'open-document-required');
-          validateContract(readContractParameters(url.searchParams), docId);
-          await versions.ready(docId);
-          const parameter = url.searchParams.get('restoreGeneration') || '';
-          const generation = /^(0|[1-9]\d*)$/.test(parameter) ? readRestoreGeneration(Number(parameter)) : null;
-          if (generation === null) throw new RequestError(409, 'invalid-restore-generation');
-          versions.requireGeneration(docId, generation);
-        };
-        await validateUpload();
-        const bytes = await readImageBody(request);
-        await validateUpload();
-        const src = await images.store(docId, bytes, request.headers['content-type']?.split(';')[0].trim().toLowerCase() || '');
-        await validateUpload();
-        replyJson(response, { src }, 201);
-      }
+      await handleImages(data, url);
 
       const routes: Record<string, string> = {
         '/api/metrics': 'GET',
@@ -76,10 +42,7 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
         '/api/history/restore': 'POST',
       };
       if (!routes[url.pathname]) replyJson(response, { error: 'not-found' }, 404);
-      if (request.method !== routes[url.pathname]) {
-        response.setHeader('Allow', routes[url.pathname]);
-        replyJson(response, { error: 'method-not-allowed' }, 405);
-      }
+      requireHttpMethod(request, response, routes[url.pathname]);
       if (url.searchParams.has('doc')) requireDocumentName(url.searchParams.get('doc')!);
 
       if (url.pathname === '/api/metrics' && request.method === 'GET') {

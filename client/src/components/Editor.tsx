@@ -1,9 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Collaboration from '@tiptap/extension-collaboration';
-import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
-import TextAlign from '@tiptap/extension-text-align';
+import { EditorContent } from '@tiptap/react';
 import { useCollaboration } from '../hooks/useCollaboration';
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
 import { useDocumentOutline } from '../hooks/useDocumentOutline';
@@ -12,16 +8,16 @@ import Toolbar from './Toolbar';
 import OutlinePanel from './OutlinePanel';
 import StatusBar from './StatusBar';
 import { downloadMarkdown } from '../utils/markdown';
-import { FontSize } from '../extensions/fontSize';
-import { PreserveTypingMarks } from '../extensions/preserveTypingMarks';
 import { useDocumentFont } from '../hooks/useDocumentFont';
 import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../document/fonts';
 import { downloadDraftBackup } from '../utils/localDraft';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
-import { getDocumentTitle } from '../utils/documentName';
-import { DocumentImage } from '../extensions/documentImage';
-import { uploadDocumentImage } from '../utils/uploadImage';
+
+import LoadingStatus from './LoadingStatus';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useCollaborativeEditor } from '../hooks/useCollaborativeEditor';
+import { useCursorLabels } from '../hooks/useCursorLabels';
 
 const HistoryPanel = lazy(() => import('./HistoryPanel'));
 
@@ -39,15 +35,7 @@ interface EditorProps {
 export default function Editor({ userId, userName, docName, docTitle, initialTitle, onTitleChange, onReloadGuardChange, appUpdate }: EditorProps) {
   const collaboration = useCollaboration({ docName, userId, userName });
   const { prepareForReload, compatibility, backups, problem, error } = collaboration;
-  useEffect(() => {
-    if (compatibility !== 'allowed' || !collaboration.ydoc) return;
-    const settings = collaboration.ydoc.getMap<string>('documentSettings');
-    if (initialTitle && !settings.has('title')) settings.set('title', initialTitle);
-    const updateTitle = () => onTitleChange(settings.get('title') || getDocumentTitle(docName));
-    updateTitle();
-    settings.observe(updateTitle);
-    return () => settings.unobserve(updateTitle);
-  }, [compatibility, collaboration.ydoc, initialTitle, onTitleChange, docName]);
+  useDocumentTitle(compatibility === 'allowed' ? collaboration.ydoc : null, docName, initialTitle, onTitleChange);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
@@ -93,7 +81,7 @@ export default function Editor({ userId, userName, docName, docTitle, initialTit
       )}
       {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider
         ? <EditorWorkspace userId={userId} userName={userName} docName={docName} docTitle={docTitle} collaboration={collaboration} onRestoreNotice={setRestoreNotice} />
-        : compatibility === 'checking' && <div className="editor-loading" role="status">Đang kiểm tra tài liệu… Cần kết nối cho lần mở đầu tiên.</div>}
+        : compatibility === 'checking' && <LoadingStatus>Đang kiểm tra tài liệu… Cần kết nối cho lần mở đầu tiên.</LoadingStatus>}
     </div>
   );
 }
@@ -121,100 +109,19 @@ function EditorWorkspace({ userId, userName, docName, docTitle, collaboration, o
   const [imageError, setImageError] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
 
-  const editor = useEditor(
-    {
-      immediatelyRender: false,
-      extensions: [
-        StarterKit.configure({
-          // Tiptap history disabled: Collaboration extension supplies Yjs-based undo/redo.
-          history: false,
-        }),
-        FontSize,
-        PreserveTypingMarks,
-        DocumentImage.configure({
-          upload: (file, signal) => uploadDocumentImage(docName, collaboration.activeDraft?.restoreGeneration, file, signal),
-          onError: setImageError,
-          onUploading: setUploadingImage,
-        }),
-        TextAlign.configure({ types: ['paragraph', 'heading'] }),
-        ...(ydoc
-          ? [
-              Collaboration.configure({
-                document: ydoc,
-              }),
-            ]
-          : []),
-        ...(provider
-          ? [
-              CollaborationCursor.configure({
-                provider,
-                user: {
-                  name: userName,
-                  color: userColor,
-                },
-              }),
-            ]
-          : []),
-      ],
-      editorProps: {
-        attributes: {
-          class: 'tiptap-editor',
-          role: 'textbox',
-          'aria-label': 'Nội dung tài liệu',
-          'aria-multiline': 'true',
-          'aria-placeholder': 'Bắt đầu viết nội dung của bạn…',
-        },
-      },
-    },
-    [ydoc, provider],
-  );
-
-  useEffect(() => {
-    if (editor && !editor.isDestroyed && provider) {
-      editor.commands.updateUser?.({ name: userName, color: userColor });
-    }
-  }, [editor, provider, userName, userColor]);
-
-  useEffect(() => {
-    if (!editor) return;
-    const content = editor.view.dom;
-    const viewport = content.closest('.editor-viewport');
-    if (!viewport) return;
-    let frame: number | null = null;
-    const positionLabels = () => {
-      frame = null;
-      const bounds = content.getBoundingClientRect();
-      const positions = [...content.querySelectorAll<HTMLElement>('.collaboration-cursor__label')].map((label) => {
-        const rect = label.getBoundingClientRect();
-        const previousShift = Number.parseFloat(label.style.getPropertyValue('--cursor-label-shift-x')) || 0;
-        const shift = Math.max(bounds.left + 8 - rect.left + previousShift,
-          Math.min(0, bounds.right - 8 - rect.right + previousShift));
-        return { label, shift };
-      });
-      for (const { label, shift } of positions) label.style.setProperty('--cursor-label-shift-x', `${shift}px`);
-    };
-    const schedule = () => {
-      if (frame === null) frame = window.requestAnimationFrame(positionLabels);
-    };
-    const observer = new ResizeObserver(schedule);
-    observer.observe(viewport);
-    observer.observe(content);
-    editor.on('transaction', schedule);
-    document.fonts.addEventListener('loadingdone', schedule);
-    schedule();
-    return () => {
-      observer.disconnect();
-      editor.off('transaction', schedule);
-      document.fonts.removeEventListener('loadingdone', schedule);
-      if (frame !== null) window.cancelAnimationFrame(frame);
-    };
-  }, [editor, fontId]);
+  const editor = useCollaborativeEditor({
+    docId: docName, ydoc, provider, userName, userColor,
+    restoreGeneration: collaboration.activeDraft?.restoreGeneration,
+    onImageError: setImageError,
+    onImageUploading: setUploadingImage,
+  });
+  useCursorLabels(editor, fontId);
 
   const stats = useEditorStats(editor);
   const outline = useDocumentOutline(editor);
 
   if (!ydoc || !provider) {
-    return <div className="editor-loading" role="status">Đang khởi tạo tài liệu…</div>;
+    return <LoadingStatus>Đang khởi tạo tài liệu…</LoadingStatus>;
   }
 
   return (

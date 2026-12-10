@@ -39,6 +39,7 @@ it('uploads bounded raster images, serves original bytes after restart and check
   const image = await fetch(runtime.server.httpURL + src);
   expect(image.headers.get('content-type')).toBe('image/png');
   expect(image.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(image.headers.get('x-robots-tag')).toBe('noindex, nofollow');
   expect(Buffer.from(await image.arrayBuffer())).toEqual(png);
   expect((await post(parameters, Buffer.from('<svg onload="alert(1)"></svg>'), 'image/svg+xml')).status).toBe(415);
   expect((await post(parameters, png, 'image/jpeg')).status).toBe(415);

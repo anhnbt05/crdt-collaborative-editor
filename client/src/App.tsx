@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { lazy, Suspense, useCallback, useRef } from 'react';
 import { ThemeProvider } from './theme/ThemeContext';
 import { useSessionParams } from './hooks/useSessionParams';
 import AppHeader from './components/AppHeader';
-import Editor from './components/Editor';
+import LoadingStatus from './components/LoadingStatus';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import Welcome from './components/Welcome';
 import DemoNotice from './components/DemoNotice';
+import { usePageMetadata } from './hooks/usePageMetadata';
+
+const Editor = lazy(() => import('./components/Editor'));
 
 function Workspace() {
   const { userId, userName, docName, docTitle, initialTitle, setDocTitle, renameUser, switchDoc, buildShareUrl } = useSessionParams();
@@ -19,10 +22,7 @@ function Workspace() {
     if (reloadGuard.current !== guard) throw new Error('Tài liệu đã thay đổi. Hãy thử cập nhật lại.');
   }, [docName]);
   const appUpdate = useAppUpdate(beforeReload);
-  useEffect(() => {
-    document.title = docName ? docTitle + ' · SyncWrite' : 'SyncWrite · Cùng viết, cùng hoàn thành';
-    document.querySelector('meta[name="robots"]')?.setAttribute('content', docName ? 'noindex, nofollow' : 'index, follow');
-  }, [docName, docTitle]);
+  usePageMetadata(docName, docTitle);
 
   return (
     <div className={docName ? 'app-shell' : 'app-shell is-home'}>
@@ -39,7 +39,10 @@ function Workspace() {
       <main className="app-main">
         <DemoNotice />
         {docName
-          ? <Editor key={docName} userId={userId} userName={userName} docName={docName} docTitle={docTitle} initialTitle={initialTitle} onTitleChange={setDocTitle} onReloadGuardChange={setReloadGuard} appUpdate={appUpdate} />
+          ? <Suspense fallback={<LoadingStatus>Đang tải trình soạn thảo…</LoadingStatus>}>
+              <Editor key={docName} userId={userId} userName={userName} docName={docName} docTitle={docTitle}
+                initialTitle={initialTitle} onTitleChange={setDocTitle} onReloadGuardChange={setReloadGuard} appUpdate={appUpdate} />
+            </Suspense>
           : <Welcome onOpen={switchDoc} />}
       </main>
     </div>

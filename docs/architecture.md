@@ -7,20 +7,26 @@ SyncWrite is one collaboration context with a browser-local replica per open edi
 | Layer | Existing modules | Responsibility |
 | --- | --- | --- |
 | Presentation | `client/src/components`, `styles`, `theme` | Editor UI, accessible dialogs/popovers, sandboxed history previews |
-| Browser lifecycle | `client/src/hooks`, `utils/localDraft.ts` | Connections, local saves, release updates, generation-bound drafts |
+| Browser lifecycle | `client/src/hooks`, `utils/localDraft.ts` | Connections, editor/presence lifecycle, shared document settings, local saves, release updates, generation-bound drafts |
 | Shared contracts | `shared/` | Protocol/schema validation and history metadata/comparison shapes |
-| Transport boundary | `server/src/createServer.ts`, `security.ts` | HTTP/WS validation, resource controls, service invocation, safe errors |
+| Transport boundary | `server/src/createServer.ts`, `http.ts`, `imageHttp.ts`, `security.ts` | HTTP/WS validation, shared bounded body readers, resource controls, service invocation, safe errors |
 | Document services | `versionHistory.ts`, `historyComparison.ts`, `restore.ts` | Snapshots, metadata conflicts, comparisons, restore orchestration |
-| Storage | `persistence.ts`, `history.ts`, `documentContracts.ts` | Atomic file updates, per-document serialization, retention, contracts |
+| Storage | `persistence.ts`, `history.ts`, `documentContracts.ts`, `images.ts` | Atomic file updates, per-document serialization, retention, contracts, immutable attachments |
 | Operations | `infra/` | TLS termination, process isolation, persistent disk, deployment and recovery |
 
 Components reuse the shared toolbar primitives, dialog focus hook and popover positioning/focus hook. The same history preview frame is used for historical snapshots and comparison output. Transport guards are centralized so a new history route must pass the same Origin, request-size and rate checks.
+
+The editor component composes `useCollaborativeEditor`, `useCursorLabels`, and `useDocumentTitle` rather than owning their side effects. `useDocumentSetting` adapts Yjs observers to React's `useSyncExternalStore`; font and title consumers subscribe only to their own setting. `LoadingStatus` is shared by the lazy editor boundary and editor initialization states. Existing `DocumentActions` and `ToolbarButton` remain the shared entry points for document forms and formatting actions.
+
+Image support uses small adapters with explicit responsibilities: `DocumentImage` defines the Tiptap schema/rendering, `createImagePastePlugin` owns clipboard/upload cancellation and CRDT-relative insertion, and `uploadDocumentImage` owns the browser HTTP call. The server's image route factory receives an `ImageStore` interface; `FileImageStore` implements filesystem persistence without HTTP types or status codes. Storage errors become HTTP responses at `imageHttp.ts`. These are the adapter, observer and dependency injection patterns at actual integration boundaries; additional service classes or generic component frameworks are unnecessary here.
 
 ## Editing and persistence
 
 Tiptap/ProseMirror edits a local `Y.Doc`. `y-indexeddb` persists browser changes. Hocuspocus exchanges incremental Yjs updates over `/collaboration`; the UI distinguishes a local save from acknowledgement by the server. A WebSocket connection does not imply that every local edit has been acknowledged.
 
 The server debounces saves (2.5 seconds, maximum 30 seconds) and stores Yjs state together with the restore generation atomically. File paths use hashes of document identifiers. History retains up to 200 unpinned snapshots and 20 pinned snapshots per document. Metadata naming/pinning has its own conflict version and does not change snapshot contents or live state.
+
+Document UUIDs are independent of display titles, which live in `documentSettings.title`. Image bytes stay under `CRDT_DATA_DIR/images/` while the tree contains immutable image URLs. Upload validation checks the contract and restore generation before reading, before writing and after writing; stale uploads cannot insert into a restored editor. Old snapshots retain their attachment references, so deleting a visible image does not delete its file. Attachment count and byte limits live in `shared/images.ts`.
 
 Graceful shutdown flushes document persistence. An abrupt host/disk failure can lose updates not yet durably saved; browser persistence and verified off-host backups are separate recovery layers. Do not claim per-edit durable server acknowledgement.
 
@@ -43,3 +49,5 @@ This is an anonymous sandbox. A room identifier conveys no authorization, and an
 Vite emits hashed assets. Nginx retains shared immutable assets across releases so old open PWA tabs still load their chunks. The service worker excludes API/WebSocket/health routes from navigation fallback. Updates remain user controlled after the active draft is persisted.
 
 The homepage has static title/description/social metadata and fallback explanatory content. A verified build-time `SITE_URL` adds the canonical URL and homepage-only sitemap. Document and participant query URLs receive `noindex` from the proxy, document views also update the browser robots meta, and social metadata never includes document content. These are crawler instructions, not access controls.
+
+React has a separate runtime chunk. The homepage entry imports the editor lazily and does not preload Tiptap, ProseMirror or collaboration code. The PWA still caches the full application in the background for offline editing; reduced critical-page JavaScript does not mean a smaller complete offline download. Production browser tests verify initial resource loading, metadata through document/home navigation, and service-worker updates with these boundaries.

@@ -1,9 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
-import { IMAGE_PATH, MAX_IMAGE_BYTES } from '../../shared/images';
-import { RequestError } from './security';
+import { IMAGE_PATH, MAX_IMAGE_BYTES, MAX_DOCUMENT_IMAGES, MAX_DOCUMENT_IMAGE_BYTES } from '../../shared/images';
 
 const TYPES = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' } as const;
 type Extension = keyof typeof TYPES;
@@ -16,32 +14,31 @@ function imageExtension(bytes: Buffer): Extension | null {
   return null;
 }
 
-export async function readImageBody(request: IncomingMessage): Promise<Buffer> {
-  if (request.headers['content-encoding']) throw new RequestError(415, 'unsupported-image');
-  if (Number(request.headers['content-length']) > MAX_IMAGE_BYTES) throw new RequestError(413, 'image-too-large');
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    request.on('data', (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > MAX_IMAGE_BYTES) { reject(new RequestError(413, 'image-too-large')); return; }
-      chunks.push(chunk);
-    });
-    request.on('error', reject);
-    request.on('aborted', () => reject(new RequestError(400, 'request-aborted')));
-    request.on('end', () => { if (size <= MAX_IMAGE_BYTES) resolve(Buffer.concat(chunks)); });
-  });
+export interface StoredImage {
+  bytes: Buffer;
+  contentType: string;
+}
+
+export interface ImageStore {
+  store(docId: string, bytes: Buffer, contentType: string): Promise<string>;
+  load(path: string): Promise<StoredImage>;
+}
+
+type ImageStorageErrorReason = 'image-too-large' | 'unsupported-image' | 'document-image-limit' | 'image-not-found';
+
+export class ImageStorageError extends Error {
+  constructor(readonly reason: ImageStorageErrorReason) { super(reason); }
 }
 
 /** Immutable attachments: snapshots and restores keep referencing the original bytes. */
-export class FileImageStore {
+export class FileImageStore implements ImageStore {
   private readonly pending = new Map<string, Promise<unknown>>();
   constructor(private readonly directory: string) {}
 
   async store(docId: string, bytes: Buffer, contentType: string): Promise<string> {
-    if (bytes.length > MAX_IMAGE_BYTES) throw new RequestError(413, 'image-too-large');
+    if (bytes.length > MAX_IMAGE_BYTES) throw new ImageStorageError('image-too-large');
     const extension = imageExtension(bytes);
-    if (!extension || TYPES[extension] !== contentType) throw new RequestError(415, 'unsupported-image');
+    if (!extension || TYPES[extension] !== contentType) throw new ImageStorageError('unsupported-image');
     const documentHash = createHash('sha256').update(docId).digest('hex');
     const filename = `${createHash('sha256').update(bytes).digest('hex')}.${extension}`;
     const previous = this.pending.get(documentHash);
@@ -52,8 +49,8 @@ export class FileImageStore {
       const files = await readdir(directory);
       if (!files.includes(filename)) {
         const sizes = await Promise.all(files.map(async (name) => (await stat(join(directory, name))).size));
-        if (files.length >= 100 || sizes.reduce((sum, size) => sum + size, 0) + bytes.length > 50 * 1024 * 1024) {
-          throw new RequestError(413, 'document-image-limit');
+        if (files.length >= MAX_DOCUMENT_IMAGES || sizes.reduce((sum, size) => sum + size, 0) + bytes.length > MAX_DOCUMENT_IMAGE_BYTES) {
+          throw new ImageStorageError('document-image-limit');
         }
         const temporary = join(directory, `${randomUUID()}.tmp`);
         try {
@@ -68,13 +65,13 @@ export class FileImageStore {
     finally { if (this.pending.get(documentHash) === write) this.pending.delete(documentHash); }
   }
 
-  async load(path: string): Promise<{ bytes: Buffer; contentType: string }> {
+  async load(path: string): Promise<StoredImage> {
     const match = IMAGE_PATH.exec(path);
-    if (!match) throw new RequestError(404, 'image-not-found');
+    if (!match) throw new ImageStorageError('image-not-found');
     try {
       return { bytes: await readFile(join(this.directory, ...path.slice('/api/images/'.length).split('/'))), contentType: TYPES[match[1] as Extension] };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new RequestError(404, 'image-not-found');
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new ImageStorageError('image-not-found');
       throw error;
     }
   }
