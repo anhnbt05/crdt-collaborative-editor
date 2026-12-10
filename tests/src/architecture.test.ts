@@ -6,8 +6,8 @@ import { expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const client = resolve(root, 'client/src');
-const components = resolve(client, 'components');
-const ui = resolve(components, 'ui');
+const server = resolve(root, 'server/src');
+const ui = resolve(client, 'shared/ui');
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -15,7 +15,6 @@ function sourceFiles(directory: string): string[] {
     return entry.isDirectory() ? sourceFiles(path) : /\.tsx?$/.test(entry.name) ? [path] : [];
   });
 }
-
 function parse(path: string) {
   return ts.createSourceFile(
     path,
@@ -25,16 +24,35 @@ function parse(path: string) {
     path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
 }
-
 function imports(path: string): string[] {
-  return parse(path)
-    .statements.filter(ts.isImportDeclaration)
-    .map((node) => (node.moduleSpecifier as ts.StringLiteral).text);
+  const result: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    )
+      result.push(node.moduleSpecifier.text);
+    if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === 'require')
+    ) {
+      const argument = node.arguments[0];
+      if (argument && ts.isStringLiteral(argument)) result.push(argument.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(parse(path));
+  return result;
+}
+function inside(directory: string, path: string): boolean {
+  const name = relative(directory, path);
+  return name === '' || (!name.startsWith('..') && !name.includes(':'));
 }
 
-it('presentation composes the shared button and dialog boundaries without doing HTTP work', () => {
+it('views compose shared buttons and dialogs and delegate HTTP work', () => {
   const failures: string[] = [];
-  for (const path of sourceFiles(components)) {
+  for (const path of sourceFiles(client).filter((path) => path.endsWith('.tsx'))) {
     const source = parse(path);
     const visit = (node: ts.Node) => {
       const location = relative(root, path);
@@ -42,12 +60,11 @@ it('presentation composes the shared button and dialog boundaries without doing 
         (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
         node.tagName.getText(source) === 'button' &&
         path !== resolve(ui, 'Button.tsx')
-      ) {
-        failures.push(`${location}: native button outside the shared primitive`);
-      }
+      )
+        failures.push(`${location}: native button outside Button`);
       if (ts.isCallExpression(node)) {
         const name = node.expression.getText(source);
-        if (name === 'fetch' || name === 'window.fetch' || name === 'globalThis.fetch')
+        if (['fetch', 'window.fetch', 'globalThis.fetch'].includes(name))
           failures.push(`${location}: HTTP request in a view`);
         if (name === 'createPortal' && path !== resolve(ui, 'Dialog.tsx'))
           failures.push(`${location}: modal portal outside Dialog`);
@@ -59,39 +76,56 @@ it('presentation composes the shared button and dialog boundaries without doing 
   expect(failures).toEqual([]);
 });
 
-it('generic UI primitives and feature controllers do not import view components', () => {
+it('shared code stays independent and client controllers do not import views', () => {
   const failures: string[] = [];
-  for (const directory of [ui, resolve(client, 'hooks'), resolve(client, 'history'), resolve(client, 'admin')]) {
-    for (const path of sourceFiles(directory)) {
-      for (const module of imports(path).filter((name) => name.startsWith('.'))) {
-        const target = resolve(dirname(path), module);
-        if (directory === ui ? relative(ui, target).startsWith('..') : !relative(components, target).startsWith('..')) {
-          failures.push(`${relative(root, path)} imports ${module}`);
-        }
-      }
+  const shared = resolve(client, 'shared');
+  for (const path of sourceFiles(client)) {
+    for (const module of imports(path).filter((name) => name.startsWith('.'))) {
+      const target = resolve(dirname(path), module);
+      const controller = /[/\\](hooks|api|model|infrastructure)[/\\]/.test(relative(client, path));
+      if (inside(shared, path) && inside(client, target) && !inside(shared, target))
+        failures.push(`${relative(root, path)}: shared imports ${module}`);
+      if (inside(ui, path) && !inside(ui, target))
+        failures.push(`${relative(root, path)}: primitive imports ${module}`);
+      if (controller && /[/\\](components|ui)[/\\]/.test(target))
+        failures.push(`${relative(root, path)}: controller imports ${module}`);
+      if (inside(resolve(client, 'features'), path) && inside(resolve(client, 'app'), target))
+        failures.push(`${relative(root, path)}: feature imports app`);
     }
   }
   expect(failures).toEqual([]);
 });
 
-it('application services depend on storage contracts and domain errors rather than file or HTTP adapters', () => {
-  const history = imports(resolve(root, 'server/src/versionHistory.ts'));
-  const admin = imports(resolve(root, 'server/src/documentAdmin.ts'));
-  for (const modules of [history, admin]) {
-    expect(modules).not.toContain('./security');
-    expect(
-      modules.some(
-        (module) => module.startsWith('node:fs') || module === './documentPurger' || module === './adminAccess',
-      ),
-    ).toBe(false);
+it('server dependencies point inward and keep framework and file adapters outside application and domain', () => {
+  const failures: string[] = [];
+  const shared = resolve(root, 'shared');
+  const domain = resolve(server, 'domain');
+  const application = resolve(server, 'application');
+  const infrastructure = resolve(server, 'infrastructure');
+  const presentation = resolve(server, 'presentation');
+  const bootstrap = resolve(server, 'bootstrap');
+  for (const path of sourceFiles(server)) {
+    for (const module of imports(path)) {
+      const target = module.startsWith('.') ? resolve(dirname(path), module) : null;
+      const allowed = inside(domain, path)
+        ? target && (inside(domain, target) || inside(shared, target))
+        : inside(application, path)
+          ? target && (inside(application, target) || inside(domain, target) || inside(shared, target))
+          : inside(infrastructure, path)
+            ? !target || (!inside(presentation, target) && !inside(bootstrap, target))
+            : inside(presentation, path)
+              ? !target || (!inside(infrastructure, target) && !inside(bootstrap, target))
+              : true;
+      if (!allowed) failures.push(`${relative(root, path)} imports ${module}`);
+    }
   }
-  const historySource = parse(resolve(root, 'server/src/versionHistory.ts'));
-  const storeImport = historySource.statements
-    .filter(ts.isImportDeclaration)
-    .find((node) => (node.moduleSpecifier as ts.StringLiteral).text === './history');
-  expect(storeImport?.importClause?.isTypeOnly).toBe(true);
-  const bindings = storeImport?.importClause?.namedBindings;
-  const names = bindings && ts.isNamedImports(bindings) ? bindings.elements.map((element) => element.name.text) : [];
-  expect(names).toContain('HistoryStore');
-  expect(names).not.toContain('FileHistoryStore');
+  expect(failures).toEqual([]);
+});
+
+it('the React collaboration hook delegates protocol, transport and draft ownership to one session adapter', () => {
+  const modules = imports(resolve(client, 'features/editor/hooks/useCollaboration.ts'));
+  expect(modules).toContain('../infrastructure/collaborationSession');
+  expect(modules).not.toContain('yjs');
+  expect(modules).not.toContain('@hocuspocus/provider');
+  expect(modules.some((module) => /localDraft|persistBeforeReload/.test(module))).toBe(false);
 });

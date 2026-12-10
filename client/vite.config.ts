@@ -93,12 +93,12 @@ export default defineConfig(({ command }) => {
       port: 5173,
       proxy: {
         '/collaboration': {
-          target: 'ws://127.0.0.1:1234',
+          target: `ws://127.0.0.1:${process.env.CRDT_PORT || 1234}`,
           ws: true,
           changeOrigin: false,
         },
         '/api': {
-          target: 'http://127.0.0.1:1234',
+          target: `http://127.0.0.1:${process.env.CRDT_PORT || 1234}`,
           changeOrigin: true,
         },
       },

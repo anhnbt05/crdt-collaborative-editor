@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { persistBeforeReload } from '../../client/src/utils/persistBeforeReload';
+import { persistBeforeReload } from '../../client/src/features/editor/infrastructure/persistBeforeReload';
 
 afterEach(() => { vi.restoreAllMocks(); });
 

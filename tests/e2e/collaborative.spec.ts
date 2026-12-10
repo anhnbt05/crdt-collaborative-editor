@@ -5,7 +5,7 @@ import { test, expect, Page } from '@playwright/test';
 import { selectHistoryVersion } from './helpers/history';
 import { readFile } from 'node:fs/promises';
 
-const BASE_URL = 'http://127.0.0.1:5173';
+const BASE_URL = `http://127.0.0.1:${process.env.E2E_CLIENT_PORT || 5173}`;
 const DOC_NAME = 'e2e-demo-doc';
 
 async function openEditor(page: Page, user: string) {

@@ -4,9 +4,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer, type ServerRuntime } from '../../server/src/createServer';
+import { createServer, type ServerRuntime } from '../../server/src/bootstrap/createServer';
 import { CURRENT_CONTRACT } from '../../shared/compatibility';
-import { FileDocumentPersistence } from '../../server/src/persistence';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
 
 let runtime: ServerRuntime;
 let directory: string;
@@ -24,7 +24,7 @@ test.afterAll(async () => {
 });
 test.beforeEach(async ({ context }) => {
   await useCollaborationServer(context, runtime.server.webSocketURL);
-  await context.route('**/api/history**', async (route) => {
+  await context.route(url => /^\/api\/history(?:\/|$)/.test(url.pathname), async (route) => {
     const target = new URL(route.request().url());
     const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });
     await route.fulfill({ response });

@@ -1,12 +1,14 @@
+import { MAX_UNPINNED_SNAPSHOTS as MAX_SNAPSHOTS } from '../../shared/historyMetadata';
+import { yjsHistoryDocuments } from '../../server/src/infrastructure/collaboration/yjsHistoryDocuments';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { FileHistoryStore, MAX_SNAPSHOTS } from '../../server/src/history';
-import { authorNames, contentHash, renderHistoryPreview } from '../../server/src/historyContent';
-import { FileDocumentPersistence } from '../../server/src/persistence';
-import { VersionHistoryService } from '../../server/src/versionHistory';
+import { FileHistoryStore } from '../../server/src/infrastructure/persistence/fileHistoryStore';
+import { authorNames, contentHash, renderHistoryPreview } from '../../server/src/infrastructure/collaboration/historyContent';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
+import { VersionHistoryService } from '../../server/src/application/services/versionHistory';
 import { firstParagraph, firstParagraphText, seedRichDocument } from './crdt-structure';
 import { CURRENT_CONTRACT } from '../../shared/compatibility';
 
@@ -56,7 +58,7 @@ describe('version history', () => {
   });
 
   it('rejects literal markup edits after preview and preserves their exact pre-restore snapshot', async () => {
-    const service = new VersionHistoryService(new FileDocumentPersistence(directory), history);
+    const service = new VersionHistoryService(new FileDocumentPersistence(directory), history, { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() });
     const doc = new Y.Doc();
     try {
       await service.load('literal-markup', doc);
@@ -131,7 +133,7 @@ describe('version history', () => {
   });
 
   it('records deleting all content and restores an earlier version', async () => {
-    const service = new VersionHistoryService(new FileDocumentPersistence(directory), history);
+    const service = new VersionHistoryService(new FileDocumentPersistence(directory), history, { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() });
     const doc = new Y.Doc();
     await service.load('doc-a', doc);
     doc.getMap('userProfiles').set('alice', 'Alice');
@@ -163,7 +165,7 @@ describe('version history', () => {
   });
 
   it('records font-only changes and previews the font stored in each snapshot', async () => {
-    const service = new VersionHistoryService(new FileDocumentPersistence(directory), history);
+    const service = new VersionHistoryService(new FileDocumentPersistence(directory), history, { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() });
     const doc = new Y.Doc();
     await service.load('doc-font', doc);
     seedRichDocument(doc, [{ text: 'same text' }]);
@@ -180,7 +182,7 @@ describe('version history', () => {
     expect((await service.preview('doc-font', versions[0].id)).fontId).toBe('spectral');
 
     const reloaded = new Y.Doc();
-    await new VersionHistoryService(new FileDocumentPersistence(directory), history).load('doc-font', reloaded);
+    await new VersionHistoryService(new FileDocumentPersistence(directory), history, { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() }).load('doc-font', reloaded);
     expect(reloaded.getMap('documentSettings').get('fontFamily')).toBe('spectral');
     reloaded.destroy();
 

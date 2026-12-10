@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dataDirectory = mkdtempSync(join(tmpdir(), 'syncwrite-e2e-'));
+const serverPort = Number(process.env.E2E_SERVER_PORT || 1234);
+const clientPort = Number(process.env.E2E_CLIENT_PORT || 5173);
 
 export default defineConfig({
   testDir: './e2e',
@@ -14,7 +16,7 @@ export default defineConfig({
   outputDir: 'test-results/e2e',
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report/e2e' }]],
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: `http://127.0.0.1:${clientPort}`,
     headless: true,
     channel: process.env.PLAYWRIGHT_CHANNEL,
     screenshot: 'only-on-failure',
@@ -24,16 +26,17 @@ export default defineConfig({
     {
       command: 'node node_modules/tsx/dist/cli.mjs src/index.ts',
       cwd: '../server',
-      env: { CRDT_DATA_DIR: dataDirectory, NODE_ENV: 'testing' },
-      url: 'http://127.0.0.1:1234/healthz',
+      env: { CRDT_DATA_DIR: dataDirectory, CRDT_PORT: String(serverPort), NODE_ENV: 'testing' },
+      url: `http://127.0.0.1:${serverPort}/healthz`,
       timeout: 20000,
       reuseExistingServer: !process.env.CI,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 },
     },
     {
-      command: 'node node_modules/vite/bin/vite.js',
+      command: `node node_modules/vite/bin/vite.js --port ${clientPort} --strictPort`,
       cwd: '../client',
-      url: 'http://127.0.0.1:5173',
+      env: { CRDT_PORT: String(serverPort) },
+      url: `http://127.0.0.1:${clientPort}`,
       timeout: 20000,
       reuseExistingServer: !process.env.CI,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 1000 },

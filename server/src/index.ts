@@ -1,5 +1,5 @@
-import { createServer } from './createServer';
-import { readSecurityEnvironment } from './security';
+import { createServer } from './bootstrap/createServer';
+import { readSecurityEnvironment } from './presentation/security/requestSecurity';
 
 const { server, metrics } = createServer({
   port: Number(process.env.CRDT_PORT ?? 1234),
@@ -10,8 +10,8 @@ const { server, metrics } = createServer({
 const metricsTimer = setInterval(() => {
   const uptime = Math.round((Date.now() - metrics.startTime) / 1000);
   console.log(
-    `[METRICS] Uptime: ${uptime}s | Active: ${metrics.activeConnections} | `
-    + `Messages: ${metrics.totalMessages} | Bytes in/out: ${metrics.totalBytesIn}/${metrics.totalBytesOut}`,
+    `[METRICS] Uptime: ${uptime}s | Active: ${metrics.activeConnections} | ` +
+      `Messages: ${metrics.totalMessages} | Bytes in/out: ${metrics.totalBytesIn}/${metrics.totalBytesOut}`,
   );
 }, 30000);
 

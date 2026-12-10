@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer, type ServerRuntime } from '../../server/src/createServer';
+import { createServer, type ServerRuntime } from '../../server/src/bootstrap/createServer';
 
 let runtime: ServerRuntime;
 let directory: string;

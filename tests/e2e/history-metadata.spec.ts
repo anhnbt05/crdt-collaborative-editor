@@ -1,3 +1,4 @@
+import { yjsHistoryDocuments } from '../../server/src/infrastructure/collaboration/yjsHistoryDocuments';
 import { useCollaborationServer } from './helpers/collaboration';
 import { selectHistoryVersion } from './helpers/history';
 import { test, expect, type Page } from '@playwright/test';
@@ -5,19 +6,19 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Y from 'yjs';
-import { createServer, type ServerRuntime } from '../../server/src/createServer';
-import { FileHistoryStore } from '../../server/src/history';
-import { FileDocumentPersistence } from '../../server/src/persistence';
-import { VersionHistoryService } from '../../server/src/versionHistory';
-import type { HistoryEntry } from '../../client/src/components/history/historyModel';
+import { createServer, type ServerRuntime } from '../../server/src/bootstrap/createServer';
+import { FileHistoryStore } from '../../server/src/infrastructure/persistence/fileHistoryStore';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
+import { VersionHistoryService } from '../../server/src/application/services/versionHistory';
+import type { HistoryEntry } from '../../client/src/features/history/model/historyModel';
 import { seedRichDocument } from '../src/crdt-structure';
 
 let runtime: ServerRuntime;
 let directory: string;
-let seedService: VersionHistoryService;
+let seedService: VersionHistoryService<Y.Doc>;
 test.beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'crdt-browser-metadata-'));
-  seedService = new VersionHistoryService(new FileDocumentPersistence(directory), new FileHistoryStore(join(directory, 'history')));
+  seedService = new VersionHistoryService(new FileDocumentPersistence(directory), new FileHistoryStore(join(directory, 'history')), { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() });
   runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
   runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
   await runtime.server.listen();
@@ -28,7 +29,7 @@ test.afterAll(async () => {
 });
 test.beforeEach(async ({ context }) => {
   await useCollaborationServer(context, runtime.server.webSocketURL);
-  await context.route('**/api/history**', async (route) => {
+  await context.route(url => /^\/api\/history(?:\/|$)/.test(url.pathname), async (route) => {
     const target = new URL(route.request().url());
     const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });
     await route.fulfill({ response });
