@@ -9,7 +9,9 @@ import {
 import { join, resolve } from 'node:path';
 import { FileImageStore } from './images';
 import { DocumentCatalog, documentStorageKey } from './documentCatalog';
-import { AdminAccess, DocumentAdminService, FileDocumentPurger } from './documentAdmin';
+import { DocumentAdminService } from './documentAdmin';
+import { AdminAccess } from './adminAccess';
+import { FileDocumentPurger } from './documentPurger';
 import { DocumentDeletedError } from '../../shared/documentAdmin';
 import { FileHistoryStore } from './history';
 import { DocumentPersistence, FileDocumentPersistence } from './persistence';

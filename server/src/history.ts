@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BASELINE_CONTRACT, CURRENT_CONTRACT, CollaborationContract, sameContract, upgradeStoredContract } from '../../shared/compatibility';
-import { HistoryMetadata, MAX_HISTORY_NAME_LENGTH, MAX_PINNED_SNAPSHOTS } from '../../shared/historyMetadata';
+import { HistoryMetadata, MAX_HISTORY_NAME_LENGTH, MAX_PINNED_SNAPSHOTS, MAX_UNPINNED_SNAPSHOTS } from '../../shared/historyMetadata';
 
 export type HistoryKind = 'edit' | 'restore';
 
@@ -26,7 +26,14 @@ export interface RecordVersion {
   contract?: CollaborationContract;
 }
 
-export const MAX_SNAPSHOTS = 200;
+export const MAX_SNAPSHOTS = MAX_UNPINNED_SNAPSHOTS;
+
+export interface HistoryStore {
+  list(docName: string): Promise<HistoryEntry[]>;
+  getUpdate(docName: string, id: string): Promise<Uint8Array | undefined>;
+  record(input: RecordVersion): Promise<boolean>;
+  updateMetadata(docName: string, id: string, input: Record<string, unknown>): Promise<{ entry: HistoryEntry | null; cleanupFailed?: boolean }>;
+}
 
 export class HistoryMetadataError extends Error {
   constructor(readonly reason: string, readonly status = 400) { super(reason); }
@@ -37,7 +44,7 @@ function retainedEntries(entries: HistoryEntry[]): HistoryEntry[] {
   return entries.filter((entry) => entry.pinned || ++ordinary <= MAX_SNAPSHOTS);
 }
 
-export class FileHistoryStore {
+export class FileHistoryStore implements HistoryStore {
   private readonly writes = new Map<string, Promise<void>>();
 
   constructor(private readonly root: string) {}
