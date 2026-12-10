@@ -8,6 +8,9 @@ import {
 } from '@hocuspocus/server';
 import { join, resolve } from 'node:path';
 import { FileImageStore } from './images';
+import { DocumentCatalog, documentStorageKey } from './documentCatalog';
+import { AdminAccess, DocumentAdminService, FileDocumentPurger } from './documentAdmin';
+import { DocumentDeletedError } from '../../shared/documentAdmin';
 import { FileHistoryStore } from './history';
 import { DocumentPersistence, FileDocumentPersistence } from './persistence';
 import { VersionHistoryService } from './versionHistory';
@@ -70,6 +73,7 @@ export interface ServerRuntime {
   server: Hocuspocus;
   metrics: ServerMetrics;
   contracts: DocumentContracts;
+  catalog: DocumentCatalog;
 }
 
 export interface CreateServerOptions {
@@ -80,26 +84,31 @@ export interface CreateServerOptions {
   persistence?: DocumentPersistence;
   dataDirectory?: string;
   security?: SecurityOptions;
+  adminToken?: string;
 }
 
 /** Create a Hocuspocus instance with transport-level counters attached to every WebSocket. */
 export function createServer(options: CreateServerOptions = {}): ServerRuntime {
   const metrics = createMetrics();
   const security = new RequestSecurity(options.security);
+  const adminAccess = new AdminAccess(options.adminToken ?? process.env.CRDT_ADMIN_TOKEN);
   const dataDirectory = resolve(options.dataDirectory ?? process.env.CRDT_DATA_DIR ?? 'data');
+  const catalog = new DocumentCatalog(dataDirectory);
   const capacity = security.publicDemo
-    ? new DemoDocumentCapacity(dataDirectory, security.maxDocuments)
+    ? new DemoDocumentCapacity(dataDirectory, security.maxDocuments, catalog.deletedKeys())
     : undefined;
   const persistence = options.persistence ?? new FileDocumentPersistence(dataDirectory);
   const contracts = new DocumentContracts(dataDirectory);
+  const images = new FileImageStore(join(dataDirectory, 'images'));
   const validateContract = (contract: CollaborationContract | null, name: string) => {
+    catalog.requireActive(name);
     requireContract(contract, CURRENT_CONTRACT);
     requireContract(contract, contracts.get(name));
   };
   const versions = new VersionHistoryService(
     persistence,
     new FileHistoryStore(resolve(dataDirectory, 'history')),
-    (name) => contracts.get(name),
+    (name) => { catalog.requireActive(name); return contracts.get(name); },
     (name, phase) => {
       server.documents
         .get(name)
@@ -110,6 +119,17 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         });
     },
   );
+  const stores = new Set<Promise<void>>();
+  const storeDocument = async (data: onStoreDocumentPayload) => {
+    if (catalog.isDeleted(documentStorageKey(data.documentName))) return;
+    try {
+      const bytes = await versions.save(data.documentName, data.document);
+      if (catalog.isDeleted(documentStorageKey(data.documentName))) return;
+      await catalog.register(data.documentName, data.document, bytes);
+      metrics.documentsStored += 1;
+      metrics.persistenceBytesWritten += bytes;
+    } catch (error) { if (!(error instanceof DocumentDeletedError)) throw error; }
+  };
   const server = new Hocuspocus({
     port: options.port ?? 1234,
     address: options.address ?? '127.0.0.1',
@@ -130,6 +150,8 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     },
 
     async onConnect(data: onConnectPayload) {
+      await catalog.ready();
+      catalog.requireActive(data.documentName);
       try {
         requireDocumentName(data.documentName);
       } catch {
@@ -174,7 +196,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         } catch (error) {
           connection.readOnly = true;
           connection.close(
-            error instanceof CompatibilityError || error instanceof RestoreGenerationError
+            error instanceof CompatibilityError || error instanceof RestoreGenerationError || error instanceof DocumentDeletedError
               ? error
               : new CompatibilityError('contract-unavailable'),
           );
@@ -226,23 +248,38 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     },
 
     async onLoadDocument(data: onLoadDocumentPayload) {
+      await catalog.ready();
+      catalog.requireActive(data.documentName);
       await versions.load(data.documentName, data.document);
+      await catalog.register(data.documentName, data.document);
       metrics.documentsLoaded += 1;
       return data.document;
     },
 
     async onChange(data: onChangePayload) {
+      if (catalog.isDeleted(documentStorageKey(data.documentName))) return;
       versions.observe(data.documentName, data.document, data.context?.userId);
     },
 
-    async onStoreDocument(data: onStoreDocumentPayload) {
-      const bytes = await versions.save(data.documentName, data.document);
-      metrics.documentsStored += 1;
-      metrics.persistenceBytesWritten += bytes;
+    onStoreDocument(data: onStoreDocumentPayload) {
+      const task = storeDocument(data);
+      stores.add(task);
+      return task.finally(() => stores.delete(task));
     },
 
-    onRequest: createHttpHandler({ versions, security, metrics, validateContract, images: new FileImageStore(join(dataDirectory, 'images')) }),
+    async onDestroy() {
+      await catalog.close();
+      await Promise.allSettled([...stores]);
+    },
+
+    onRequest: (data) => handleRequest(data),
   });
 
-  return { server, metrics, contracts };
+  const purger = persistence instanceof FileDocumentPersistence ? new FileDocumentPurger(dataDirectory, persistence, images) : null;
+  const admin = new DocumentAdminService({ catalog, server, versions,
+    purge: purger ? (key) => purger.purge(key) : null,
+    releaseCapacity: async (key) => { await capacity?.releaseStorageKey(key); },
+  });
+  const handleRequest = createHttpHandler({ versions, security, metrics, validateContract, images, catalog, admin, adminAccess });
+  return { server, metrics, contracts, catalog };
 }

@@ -148,16 +148,19 @@ export class DemoDocumentCapacity {
   constructor(
     directory: string,
     private readonly limit: number,
+    excluded: Promise<Set<string>> = Promise.resolve(new Set()),
   ) {
-    this.rooms = readdir(directory).then(
-      (files) =>
-        new Set(files.filter((file) => /^[a-f0-9]{64}\.yjs$/.test(file)).map((file) => file.slice(0, -4))),
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return new Set<string>();
-        throw error;
-      },
+    this.rooms = Promise.all([readdir(directory).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }), excluded]).then(
+      ([files, excludedKeys]) => new Set(files.filter((file) => /^[a-f0-9]{64}\.yjs$/.test(file))
+        .map((file) => file.slice(0, -4)).filter((key) => !excludedKeys.has(key))),
     );
+    void this.rooms.catch(() => {});
   }
+
+  async releaseStorageKey(storageKey: string): Promise<void> { (await this.rooms).delete(storageKey); }
 
   async reserve(name: string): Promise<void> {
     const rooms = await this.rooms;

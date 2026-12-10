@@ -30,6 +30,14 @@ Document UUIDs are independent of display titles, which live in `documentSetting
 
 Graceful shutdown flushes document persistence. An abrupt host/disk failure can lose updates not yet durably saved; browser persistence and verified off-host backups are separate recovery layers. Do not claim per-edit durable server acknowledgement.
 
+## Operator administration and deletion
+
+The lazy `/admin` entry is separate from the editor and public homepage. `useDocumentAdmin` owns in-memory operator credentials and abortable inventory/deletion requests; table and confirmation components reuse the theme and dialog focus infrastructure. There is no account database or role system in this phase. `AdminAccess` is an explicit server-side credential boundary for inventory and deletion, disabled unless `CRDT_ADMIN_TOKEN` is configured. Its HTTP adapter runs after the shared Origin/rate guards.
+
+`DocumentCatalog` owns UUID/storage-key inventory and durable tombstones in `document-catalog.json`. It imports existing state files and recovers identifiers from matching history indexes when possible; unavailable legacy identifiers/dates remain unknown. `DocumentAdminService` commits deletion intent before closing collaborators and delegates physical cleanup through a purger adapter. Version-history tasks serialize retirement with pending saves/restores/metadata writes; attachment cleanup waits for pending file writes. HTTP, WebSocket admission/messages/outgoing traffic and uploads consult tombstones, so an offline replica cannot recreate a deleted ID. Successful logical deletion can return cleanup-pending status; retries are idempotent. Catalog writes are drained/closed on server destruction.
+
+The complete server data directory, including the catalog, is the backup/recovery unit. Device drafts are kept separately with a terminal deleted-document reason and raw Yjs export; deletion does not remotely erase browser caches or off-host backups. Operator deletion releases demo capacity, while historical creation/deletion counts remain in the catalog. See [operator setup and behavior](admin.vi.md).
+
 ## Compatibility and restore
 
 Application release/build, protocol/schema, restore precondition and restore generation are different concepts. [Compatibility](compatibility.md) describes the protocol contract. [Restore safety](restore-safety.md) describes the live precondition and generation boundary. A stale or incompatible offline draft is kept separately for deliberate backup/recovery rather than automatically merged into the new live state.

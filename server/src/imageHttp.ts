@@ -50,6 +50,8 @@ export function createImageHttpHandler({ images, versions, validateContract }: I
         if (request.headers['content-encoding']) throw new RequestError(415, 'unsupported-image');
         const bytes = await readRequestBody(request, MAX_IMAGE_BYTES, 'image-too-large');
         await validateUpload();
+        // No await between this final tombstone check and registering the storage write.
+        validateContract(readContractParameters(url.searchParams), docId);
         const src = await images.store(docId, bytes, request.headers['content-type']?.split(';')[0].trim().toLowerCase() || '');
         await validateUpload();
         replyJson(response, { src }, 201);

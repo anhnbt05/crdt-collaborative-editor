@@ -9,6 +9,7 @@ import DemoNotice from './components/DemoNotice';
 import { usePageMetadata } from './hooks/usePageMetadata';
 
 const Editor = lazy(() => import('./components/Editor'));
+const AdminPage = lazy(() => import('./components/admin/AdminPage'));
 
 function Workspace() {
   const { userId, userName, docName, docTitle, initialTitle, setDocTitle, renameUser, switchDoc, buildShareUrl } = useSessionParams();
@@ -52,7 +53,9 @@ function Workspace() {
 export default function App() {
   return (
     <ThemeProvider>
-      <Workspace />
+      {/^\/admin\/?$/.test(window.location.pathname)
+        ? <Suspense fallback={<LoadingStatus>Đang tải trang quản trị…</LoadingStatus>}><AdminPage /></Suspense>
+        : <Workspace />}
     </ThemeProvider>
   );
 }

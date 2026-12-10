@@ -8,18 +8,26 @@ import { createImageHttpHandler } from './imageHttp';
 import { replyJson, requireHttpMethod } from './httpResponse';
 import { HistoryComparisonError } from './historyComparison';
 import { readJsonBody, RequestError, RequestSecurity, requireDocumentName } from './security';
+import { DocumentDeletedError } from '../../shared/documentAdmin';
+import type { DocumentCatalog } from './documentCatalog';
+import type { AdminAccess, DocumentAdminService } from './documentAdmin';
+import { createAdminHttpHandler } from './adminHttp';
 
 interface HttpDependencies {
   versions: VersionHistoryService;
   security: RequestSecurity;
   metrics: ServerMetrics;
   images: ImageStore;
+  catalog: DocumentCatalog;
+  admin: DocumentAdminService;
+  adminAccess: AdminAccess;
   validateContract: (contract: CollaborationContract | null, name: string) => void;
 }
 
 /** All HTTP routes share validation and safe error handling before touching document services. */
-export function createHttpHandler({ versions, security, metrics, validateContract, images }: HttpDependencies) {
+export function createHttpHandler({ versions, security, metrics, validateContract, images, catalog, admin, adminAccess }: HttpDependencies) {
   const handleImages = createImageHttpHandler({ images, versions, validateContract });
+  const handleAdmin = createAdminHttpHandler(adminAccess, admin);
   return async (data: onRequestPayload) => {
     const { request, response, instance } = data;
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -27,8 +35,13 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
     try {
       security.checkRequest(request);
       const url = new URL(request.url ?? '/', 'http://localhost');
+      await catalog.ready();
 
       if (url.pathname === '/healthz' && request.method === 'GET') replyJson(response, { status: 'ok' });
+      await handleAdmin(data, url);
+      if (url.searchParams.has('doc')) catalog.requireActive(url.searchParams.get('doc')!);
+      if (url.pathname.startsWith('/api/history')) catalog.requireActive(url.searchParams.get('doc') || 'default-doc');
+      if (url.pathname.startsWith('/api/images/')) catalog.requireStorageActive(url.pathname.split('/')[3]);
 
       await handleImages(data, url);
 
@@ -69,9 +82,11 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
             throw new HistoryMetadataError('invalid-metadata');
           }
           requireDocumentName(body.docName);
+          catalog.requireActive(body.docName);
           result = await versions.updateMetadata(body.docName, body.id, body);
         } catch (error) {
           if (error instanceof RequestError) throw error;
+          if (error instanceof DocumentDeletedError) throw error;
           if (error instanceof HistoryMetadataError)
             replyJson(response, { applied: false, error: error.reason }, error.status);
           replyJson(response, { applied: false, error: 'metadata-save-failed' }, 503);
@@ -112,6 +127,7 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
         const body = await readJsonBody(request);
         const docName = typeof body.docName === 'string' ? body.docName : 'default-doc';
         requireDocumentName(docName);
+        catalog.requireActive(docName);
         const id = typeof body.id === 'string' ? body.id : '';
         const userId = typeof body.userId === 'string' && body.userId.length <= 100 ? body.userId : '';
         let bytes: number | undefined;
@@ -142,6 +158,7 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
             }
           }
         } catch (error) {
+          if (error instanceof DocumentDeletedError) throw error;
           if (error instanceof RestoreConflict)
             replyJson(response, { ok: false, applied: false, error: error.reason }, 409);
           if (error instanceof RestoreWriteError)
@@ -163,6 +180,7 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
       }
     } catch (error) {
       if (error === undefined) throw undefined;
+      if (error instanceof DocumentDeletedError) replyJson(response, { error: error.reason }, 410);
       if (error instanceof CompatibilityError || error instanceof RestoreGenerationError) replyJson(response, { error: error.reason }, 409);
       if (error instanceof RequestError) {
         if (error.status === 429) response.setHeader('Retry-After', '60');

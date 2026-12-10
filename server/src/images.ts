@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { IMAGE_PATH, MAX_IMAGE_BYTES, MAX_DOCUMENT_IMAGES, MAX_DOCUMENT_IMAGE_BYTES } from '../../shared/images';
 
 const TYPES = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' } as const;
@@ -74,5 +74,14 @@ export class FileImageStore implements ImageStore {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new ImageStorageError('image-not-found');
       throw error;
     }
+  }
+
+  async removeStorageKey(storageKey: string): Promise<void> {
+    if (!/^[a-f0-9]{64}$/.test(storageKey)) throw new Error('Invalid storage key');
+    const root = resolve(this.directory);
+    const target = resolve(root, storageKey);
+    if (!target.startsWith(root + sep)) throw new Error('Invalid image directory');
+    await this.pending.get(storageKey)?.catch(() => undefined);
+    await rm(target, { recursive: true, force: true });
   }
 }

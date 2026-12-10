@@ -18,6 +18,7 @@ Vietnamese guides: [Use SyncWrite](docs/user-guide.vi.md) · [PRs, Dependabot an
 
 - Rich text: headings, lists, alignment, document fonts, font size and personal undo/redo.
 - UUID document links independent of titles, with legacy links preserved.
+- Operator page at `/admin`: document inventory, counts, search and deletion, enabled only with a server-side admin key.
 - Paste clipboard images (PNG/JPEG/GIF/WebP, up to 5 MiB) with persistent server attachments and history support.
 - Real-time editing, collaborator cursors and connection status.
 - Local drafts that survive reload and offline editing, with explicit synchronization status.
@@ -95,6 +96,7 @@ Run load experiments only on an isolated environment you control. Raw JSON and M
 | `CRDT_ADDRESS` | `127.0.0.1` | Backend bind address |
 | `CRDT_PORT` | `1234` | Backend HTTP/WebSocket port |
 | `CRDT_DATA_DIR` | `data` relative to server working directory | Persistent state, contracts and history |
+| `CRDT_ADMIN_TOKEN` | unset (admin API disabled) | Random operator key, at least 32 characters; never set as a `VITE_*` variable |
 | `CRDT_PUBLIC_DEMO` | `false` | Explicitly acknowledge anonymous sandbox deployment |
 | `CRDT_ALLOWED_ORIGINS` | local browser origins in development | Comma-separated exact browser origins |
 | `VITE_COLLABORATION_URL` | `ws(s)://<current-host>/collaboration` | Optional build-time transport override |
@@ -108,6 +110,8 @@ Production startup requires `CRDT_PUBLIC_DEMO=true` and explicit HTTPS allowed o
 Server defaults include a 1 MiB WebSocket message limit, 64 KiB JSON body limit, connection/message/request limits and 100 demo-room reservations (including persisted rooms). In demo mode `/api/metrics` is hidden. See [security scope](SECURITY.md) for residual risks and [deployment](docs/deployment.md) for proxy limits.
 
 Raw image uploads use `POST /api/images` with the document ID, current collaboration contract and restore generation. Images stay outside the CRDT payload under `CRDT_DATA_DIR/images/`; each document permits 100 distinct files or 50 MiB total. Back up that directory together with document state and history. Paste requires a connection; immutable image URLs are retained for historical snapshots. Deploy the client and server schema 2 together and apply the updated Nginx upload limit. See [compatibility](docs/compatibility.md) before upgrading or rolling back.
+
+For operator administration, set `CRDT_ADMIN_TOKEN` on the backend, restart it, and open `/admin`. The key stays in tab memory and travels in the Authorization header. This is a temporary operator credential, with user login and role assignment deferred. Deletion records a durable tombstone before closing collaborators and purging state, history, contract files and images. Offline drafts cannot recreate the deleted ID; device-local backups remain available. Include `document-catalog.json` in server backups and rollback/recovery plans. See [the Vietnamese operator guide](docs/admin.vi.md).
 
 ## Build and deployment
 

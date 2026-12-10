@@ -6,6 +6,7 @@ export interface DraftReference {
   database: string;
   contract: CollaborationContract | null;
   quarantined?: boolean;
+  deleted?: boolean;
   verified?: boolean;
   restoreGeneration?: number;
 }
@@ -22,6 +23,7 @@ function readReference(value: unknown): DraftReference {
   return {
     database: value.database, contract: readContract(value.contract),
     quarantined: 'quarantined' in value && value.quarantined === true,
+    deleted: 'deleted' in value && value.deleted === true,
     verified: 'verified' in value && value.verified === true,
     restoreGeneration: 'restoreGeneration' in value ? readRestoreGeneration(value.restoreGeneration) ?? undefined : undefined,
   };
@@ -134,7 +136,7 @@ export async function openLocalDraft(name: string, contract: CollaborationContra
       return updateReference({ restoreGeneration });
     },
     verify: () => updateReference({ verified: true }),
-    quarantine: () => updateReference({ quarantined: true }),
+    quarantine: (deleted = false) => updateReference({ quarantined: true, ...(deleted ? { deleted: true } : {}) }),
     close: async () => { await active.persistence.destroy(); active.document.destroy(); },
   };
 }
