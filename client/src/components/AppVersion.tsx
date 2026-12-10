@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Copy, RefreshCw, X } from 'lucide-react';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
+import BrandLogo from './BrandLogo';
 
 export default function AppVersion({ update }: { update: ReturnType<typeof useAppUpdate> }) {
   const { open, setOpen, containerRef, popoverRef } = useDismissiblePopover();
@@ -33,7 +34,7 @@ export default function AppVersion({ update }: { update: ReturnType<typeof useAp
     <div className="app-version-wrapper" ref={containerRef}>
       <button type="button" className="brand-mark" aria-label="Phiên bản ứng dụng" title="Phiên bản ứng dụng"
         aria-expanded={open} aria-controls="app-version-details" onClick={() => setOpen((value) => !value)}>
-        <img src="/logo.png" alt="" className="brand-logo-img" />
+        <BrandLogo className="brand-logo-img" />
         {update.available && <span className="release-update-dot" />}
       </button>
       {open && (

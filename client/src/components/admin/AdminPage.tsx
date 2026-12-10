@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileText, LockKeyhole, RefreshCw, Search } from 'lucide-react';
+import { LockKeyhole, RefreshCw, Search } from 'lucide-react';
 import type { AdminDocument } from '../../../../shared/documentAdmin';
 import { useDocumentAdmin } from '../../hooks/useDocumentAdmin';
 import { usePageMetadata } from '../../hooks/usePageMetadata';
@@ -7,6 +7,7 @@ import ThemePicker from '../ThemePicker';
 import LoadingStatus from '../LoadingStatus';
 import Button from '../ui/Button';
 import Pagination from '../ui/Pagination';
+import BrandLogo from '../BrandLogo';
 import AdminDocumentTable from './AdminDocumentTable';
 import DeleteDocumentDialog from './DeleteDocumentDialog';
 import '../../styles/admin.css';
@@ -23,16 +24,19 @@ export default function AdminPage() {
   return (
     <div className="admin-shell">
       <header className="admin-header">
-        <div className="admin-brand"><a href="/">SyncWrite</a><span>Quản trị</span></div>
-        <div className="admin-header-actions"><ThemePicker triggerVariant="inverse" />{admin.unlocked && (
-          <Button variant="inverse" onClick={() => { admin.lock(); closeDialog(); }}>
+        <div className="admin-brand">
+          <a href="/" aria-label="Trang bắt đầu SyncWrite"><BrandLogo className="admin-brand-logo" /><span>SyncWrite</span></a>
+          <span>Quản trị</span>
+        </div>
+        <div className="admin-header-actions"><ThemePicker triggerVariant="secondary" />{admin.unlocked && (
+          <Button className="admin-lock-button" aria-label="Khóa trang quản trị" title="Khóa trang quản trị" onClick={() => { admin.lock(); closeDialog(); }}>
             <LockKeyhole size={16} aria-hidden="true" /><span>Khóa trang quản trị</span>
           </Button>
         )}</div>
       </header>
       <main className="admin-page">
         <div className="admin-page-heading">
-          <div><p className="admin-breadcrumb">Quản trị / Tài liệu</p><h1>Quản trị tài liệu</h1></div>
+          <div><h1>Tài liệu</h1><p className="admin-description">Quản lý tài liệu trên máy chủ.</p></div>
           {admin.unlocked && <Button disabled={admin.loading} onClick={admin.reload}>
             <RefreshCw size={16} aria-hidden="true" />Tải lại danh sách
           </Button>}
@@ -71,7 +75,6 @@ export default function AdminPage() {
                 {admin.loading && <LoadingStatus>Đang tải danh sách tài liệu…</LoadingStatus>}
                 {data && <AdminDocumentTable documents={data.documents} busy={admin.deleting} onDelete={setSelected} />}
               </div>
-              <p className="admin-register-note"><FileText size={14} aria-hidden="true" />Mỗi tài liệu có một ID riêng, kể cả khi trùng tên.</p>
             </section>
           </>
         )}
