@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
-import { createServer } from '../../server/src/createServer';
-import { FileImageStore } from '../../server/src/images';
-import { renderHistoryPreview } from '../../server/src/historyContent';
-import { compareHistoryContent } from '../../server/src/historyComparison';
-import { restoreEditorContent } from '../../server/src/restore';
+import { createServer } from '../../server/src/bootstrap/createServer';
+import { FileImageStore } from '../../server/src/infrastructure/persistence/fileImageStore';
+import { renderHistoryPreview } from '../../server/src/infrastructure/collaboration/historyContent';
+import { compareHistoryContent } from '../../server/src/infrastructure/collaboration/historyComparison';
+import { restoreEditorContent } from '../../server/src/infrastructure/collaboration/restore';
 import { CURRENT_CONTRACT, PREVIOUS_CONTRACT, contractParameters } from '../../shared/compatibility';
 import { waitForSynced } from './benchmarks/runtime';
 

@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { expect, it } from 'vitest';
-import { compareHistoryContent } from '../../server/src/historyComparison';
+import { compareHistoryContent } from '../../server/src/infrastructure/collaboration/historyComparison';
 import { createParagraph, seedRichDocument } from './crdt-structure';
 
 it('compares whole blocks in the requested direction without losing repeated paragraphs or Unicode', () => {
@@ -144,7 +144,7 @@ it('rejects unsupported nodes instead of reporting equal or empty content', () =
   });
   try {
     const [from, to] = documents.map((doc) => Y.encodeStateAsUpdate(doc));
-    expect(() => compareHistoryContent(from, to)).toThrowError(expect.objectContaining({ reason: 'unsupported-content', status: 422 }));
+    expect(() => compareHistoryContent(from, to)).toThrowError(expect.objectContaining({ reason: 'unsupported-content' }));
     expect(() => compareHistoryContent(from, from)).toThrow('unsupported-content');
   } finally { documents.forEach((doc) => doc.destroy()); }
 });

@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { FileDocumentPersistence } from '../../server/src/persistence';
-import { restoreEditorContent } from '../../server/src/restore';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
+import { restoreEditorContent } from '../../server/src/infrastructure/collaboration/restore';
 import { firstParagraphText, normalizedRichDocument, seedRichDocument } from './crdt-structure';
 
 describe('server persistence and history restoration', () => {

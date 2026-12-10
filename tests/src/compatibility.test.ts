@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
-import { createServer } from '../../server/src/createServer';
-import { FileDocumentPersistence } from '../../server/src/persistence';
+import { createServer } from '../../server/src/bootstrap/createServer';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
 import { waitForSynced } from './benchmarks/runtime';
-import { FileHistoryStore } from '../../server/src/history';
-import { contentHash } from '../../server/src/historyContent';
+import { FileHistoryStore } from '../../server/src/infrastructure/persistence/fileHistoryStore';
+import { contentHash } from '../../server/src/infrastructure/collaboration/historyContent';
 import { firstParagraphText, normalizedRichDocument, seedRichDocument } from './crdt-structure';
 import { BASELINE_CONTRACT, CURRENT_CONTRACT, contractParameters } from '../../shared/compatibility';
-import { DocumentContracts } from '../../server/src/documentContracts';
+import { DocumentContracts } from '../../server/src/infrastructure/persistence/documentContracts';
 
 const currentParameters = { ...contractParameters(CURRENT_CONTRACT), restoreGeneration: '0' };
 

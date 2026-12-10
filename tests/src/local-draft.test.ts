@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { openLocalDraft, encodeDraftBackup } from '../../client/src/utils/localDraft';
-import { persistBeforeReload } from '../../client/src/utils/persistBeforeReload';
+import { openLocalDraft, encodeDraftBackup } from '../../client/src/features/editor/infrastructure/localDraft';
+import { persistBeforeReload } from '../../client/src/features/editor/infrastructure/persistBeforeReload';
 import { CURRENT_CONTRACT, PREVIOUS_CONTRACT } from '../../shared/compatibility';
 
 describe('local drafts across app contracts', () => {

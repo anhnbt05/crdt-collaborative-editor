@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import * as Y from 'yjs';
-import { createServer, type ServerRuntime } from '../../server/src/createServer';
+import { createServer, type ServerRuntime } from '../../server/src/bootstrap/createServer';
 import { useCollaborationServer } from './helpers/collaboration';
 
 const token = 'browser-test-admin-key-' + 'x'.repeat(32);
@@ -23,7 +23,7 @@ test.afterAll(async () => {
 });
 test.beforeEach(async ({ context }) => {
   await useCollaborationServer(context, runtime.server.webSocketURL);
-  await context.route('**/api/**', async (route) => {
+  await context.route(url => url.pathname.startsWith('/api/'), async (route) => {
     const url = new URL(route.request().url());
     const response = await route.fetch({ url: runtime.server.httpURL + url.pathname + url.search });
     await route.fulfill({ response });

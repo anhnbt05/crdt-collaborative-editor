@@ -1,12 +1,13 @@
+import { yjsHistoryDocuments } from '../../server/src/infrastructure/collaboration/yjsHistoryDocuments';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Y from 'yjs';
 import { afterEach, expect, it } from 'vitest';
-import { createServer } from '../../server/src/createServer';
-import { FileHistoryStore } from '../../server/src/history';
-import { FileDocumentPersistence } from '../../server/src/persistence';
-import { VersionHistoryService } from '../../server/src/versionHistory';
+import { createServer } from '../../server/src/bootstrap/createServer';
+import { FileHistoryStore } from '../../server/src/infrastructure/persistence/fileHistoryStore';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
+import { VersionHistoryService } from '../../server/src/application/services/versionHistory';
 import { CURRENT_CONTRACT } from '../../shared/compatibility';
 import { firstParagraphText, seedRichDocument } from './crdt-structure';
 
@@ -18,7 +19,7 @@ it('validates metadata over HTTP and preserves content, revision, restore approv
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
   const persistence = new FileDocumentPersistence(directory);
   const history = new FileHistoryStore(join(directory, 'history'));
-  const service = new VersionHistoryService(persistence, history);
+  const service = new VersionHistoryService(persistence, history, { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() });
   const doc = new Y.Doc();
   seedRichDocument(doc, [{ text: 'Snapshot' }]);
   await service.save('doc', doc);

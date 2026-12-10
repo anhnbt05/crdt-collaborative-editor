@@ -1,22 +1,25 @@
+import { DemoDocumentCapacity } from '../../server/src/infrastructure/collaboration/demoDocumentCapacity';
+import { yjsHistoryDocuments } from '../../server/src/infrastructure/collaboration/yjsHistoryDocuments';
+import { HocuspocusSessions } from '../../server/src/infrastructure/collaboration/hocuspocusSessions';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
-import { createServer, type CreateServerOptions } from '../../server/src/createServer';
-import { DocumentCatalog, documentStorageKey } from '../../server/src/documentCatalog';
-import { DocumentAdminService } from '../../server/src/documentAdmin';
-import { FileDocumentPurger } from '../../server/src/documentPurger';
-import { FileDocumentPersistence } from '../../server/src/persistence';
-import { FileImageStore } from '../../server/src/images';
-import { FileHistoryStore } from '../../server/src/history';
-import { VersionHistoryService } from '../../server/src/versionHistory';
+import { createServer, type CreateServerOptions } from '../../server/src/bootstrap/createServer';
+import { DocumentCatalog } from '../../server/src/infrastructure/persistence/documentCatalog';
+import { documentStorageKey } from '../../server/src/infrastructure/persistence/documentStorageKey';
+import { DocumentAdminService } from '../../server/src/application/services/documentAdmin';
+import { FileDocumentPurger } from '../../server/src/infrastructure/persistence/documentPurger';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
+import { FileImageStore } from '../../server/src/infrastructure/persistence/fileImageStore';
+import { FileHistoryStore } from '../../server/src/infrastructure/persistence/fileHistoryStore';
+import { VersionHistoryService } from '../../server/src/application/services/versionHistory';
 import { CURRENT_CONTRACT, contractParameters } from '../../shared/compatibility';
 import { DOCUMENT_DELETED_CLOSE_CODE, type AdminDocumentList } from '../../shared/documentAdmin';
 import { waitForSynced } from './benchmarks/runtime';
 import { seedRichDocument } from './crdt-structure';
-import { DemoDocumentCapacity } from '../../server/src/security';
 
 const token = 'test-only-admin-key-' + 'x'.repeat(32);
 const authorization = { Authorization: `Bearer ${token}` };
@@ -165,7 +168,7 @@ it('keeps a failed purge fenced and makes cleanup retries idempotent', async () 
   doc.destroy();
   let fail = true;
   const purger = new FileDocumentPurger(runtime.directory, persistence, new FileImageStore(join(runtime.directory, 'images')));
-  const service = new DocumentAdminService({ catalog: runtime.catalog, server: runtime.server,
+  const service = new DocumentAdminService({ catalog: runtime.catalog, sessions: new HocuspocusSessions(runtime.server),
     versions: { retire: async (_id, task) => task() }, releaseCapacity: async () => {},
     purge: async (key) => { if (fail) throw new Error('disk unavailable'); await purger.purge(key); },
   });
@@ -179,7 +182,7 @@ it('keeps a failed purge fenced and makes cleanup retries idempotent', async () 
   await expect(capacity.reserve('new-document')).resolves.toBeUndefined();
   fail = false;
   expect(await service.delete(documentStorageKey(id), id)).toEqual({ deleted: true, cleanupPending: false });
-  expect((await service.list(new URLSearchParams({ status: 'all' })))).toMatchObject({ totalCreated: 1, deletedCount: 1 });
+  expect(await service.list({ status: 'all' })).toMatchObject({ totalCreated: 1, deletedCount: 1 });
   expect(await persistence.load(id)).toBeUndefined();
 });
 
@@ -211,7 +214,7 @@ it('waits for an in-flight save and prevents a later debounced save from recreat
     }
   }
   const persistence = new DelayedPersistence(directory);
-  const versions = new VersionHistoryService(persistence, new FileHistoryStore(join(directory, 'history')));
+  const versions = new VersionHistoryService(persistence, new FileHistoryStore(join(directory, 'history')), { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() });
   const images = new FileImageStore(join(directory, 'images'));
   const purger = new FileDocumentPurger(directory, persistence, images);
   const document = new Y.Doc();

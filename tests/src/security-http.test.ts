@@ -1,14 +1,14 @@
+import { DemoDocumentCapacity } from '../../server/src/infrastructure/collaboration/demoDocumentCapacity';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { createServer } from '../../server/src/createServer';
+import { createServer } from '../../server/src/bootstrap/createServer';
 import {
-  DemoDocumentCapacity,
   readSecurityEnvironment,
   type SecurityOptions,
-} from '../../server/src/security';
+} from '../../server/src/presentation/security/requestSecurity';
 
 const cleanup: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
