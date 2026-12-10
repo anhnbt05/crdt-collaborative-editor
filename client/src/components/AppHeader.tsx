@@ -5,6 +5,7 @@ import AppVersion from './AppVersion';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 import DocumentActions from './DocumentActions';
+import Button from './ui/Button';
 
 interface AppHeaderProps {
   userName: string;
@@ -179,16 +180,16 @@ export default function AppHeader({
         )}
 
         {docName && <div className="share-link-wrapper" ref={shareRef}>
-          <button
-            type="button"
-            className={`header-action-btn ${copied ? 'is-active' : ''}`}
+          <Button
+            variant="header"
+            className={copied ? 'is-active' : ''}
             onClick={handleCopy}
             title="Sao chép liên kết cộng tác cho tài liệu này"
             aria-label={copied ? 'Đã sao chép liên kết' : 'Sao chép liên kết cộng tác'}
           >
             {copied ? <Check size={14} strokeWidth={2} /> : <Link2 size={14} strokeWidth={1.8} />}
             <span className="header-action-label">{copied ? 'Đã chép' : 'Sao chép liên kết cộng tác'}</span>
-          </button>
+          </Button>
           <span className="visually-hidden" aria-live="polite">{copied ? 'Đã sao chép liên kết' : ''}</span>
           {shareOpen && (
             <div className="release-popover share-popover" ref={sharePopoverRef}>

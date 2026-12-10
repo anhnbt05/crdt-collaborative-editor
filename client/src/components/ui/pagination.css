@@ -1,0 +1,4 @@
+.pagination { display: flex; align-items: center; gap: 12px; color: var(--text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pagination-buttons { display: flex; }
+.pagination-buttons .ui-button:first-child { border-radius: 3px 0 0 3px; }
+.pagination-buttons .ui-button:last-child { border-radius: 0 3px 3px 0; margin-left: -1px; }
