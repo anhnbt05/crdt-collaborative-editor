@@ -19,6 +19,7 @@
 .admin-access, .admin-dialog { padding: 24px; background: var(--bg-paper); border: 1px solid var(--border-subtle); border-radius: 6px; }
 .admin-access { max-width: 440px; margin: 48px auto; }
 .admin-access h2 { font-size: 18px; font-weight: 600; margin-bottom: 20px; }
+.admin-access > label { margin-bottom: 8px; }
 .admin-access p { margin: 12px 0 20px; color: var(--text-secondary); font-size: 13px; }
 .admin-page label, .admin-dialog label { display: flex; flex-direction: column; gap: 8px; font-weight: 500; }
 .admin-page input, .admin-page select, .admin-dialog input { width: 100%; min-width: 0; min-height: var(--control-height); padding: 7px 10px; background: var(--bg-paper); border: 1px solid var(--border-strong); border-radius: 3px; font: inherit; color: var(--text-primary); }
