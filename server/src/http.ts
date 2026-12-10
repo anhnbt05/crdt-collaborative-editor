@@ -3,7 +3,8 @@ import type { ServerResponse } from 'node:http';
 import type { ServerMetrics } from './createServer';
 import { HistoryMetadataError } from './history';
 import { RestoreConflict, RestoreWriteError, VersionHistoryService } from './versionHistory';
-import { CompatibilityError, readContract, type CollaborationContract } from '../../shared/compatibility';
+import { CompatibilityError, RestoreGenerationError, readContract, readContractParameters, readRestoreGeneration, type CollaborationContract } from '../../shared/compatibility';
+import { FileImageStore, readImageBody } from './images';
 import { HistoryComparisonError } from './historyComparison';
 import { readJsonBody, RequestError, RequestSecurity, requireDocumentName } from './security';
 
@@ -11,6 +12,7 @@ interface HttpDependencies {
   versions: VersionHistoryService;
   security: RequestSecurity;
   metrics: ServerMetrics;
+  images: FileImageStore;
   validateContract: (contract: CollaborationContract | null, name: string) => void;
 }
 
@@ -22,7 +24,7 @@ function replyJson(response: ServerResponse, body: unknown, status = 200): never
 }
 
 /** All HTTP routes share validation and safe error handling before touching document services. */
-export function createHttpHandler({ versions, security, metrics, validateContract }: HttpDependencies) {
+export function createHttpHandler({ versions, security, metrics, validateContract, images }: HttpDependencies) {
   return async (data: onRequestPayload) => {
     const { request, response, instance } = data;
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -32,6 +34,37 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
       const url = new URL(request.url ?? '/', 'http://localhost');
 
       if (url.pathname === '/healthz' && request.method === 'GET') replyJson(response, { status: 'ok' });
+
+      if (url.pathname.startsWith('/api/images/')) {
+        if (request.method !== 'GET') { response.setHeader('Allow', 'GET'); replyJson(response, { error: 'method-not-allowed' }, 405); }
+        const image = await images.load(url.pathname);
+        response.writeHead(200, { 'Content-Type': image.contentType, 'Content-Length': image.bytes.length,
+          'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'" });
+        response.end(image.bytes);
+        throw undefined;
+      }
+
+      if (url.pathname === '/api/images') {
+        if (request.method !== 'POST') { response.setHeader('Allow', 'POST'); replyJson(response, { error: 'method-not-allowed' }, 405); }
+        const docId = url.searchParams.get('doc') || '';
+        requireDocumentName(docId);
+        const validateUpload = async () => {
+          const document = instance.documents.get(docId);
+          if (!document || document.isLoading || versions.isRestoring(docId)) throw new RequestError(409, 'open-document-required');
+          validateContract(readContractParameters(url.searchParams), docId);
+          await versions.ready(docId);
+          const parameter = url.searchParams.get('restoreGeneration') || '';
+          const generation = /^(0|[1-9]\d*)$/.test(parameter) ? readRestoreGeneration(Number(parameter)) : null;
+          if (generation === null) throw new RequestError(409, 'invalid-restore-generation');
+          versions.requireGeneration(docId, generation);
+        };
+        await validateUpload();
+        const bytes = await readImageBody(request);
+        await validateUpload();
+        const src = await images.store(docId, bytes, request.headers['content-type']?.split(';')[0].trim().toLowerCase() || '');
+        await validateUpload();
+        replyJson(response, { src }, 201);
+      }
 
       const routes: Record<string, string> = {
         '/api/metrics': 'GET',
@@ -167,9 +200,15 @@ export function createHttpHandler({ versions, security, metrics, validateContrac
       }
     } catch (error) {
       if (error === undefined) throw undefined;
+      if (error instanceof CompatibilityError || error instanceof RestoreGenerationError) replyJson(response, { error: error.reason }, 409);
       if (error instanceof RequestError) {
         if (error.status === 429) response.setHeader('Retry-After', '60');
-        if (error.status === 413) response.setHeader('Connection', 'close');
+        if (error.status === 413) {
+          // Drain a rejected raw upload so the client can receive the 413 response.
+          // Closing its socket while it is still sending produces ECONNRESET instead.
+          if (request.url?.startsWith('/api/images?')) request.resume();
+          else response.setHeader('Connection', 'close');
+        }
         replyJson(response, { error: error.reason }, error.status);
       }
       console.error('[HTTP] Request failed', error instanceof Error ? error.name : 'UnknownError');

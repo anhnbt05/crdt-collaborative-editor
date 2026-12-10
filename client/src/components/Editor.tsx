@@ -13,11 +13,15 @@ import OutlinePanel from './OutlinePanel';
 import StatusBar from './StatusBar';
 import { downloadMarkdown } from '../utils/markdown';
 import { FontSize } from '../extensions/fontSize';
+import { PreserveTypingMarks } from '../extensions/preserveTypingMarks';
 import { useDocumentFont } from '../hooks/useDocumentFont';
 import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../document/fonts';
 import { downloadDraftBackup } from '../utils/localDraft';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
+import { getDocumentTitle } from '../utils/documentName';
+import { DocumentImage } from '../extensions/documentImage';
+import { uploadDocumentImage } from '../utils/uploadImage';
 
 const HistoryPanel = lazy(() => import('./HistoryPanel'));
 
@@ -25,13 +29,25 @@ interface EditorProps {
   userId: string;
   userName: string;
   docName: string;
+  docTitle: string;
+  initialTitle?: string;
+  onTitleChange: (title: string) => void;
   onReloadGuardChange: (guard: (() => Promise<void>) | null) => void;
   appUpdate: ReturnType<typeof useAppUpdate>;
 }
 
-export default function Editor({ userId, userName, docName, onReloadGuardChange, appUpdate }: EditorProps) {
+export default function Editor({ userId, userName, docName, docTitle, initialTitle, onTitleChange, onReloadGuardChange, appUpdate }: EditorProps) {
   const collaboration = useCollaboration({ docName, userId, userName });
   const { prepareForReload, compatibility, backups, problem, error } = collaboration;
+  useEffect(() => {
+    if (compatibility !== 'allowed' || !collaboration.ydoc) return;
+    const settings = collaboration.ydoc.getMap<string>('documentSettings');
+    if (initialTitle && !settings.has('title')) settings.set('title', initialTitle);
+    const updateTitle = () => onTitleChange(settings.get('title') || getDocumentTitle(docName));
+    updateTitle();
+    settings.observe(updateTitle);
+    return () => settings.unobserve(updateTitle);
+  }, [compatibility, collaboration.ydoc, initialTitle, onTitleChange, docName]);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
@@ -76,13 +92,13 @@ export default function Editor({ userId, userName, docName, onReloadGuardChange,
         </section>
       )}
       {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider
-        ? <EditorWorkspace userId={userId} userName={userName} docName={docName} collaboration={collaboration} onRestoreNotice={setRestoreNotice} />
+        ? <EditorWorkspace userId={userId} userName={userName} docName={docName} docTitle={docTitle} collaboration={collaboration} onRestoreNotice={setRestoreNotice} />
         : compatibility === 'checking' && <div className="editor-loading" role="status">Đang kiểm tra tài liệu… Cần kết nối cho lần mở đầu tiên.</div>}
     </div>
   );
 }
 
-function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNotice }: Pick<EditorProps, 'userId' | 'userName' | 'docName'> & {
+function EditorWorkspace({ userId, userName, docName, docTitle, collaboration, onRestoreNotice }: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'docTitle'> & {
   collaboration: ReturnType<typeof useCollaboration>;
   onRestoreNotice: (message: string) => void;
 }) {
@@ -102,6 +118,8 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
     reconnect,
   } = collaboration;
   const { fontId, setDocumentFont } = useDocumentFont(ydoc);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   const editor = useEditor(
     {
@@ -112,6 +130,12 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
           history: false,
         }),
         FontSize,
+        PreserveTypingMarks,
+        DocumentImage.configure({
+          upload: (file, signal) => uploadDocumentImage(docName, collaboration.activeDraft?.restoreGeneration, file, signal),
+          onError: setImageError,
+          onUploading: setUploadingImage,
+        }),
         TextAlign.configure({ types: ['paragraph', 'heading'] }),
         ...(ydoc
           ? [
@@ -203,8 +227,11 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
         onToggleOutline={() => toggleDrawer('outline')}
         historyOpen={historyOpen}
         onToggleHistory={() => toggleDrawer('history')}
-        onExportMarkdown={() => editor && downloadMarkdown(editor.getJSON(), docName)}
+        onExportMarkdown={() => editor && downloadMarkdown(editor.getJSON(), docTitle)}
       />
+
+      {uploadingImage && <p className="image-paste-notice" role="status">Đang tải ảnh lên…</p>}
+      {imageError && <p className="image-paste-notice history-error" role="alert">{imageError}</p>}
 
       <div className="editor-workspace">
         {isCompact && (outlineOpen || historyOpen) && (
@@ -230,6 +257,7 @@ function EditorWorkspace({ userId, userName, docName, collaboration, onRestoreNo
                 <div className="editor-empty-hint" aria-hidden="true">
                   <p>Bắt đầu viết nội dung của bạn…</p>
                   <span>Dùng H1 hoặc H2 để tạo mục lục cho tài liệu.</span>
+                  <span>Dán ảnh bằng Ctrl+V hoặc ⌘V, tối đa 5 MiB mỗi ảnh.</span>
                 </div>
               )}
             </div>

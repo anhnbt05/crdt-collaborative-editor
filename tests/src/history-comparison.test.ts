@@ -135,7 +135,7 @@ it.each([1, 2, 3, 4, 5, 6])('preserves heading level %i and alignment for equal 
 it('rejects unsupported nodes instead of reporting equal or empty content', () => {
   const documents = ['old.png', 'new.png'].map((src) => {
     const doc = new Y.Doc();
-    const image = new Y.XmlElement('image');
+    const image = new Y.XmlElement('unsupported-widget');
     image.setAttribute('src', src);
     const quote = new Y.XmlElement('blockquote');
     quote.insert(0, [image]);

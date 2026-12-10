@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { CollaborationContract, readContract, sameContract, readRestoreGeneration } from '../../../shared/compatibility';
+import { CollaborationContract, CURRENT_CONTRACT, PREVIOUS_CONTRACT, readContract, sameContract, readRestoreGeneration } from '../../../shared/compatibility';
 
 export interface DraftReference {
   database: string;
@@ -87,7 +87,14 @@ async function hydrate(database: string) {
 
 export async function openLocalDraft(name: string, contract: CollaborationContract, fresh = false) {
   const registry = await updateRegistry(name, (current) => {
-    if (current && !fresh) return current;
+    if (current && !fresh) {
+      // Additive 2/1 -> 2/2 migration: keep raw Yjs, verification and restore fencing intact.
+      // Do not promote unversioned, pre-restore-protocol or quarantined drafts.
+      if (!current.active.quarantined && sameContract(current.active.contract!, PREVIOUS_CONTRACT) && sameContract(contract, CURRENT_CONTRACT)) {
+        return { ...current, active: { ...current.active, contract } };
+      }
+      return current;
+    }
     return {
       active: { database: `crdt-editor-document:${crypto.randomUUID()}`, contract },
       archived: current ? [...current.archived, current.active] : [],

@@ -6,7 +6,8 @@ import {
   onLoadDocumentPayload,
   onStoreDocumentPayload,
 } from '@hocuspocus/server';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { FileImageStore } from './images';
 import { FileHistoryStore } from './history';
 import { DocumentPersistence, FileDocumentPersistence } from './persistence';
 import { VersionHistoryService } from './versionHistory';
@@ -240,7 +241,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       metrics.persistenceBytesWritten += bytes;
     },
 
-    onRequest: createHttpHandler({ versions, security, metrics, validateContract }),
+    onRequest: createHttpHandler({ versions, security, metrics, validateContract, images: new FileImageStore(join(dataDirectory, 'images')) }),
   });
 
   return { server, metrics, contracts };

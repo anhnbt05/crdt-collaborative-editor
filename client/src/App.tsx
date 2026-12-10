@@ -5,11 +5,10 @@ import AppHeader from './components/AppHeader';
 import Editor from './components/Editor';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import Welcome from './components/Welcome';
-import { getDocumentTitle } from './utils/documentName';
 import DemoNotice from './components/DemoNotice';
 
 function Workspace() {
-  const { userId, userName, docName, renameUser, switchDoc, buildShareUrl } = useSessionParams();
+  const { userId, userName, docName, docTitle, initialTitle, setDocTitle, renameUser, switchDoc, buildShareUrl } = useSessionParams();
   const reloadGuard = useRef<(() => Promise<void>) | null>(null);
   const setReloadGuard = useCallback((guard: (() => Promise<void>) | null) => { reloadGuard.current = guard; }, []);
   const beforeReload = useCallback(async () => {
@@ -21,15 +20,16 @@ function Workspace() {
   }, [docName]);
   const appUpdate = useAppUpdate(beforeReload);
   useEffect(() => {
-    document.title = docName ? getDocumentTitle(docName) + ' · SyncWrite' : 'SyncWrite · Cùng viết, cùng hoàn thành';
+    document.title = docName ? docTitle + ' · SyncWrite' : 'SyncWrite · Cùng viết, cùng hoàn thành';
     document.querySelector('meta[name="robots"]')?.setAttribute('content', docName ? 'noindex, nofollow' : 'index, follow');
-  }, [docName]);
+  }, [docName, docTitle]);
 
   return (
     <div className={docName ? 'app-shell' : 'app-shell is-home'}>
       <AppHeader
         userName={userName}
         docName={docName}
+        docTitle={docTitle}
         onRenameUser={renameUser}
         onSwitchDoc={switchDoc}
         onGoHome={() => switchDoc('')}
@@ -39,7 +39,7 @@ function Workspace() {
       <main className="app-main">
         <DemoNotice />
         {docName
-          ? <Editor key={docName} userId={userId} userName={userName} docName={docName} onReloadGuardChange={setReloadGuard} appUpdate={appUpdate} />
+          ? <Editor key={docName} userId={userId} userName={userName} docName={docName} docTitle={docTitle} initialTitle={initialTitle} onTitleChange={setDocTitle} onReloadGuardChange={setReloadGuard} appUpdate={appUpdate} />
           : <Welcome onOpen={switchDoc} />}
       </main>
     </div>
