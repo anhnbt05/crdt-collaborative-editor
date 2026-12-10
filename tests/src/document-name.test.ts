@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getDocumentTitle, parseDocumentInput } from '../../client/src/utils/documentName';
+import { getDocumentTitle, parseDocumentInput } from '../../client/src/shared/utils/documentName';
 
 describe('document names and collaboration links', () => {
   const origin = 'https://syncwrite.example';

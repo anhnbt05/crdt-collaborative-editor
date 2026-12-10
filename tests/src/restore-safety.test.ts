@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { createServer } from '../../server/src/createServer';
+import { createServer } from '../../server/src/bootstrap/createServer';
 import { CURRENT_CONTRACT, contractParameters } from '../../shared/compatibility';
 import { firstParagraph, firstParagraphText, seedRichDocument } from './crdt-structure';
 import { waitForSynced } from './benchmarks/runtime';
-import { FileDocumentPersistence } from '../../server/src/persistence';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
 
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>();

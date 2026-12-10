@@ -1,12 +1,13 @@
+import { yjsHistoryDocuments } from '../../server/src/infrastructure/collaboration/yjsHistoryDocuments';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Y from 'yjs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { FileHistoryStore } from '../../server/src/history';
-import { FileDocumentPersistence } from '../../server/src/persistence';
-import { VersionHistoryService } from '../../server/src/versionHistory';
-import { contentHash } from '../../server/src/historyContent';
+import { FileHistoryStore } from '../../server/src/infrastructure/persistence/fileHistoryStore';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
+import { VersionHistoryService } from '../../server/src/application/services/versionHistory';
+import { contentHash } from '../../server/src/infrastructure/collaboration/historyContent';
 import { CURRENT_CONTRACT } from '../../shared/compatibility';
 import { firstParagraphText, seedRichDocument } from './crdt-structure';
 
@@ -18,7 +19,7 @@ async function fixture() {
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
   const persistence = new FileDocumentPersistence(directory);
   const history = new FileHistoryStore(join(directory, 'history'));
-  const service = new VersionHistoryService(persistence, history);
+  const service = new VersionHistoryService(persistence, history, { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() });
   const doc = new Y.Doc();
   cleanup.push(() => doc.destroy());
   await service.load('doc', doc);
@@ -60,8 +61,8 @@ it('reads unloaded documents, same snapshots, missing sources and disk errors ho
   expect(result.hasChanges).toBe(false);
   expect(result.from.id).toBe('live');
   expect((await service.compare('doc', id, id, () => undefined)).liveRevision).toBeNull();
-  await expect(service.compare('doc', id, 'missing', () => undefined)).rejects.toMatchObject({ reason: 'snapshot-not-found', status: 404 });
-  await expect(service.compare('doc', 'live', 'live', () => undefined)).rejects.toMatchObject({ status: 400 });
+  await expect(service.compare('doc', id, 'missing', () => undefined)).rejects.toMatchObject({ reason: 'snapshot-not-found' });
+  await expect(service.compare('doc', 'live', 'live', () => undefined)).rejects.toMatchObject({ reason: 'invalid-sources' });
   vi.spyOn(persistence, 'load').mockRejectedValue(new Error('disk unavailable'));
   await expect(service.compare('doc', id, 'live', () => undefined)).rejects.toThrow('disk unavailable');
 });

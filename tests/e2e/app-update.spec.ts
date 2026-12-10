@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createServer as createCollaborationServer, type ServerRuntime } from '../../server/src/createServer';
+import { createServer as createCollaborationServer, type ServerRuntime } from '../../server/src/bootstrap/createServer';
 import { CURRENT_CONTRACT } from '../../shared/compatibility';
 
 const clientDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../../client');

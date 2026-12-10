@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Y from 'yjs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FileHistoryStore } from '../../server/src/history';
-import { contentHash } from '../../server/src/historyContent';
+import { FileHistoryStore } from '../../server/src/infrastructure/persistence/fileHistoryStore';
+import { contentHash } from '../../server/src/infrastructure/collaboration/historyContent';
 import { seedRichDocument } from './crdt-structure';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -37,7 +37,7 @@ it('persists independent names and pins without changing snapshot identity or by
   const renamed = await history.updateMetadata('doc', original.id, { metadataVersion: 0, name: '  Bản gửi khách 👩🏽‍💻  ' });
   expect(renamed.entry).toEqual({ ...original, name: 'Bản gửi khách 👩🏽‍💻', pinned: false, metadataVersion: 1 });
   await expect(history.updateMetadata('doc', original.id, { metadataVersion: 0, pinned: true }))
-    .rejects.toMatchObject({ reason: 'metadata-conflict', status: 409 });
+    .rejects.toMatchObject({ reason: 'metadata-conflict' });
   const pinned = await history.updateMetadata('doc', original.id, { metadataVersion: 1, pinned: true });
   expect(pinned.entry).toEqual({ ...renamed.entry, pinned: true, metadataVersion: 2 });
   const unpinned = await history.updateMetadata('doc', original.id, { metadataVersion: 2, pinned: false });
@@ -57,7 +57,7 @@ it('keeps 200 ordinary snapshots plus pinned snapshots and requires confirmation
   await record('New arrival');
   expect(await history.list('doc')).toHaveLength(201);
   await expect(history.updateMetadata('doc', original.id, { metadataVersion: 1, pinned: false }))
-    .rejects.toMatchObject({ reason: 'unpin-confirmation-required', status: 409 });
+    .rejects.toMatchObject({ reason: 'unpin-confirmation-required' });
   expect(await history.getUpdate('doc', original.id)).toEqual(oldBytes);
   expect((await history.list('doc')).at(-1)).toMatchObject({ id: original.id, pinned: true, metadataVersion: 1 });
   const result = await history.updateMetadata('doc', original.id, { metadataVersion: 1, pinned: false, confirmRemoval: true });
@@ -71,7 +71,7 @@ it('validates Unicode names, permits duplicates and reads legacy metadata defaul
   const first = await record('First');
   const second = await record('Second');
   for (const input of [{ name: 5 }, { name: 'a\nb' }, { name: '👩'.repeat(81) }, { pinned: 'true' }, { name: 'X', metadataVersion: -1 }, { name: 'X', metadataVersion: '0' }, { name: 'X', metadataVersion: undefined }]) {
-    await expect(history.updateMetadata('doc', first.id, { metadataVersion: 0, ...input })).rejects.toMatchObject({ reason: 'invalid-metadata', status: 400 });
+    await expect(history.updateMetadata('doc', first.id, { metadataVersion: 0, ...input })).rejects.toMatchObject({ reason: 'invalid-metadata' });
   }
   const name = '👩'.repeat(80);
   expect((await history.updateMetadata('doc', first.id, { metadataVersion: 0, name })).entry?.name).toBe(name);
@@ -81,7 +81,7 @@ it('validates Unicode names, permits duplicates and reads legacy metadata defaul
   await writeFile(indexPath, JSON.stringify(legacy));
   expect((await new FileHistoryStore(directory).list('doc'))[0]).toMatchObject({ name: '', pinned: false, metadataVersion: 0 });
   expect((await history.updateMetadata('doc', second.id, { metadataVersion: 0, pinned: true })).entry?.pinned).toBe(true);
-  await expect(history.updateMetadata('other', first.id, { metadataVersion: 0, name: 'X' })).rejects.toMatchObject({ reason: 'snapshot-not-found', status: 404 });
+  await expect(history.updateMetadata('other', first.id, { metadataVersion: 0, name: 'X' })).rejects.toMatchObject({ reason: 'snapshot-not-found' });
 });
 
 it('preserves committed state on write failure and reports cleanup failure after a destructive unpin honestly', async () => {
@@ -123,7 +123,7 @@ it('retains 220 snapshots at full quotas, serializes saves with metadata and nev
   expect(entries.filter((entry) => entry.pinned)).toHaveLength(20);
   for (const id of pins) expect(await history.getUpdate('doc', id)).toBeDefined();
   expect(entries.find((entry) => entry.id === pins[0])).toMatchObject({ pinned: true, name: 'Protected' });
-  await expect(history.updateMetadata('doc', oldest.id, { metadataVersion: 0, pinned: true })).rejects.toMatchObject({ status: 404 });
+  await expect(history.updateMetadata('doc', oldest.id, { metadataVersion: 0, pinned: true })).rejects.toMatchObject({ reason: 'snapshot-not-found' });
   expect((await readdir(join(directory, createHash('sha256').update('doc').digest('hex')))).filter((file) => file.endsWith('.yjs'))).toHaveLength(220);
 });
 
@@ -135,7 +135,7 @@ it('allows only one winner for the last pin slot and keeps quotas isolated by do
     history.updateMetadata('doc', entry.id, { metadataVersion: 0, pinned: true }),
   ));
   expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-  expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { reason: 'pin-limit-reached', status: 409 } });
+  expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { reason: 'pin-limit-reached' } });
   expect((await history.list('doc')).filter((entry) => entry.pinned)).toHaveLength(20);
   const other = await record('Other document', 'other');
   expect((await history.updateMetadata('other', other.id, { metadataVersion: 0, pinned: true })).entry?.pinned).toBe(true);
