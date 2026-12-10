@@ -3,7 +3,7 @@ import { THEMES, getThemeDefinition } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 
-export default function ThemePicker() {
+export default function ThemePicker({ triggerClassName = 'header-action-btn' }: { triggerClassName?: string }) {
   const { theme, setTheme } = useTheme();
   const { open, setOpen, closePopover, containerRef, popoverRef } = useDismissiblePopover();
   const activeTheme = getThemeDefinition(theme);
@@ -12,7 +12,7 @@ export default function ThemePicker() {
     <div className="theme-picker-wrapper" ref={containerRef}>
       <button
         type="button"
-        className={`header-action-btn ${open ? 'is-active' : ''}`}
+        className={`${triggerClassName} ${open ? 'is-active' : ''}`}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="listbox"

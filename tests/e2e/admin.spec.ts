@@ -30,6 +30,34 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
+test('admin header controls stay aligned on desktop and mobile in light and dark themes', async ({ page }, testInfo) => {
+  await page.goto('/admin');
+  await page.getByLabel('Khóa quản trị', { exact: true }).fill(token);
+  await page.getByRole('button', { name: 'Mở trang quản trị', exact: true }).click();
+  await expect(page.getByRole('table')).toBeVisible();
+  const theme = page.getByRole('button', { name: 'Chọn chủ đề giao diện', exact: true });
+  const lock = page.getByRole('button', { name: 'Khóa trang quản trị', exact: true });
+  for (const width of [1280, 375, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const name of ['Light', 'Dim']) {
+      await theme.click();
+      await page.getByRole('option', { name: new RegExp(`^${name}`) }).click();
+      const themeBounds = await theme.boundingBox();
+      const lockBounds = await lock.boundingBox();
+      expect(themeBounds).not.toBeNull();
+      expect(lockBounds).not.toBeNull();
+      expect(Math.abs(themeBounds!.y - lockBounds!.y)).toBeLessThanOrEqual(1);
+      expect(themeBounds!.height).toBe(lockBounds!.height);
+      expect(themeBounds!.height).toBeGreaterThanOrEqual(width < 700 ? 44 : 36);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`admin-${width}-${name}.png`), fullPage: true });
+    }
+  }
+  await lock.click();
+  await expect(page.getByLabel('Khóa quản trị', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+});
+
 test('admin inventory requires a key, distinguishes duplicate names, confirms deletion and preserves local backups', async ({ page, context }, testInfo) => {
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Tên tài liệu mới' }).fill('Cùng tên quản trị');
