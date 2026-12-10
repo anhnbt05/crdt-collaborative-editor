@@ -1,4 +1,5 @@
 import type { AdminDocument } from '../../../../shared/documentAdmin';
+import { FileText, Trash2 } from 'lucide-react';
 
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 const numberFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
@@ -14,24 +15,27 @@ export default function AdminDocumentTable({ documents, busy, onDelete }: {
   return (
     <div className="admin-table-scroll" role="region" aria-label="Danh sách tài liệu" tabIndex={0}>
       <table className="admin-table">
-        <thead><tr><th>Tài liệu</th><th>ID tài liệu</th><th>Thời gian</th><th>Người đang mở</th><th>Nội dung đã lưu</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <thead><tr><th scope="col">Tài liệu</th><th scope="col">ID tài liệu</th><th scope="col">Thời gian</th><th scope="col" className="admin-numeric">Người đang mở</th><th scope="col" className="admin-numeric">Nội dung đã lưu</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
         <tbody>{documents.map((document) => (
           <tr key={document.storageKey} data-document-key={document.storageKey}>
-            <td>{adminDocumentTitle(document)}</td>
+            <td className="admin-document-name">{adminDocumentTitle(document)}</td>
             <td><code>{document.docId || document.storageKey}</code>{!document.docId && <small>Mã lưu trữ của tài liệu cũ</small>}</td>
             <td><small>Tạo: {date(document.createdAt)}</small><small>Cập nhật: {date(document.updatedAt)}</small></td>
-            <td>{document.connectedUsers}</td>
-            <td>{document.stateBytes < 1024 ? `${document.stateBytes} B` : `${numberFormat.format(document.stateBytes / 1024)} KiB`}</td>
-            <td>{document.deletedAt === null ? 'Đang còn' : document.purgedAt === null ? 'Chờ dọn file' : 'Đã xóa'}</td>
+            <td className="admin-numeric">{document.connectedUsers}</td>
+            <td className="admin-numeric">{document.stateBytes < 1024 ? `${document.stateBytes} B` : `${numberFormat.format(document.stateBytes / 1024)} KiB`}</td>
+            <td><span className={`admin-status ${document.deletedAt === null ? 'is-active' : document.purgedAt === null ? 'is-pending' : 'is-deleted'}`}>
+              {document.deletedAt === null ? 'Đang còn' : document.purgedAt === null ? 'Chờ dọn file' : 'Đã xóa'}
+            </span></td>
             <td>{(document.deletedAt === null || document.purgedAt === null) && (
               <button className="admin-button admin-danger" type="button" disabled={busy} onClick={() => onDelete(document)}>
+                <Trash2 size={14} aria-hidden="true" />
                 {document.deletedAt === null ? 'Xóa tài liệu' : 'Dọn file còn lại'}
               </button>
             )}</td>
           </tr>
         ))}</tbody>
       </table>
-      {documents.length === 0 && <p className="admin-empty">Không có tài liệu phù hợp.</p>}
+      {documents.length === 0 && <div className="admin-empty"><FileText size={28} strokeWidth={1.5} aria-hidden="true" /><p>Không có tài liệu phù hợp.</p></div>}
     </div>
   );
 }

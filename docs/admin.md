@@ -13,6 +13,18 @@ User accounts and role assignment are deferred. The temporary operator boundary 
 
 The admin page is `noindex`, absent from the sitemap and loaded independently of the public homepage. Apply the updated Nginx configuration so `X-Robots-Tag` applies before JavaScript runs. Use the existing HTTPS deployment boundary. Development-branch CI does not activate these changes on the live demo.
 
+For **Git Bash on Windows**, generate and copy the key before starting the app in the same terminal:
+
+```bash
+export CRDT_ADMIN_TOKEN="$(command node.exe -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")"
+printf 'Key length: %s\n' "${#CRDT_ADMIN_TOKEN}"
+# Continue only when the length is 64.
+printf '%s' "$CRDT_ADMIN_TOKEN" | clip.exe
+pnpm dev
+```
+
+Calling `node.exe` directly avoids a possible `node` alias that wraps `winpty` and fails with `stdout is not a tty` inside command substitution. Exporting a key in a local terminal only configures the local backend; the demo server needs its own environment setting.
+
 ## Inspect and delete documents
 
 - **Tổng đã tạo** remains unchanged after deletion; **Đang còn** and **Đã xóa** show current state. **Người đang mở** counts connections, not authenticated accounts. Saved content size measures persisted Yjs state and excludes images, history and device copies.
