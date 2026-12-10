@@ -2,17 +2,18 @@ import { Check, ChevronDown, Palette } from 'lucide-react';
 import { THEMES, getThemeDefinition } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
+import Button, { type ButtonVariant } from './ui/Button';
 
-export default function ThemePicker({ triggerClassName = 'header-action-btn' }: { triggerClassName?: string }) {
+export default function ThemePicker({ triggerVariant = 'header' }: { triggerVariant?: ButtonVariant }) {
   const { theme, setTheme } = useTheme();
   const { open, setOpen, closePopover, containerRef, popoverRef } = useDismissiblePopover();
   const activeTheme = getThemeDefinition(theme);
 
   return (
     <div className="theme-picker-wrapper" ref={containerRef}>
-      <button
-        type="button"
-        className={`${triggerClassName} ${open ? 'is-active' : ''}`}
+      <Button
+        variant={triggerVariant}
+        className={open ? 'is-active' : ''}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="listbox"
@@ -27,7 +28,7 @@ export default function ThemePicker({ triggerClassName = 'header-action-btn' }: 
         />
         <span className="header-action-label">{activeTheme.label}</span>
         <ChevronDown size={13} strokeWidth={2} />
-      </button>
+      </Button>
 
       {open && (
         <div ref={popoverRef} className="theme-popover" role="listbox" aria-label="Danh sách chủ đề">

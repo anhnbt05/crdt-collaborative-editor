@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AdminDocument } from '../../../../shared/documentAdmin';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
-import { adminDocumentTitle } from './AdminDocumentTable';
+import { adminDocumentTitle } from '../../admin/documentPresentation';
+import Button from '../ui/Button';
 
 export default function DeleteDocumentDialog({ document, busy, error, onClose, onConfirm }: {
   document: AdminDocument; busy: boolean; error: string | null;
@@ -24,8 +25,8 @@ export default function DeleteDocumentDialog({ document, busy, error, onClose, o
             autoComplete="off" spellCheck={false} disabled={busy} />
           {error && <p className="admin-error" role="alert">{error}</p>}
           <div className="admin-dialog-actions">
-            <button ref={closeRef} className="admin-button" type="button" disabled={busy} onClick={onClose}>Hủy</button>
-            <button className="admin-button admin-danger" type="submit" disabled={busy || confirmation !== expected}>{busy ? 'Đang xóa…' : 'Xác nhận xóa'}</button>
+            <Button ref={closeRef} disabled={busy} onClick={onClose}>Hủy</Button>
+            <Button variant="danger" type="submit" disabled={busy || confirmation !== expected}>{busy ? 'Đang xóa…' : 'Xác nhận xóa'}</Button>
           </div>
         </form>
       </div>
