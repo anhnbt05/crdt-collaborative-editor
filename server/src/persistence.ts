@@ -10,6 +10,14 @@ export interface StoredDocument {
 
 const STATE_HEADER = Buffer.from('CRDT-STATE-1\n');
 
+export function decodeStoredDocument(stored: Buffer): StoredDocument {
+  if (!stored.subarray(0, STATE_HEADER.length).equals(STATE_HEADER)) return { update: stored, restoreGeneration: 0 };
+  const record = JSON.parse(stored.subarray(STATE_HEADER.length).toString('utf8')) as Record<string, unknown>;
+  const restoreGeneration = readRestoreGeneration(record.restoreGeneration);
+  if (restoreGeneration === null || typeof record.update !== 'string') throw new Error('Invalid persisted document state');
+  return { update: Buffer.from(record.update, 'base64'), restoreGeneration };
+}
+
 export interface DocumentPersistence {
   load(name: string): Promise<Uint8Array | undefined>;
   loadRecord(name: string): Promise<StoredDocument | undefined>;
@@ -34,11 +42,7 @@ export class FileDocumentPersistence implements DocumentPersistence {
     await this.pendingWrites.get(name);
     try {
       const stored = await readFile(this.path(name));
-      if (!stored.subarray(0, STATE_HEADER.length).equals(STATE_HEADER)) return { update: stored, restoreGeneration: 0 };
-      const record = JSON.parse(stored.subarray(STATE_HEADER.length).toString('utf8')) as Record<string, unknown>;
-      const restoreGeneration = readRestoreGeneration(record.restoreGeneration);
-      if (restoreGeneration === null || typeof record.update !== 'string') throw new Error('Invalid persisted document state');
-      return { update: Buffer.from(record.update, 'base64'), restoreGeneration };
+      return decodeStoredDocument(stored);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw error;
@@ -70,5 +74,12 @@ export class FileDocumentPersistence implements DocumentPersistence {
     } finally {
       if (this.pendingWrites.get(name) === write) this.pendingWrites.delete(name);
     }
+  }
+
+  async removeStorageKey(storageKey: string): Promise<void> {
+    if (!/^[a-f0-9]{64}$/.test(storageKey)) throw new Error('Invalid storage key');
+    await Promise.all([...this.pendingWrites].filter(([name]) => createHash('sha256').update(name).digest('hex') === storageKey)
+      .map(([, task]) => task));
+    await rm(join(this.directory, `${storageKey}.yjs`), { force: true });
   }
 }

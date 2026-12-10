@@ -2,6 +2,12 @@
 
 Production origin: **https://crdt.ngocanh2005it.site**. This is still an anonymous sample-data sandbox. Containerization does not implement authentication or document permissions.
 
+## Branch policy
+
+Integrate feature work into `dev` first. Pushes to `dev` and PRs run the five validation jobs: build/typecheck and unit tests, browser/PWA, full-history secret scanning, infrastructure validation, and container security/persistence checks. Dependency audit and the Trivy high/critical gate remain enabled. The container is built and tested locally on the runner (`push: false`); this is validation, not image publication or deployment.
+
+`dev` never runs the main-only image export, GHCR publish/provenance or Azure deployment jobs, even with `DEPLOY_ENABLED=true` or a manual dispatch on `dev`. Those jobs require `refs/heads/main`; PR events are excluded. Superseded dev/PR validation may be canceled, while main delivery stays serialized. The current `main` demo remains in place until a separately reviewed `dev` to `main` promotion. This branch policy does not change deployment variables or Azure trust.
+
 ## Delivery model
 
 ```mermaid

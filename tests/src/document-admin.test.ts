@@ -1,0 +1,232 @@
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
+import { afterEach, expect, it, vi } from 'vitest';
+import { HocuspocusProvider } from '@hocuspocus/provider';
+import * as Y from 'yjs';
+import { createServer, type CreateServerOptions } from '../../server/src/createServer';
+import { DocumentCatalog, documentStorageKey } from '../../server/src/documentCatalog';
+import { DocumentAdminService, FileDocumentPurger } from '../../server/src/documentAdmin';
+import { FileDocumentPersistence } from '../../server/src/persistence';
+import { FileImageStore } from '../../server/src/images';
+import { FileHistoryStore } from '../../server/src/history';
+import { VersionHistoryService } from '../../server/src/versionHistory';
+import { CURRENT_CONTRACT, contractParameters } from '../../shared/compatibility';
+import { DOCUMENT_DELETED_CLOSE_CODE, type AdminDocumentList } from '../../shared/documentAdmin';
+import { waitForSynced } from './benchmarks/runtime';
+import { seedRichDocument } from './crdt-structure';
+import { DemoDocumentCapacity } from '../../server/src/security';
+
+const token = 'test-only-admin-key-' + 'x'.repeat(32);
+const authorization = { Authorization: `Bearer ${token}` };
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHHsAAAAASUVORK5CYII=', 'base64');
+const cleanup: Array<() => Promise<unknown> | void> = [];
+afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close(); });
+
+async function temporaryDirectory() {
+  const directory = await mkdtemp(join(tmpdir(), 'syncwrite-admin-'));
+  cleanup.push(async () => {
+    if (!resolve(directory).startsWith(resolve(tmpdir()) + sep)) throw new Error('Invalid test cleanup directory');
+    await rm(directory, { recursive: true, force: true });
+  });
+  return directory;
+}
+
+async function start(options: CreateServerOptions = {}) {
+  const directory = options.dataDirectory || await temporaryDirectory();
+  const runtime = createServer({ port: 0, quiet: true, stopOnSignals: false, adminToken: token, ...options, dataDirectory: directory });
+  await runtime.server.listen();
+  cleanup.push(() => runtime.server.destroy());
+  return { ...runtime, directory };
+}
+
+function client(url: string, docId: string) {
+  const document = new Y.Doc();
+  const provider = new HocuspocusProvider({ url, name: docId, document, connect: false,
+    parameters: { ...contractParameters(CURRENT_CONTRACT), restoreGeneration: 'new' }, broadcast: false, quiet: true, preserveConnection: false });
+  provider.on('close', ({ event }: { event: { code: number } }) => { if (event.code === DOCUMENT_DELETED_CLOSE_CODE) provider.disconnect(); });
+  cleanup.push(() => document.destroy());
+  cleanup.push(() => provider.destroy());
+  return provider;
+}
+
+async function connect(url: string, id: string, title = 'Cùng tên') {
+  const provider = client(url, id);
+  void provider.connect();
+  await waitForSynced(provider);
+  provider.document.getMap('documentSettings').set('title', title);
+  seedRichDocument(provider.document, [{ text: 'Nội dung được giữ trên thiết bị' }]);
+  return provider;
+}
+
+const list = async (base: string, parameters = '') => (await fetch(base + '/api/admin/documents' + parameters, { headers: authorization })).json() as Promise<AdminDocumentList>;
+const remove = (base: string, id: string) => fetch(base + '/api/admin/documents/' + documentStorageKey(id), {
+  method: 'DELETE', headers: { ...authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: id }),
+});
+
+it('disables administration by default and checks a bearer key, Origin and HTTP methods before revealing inventory', async () => {
+  const disabled = await start({ adminToken: '' });
+  expect((await fetch(disabled.server.httpURL + '/api/admin/documents', { headers: authorization })).status).toBe(404);
+  const runtime = await start();
+  const url = runtime.server.httpURL + '/api/admin/documents';
+  for (const headers of [new Headers(), new Headers({ Authorization: 'Bearer wrong-key' })]) expect((await fetch(url, { headers })).status).toBe(401);
+  const unauthenticated = await fetch(url);
+  expect(unauthenticated.headers.get('www-authenticate')).toBe('Bearer');
+  expect(unauthenticated.headers.get('cache-control')).toBe('no-store');
+  expect(unauthenticated.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+  expect((await fetch(url + '?token=' + token)).status).toBe(401);
+  expect((await fetch(url, { headers: { ...authorization, Origin: 'https://foreign.example' } })).status).toBe(403);
+  expect((await fetch(url, { headers: authorization, method: 'POST' })).status).toBe(405);
+  expect((await list(runtime.server.httpURL)).totalCreated).toBe(0);
+});
+
+it('counts same-title documents separately, includes open unsaved documents and supports filtering and pagination', async () => {
+  const runtime = await start();
+  const first = crypto.randomUUID();
+  const second = crypto.randomUUID();
+  await connect(runtime.server.webSocketURL, first);
+  await connect(runtime.server.webSocketURL, second);
+  await vi.waitFor(async () => expect((await list(runtime.server.httpURL)).documents.map((entry) => entry.title)).toEqual(['Cùng tên', 'Cùng tên']));
+  const inventory = await list(runtime.server.httpURL);
+  expect(inventory).toMatchObject({ totalCreated: 2, activeCount: 2, deletedCount: 0 });
+  expect(new Set(inventory.documents.map((entry) => entry.docId))).toEqual(new Set([first, second]));
+  expect(inventory.documents.every((entry) => entry.connectedUsers === 1 && entry.createdAt !== null)).toBe(true);
+  expect((await list(runtime.server.httpURL, '?q=' + first)).totalMatches).toBe(1);
+  expect((await list(runtime.server.httpURL, '?pageSize=1&page=2')).documents).toHaveLength(1);
+  expect((await fetch(runtime.server.httpURL + '/api/admin/documents?page=0', { headers: authorization })).status).toBe(400);
+  expect((await fetch(runtime.server.httpURL + '/api/admin/documents/' + documentStorageKey(first), {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: first }),
+  })).status).toBe(401);
+  expect((await list(runtime.server.httpURL)).activeCount).toBe(2);
+});
+
+it('deletes active state, history and images, rejects stale links and retains tombstones after server restart', async () => {
+  const runtime = await start();
+  const id = crypto.randomUUID();
+  const provider = await connect(runtime.server.webSocketURL, id, 'Tài liệu để xóa');
+  const query = new URLSearchParams({ doc: id, ...contractParameters(CURRENT_CONTRACT), restoreGeneration: '0' });
+  const uploaded = await fetch(runtime.server.httpURL + '/api/images?' + query, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: new Uint8Array(png).buffer });
+  expect(uploaded.status).toBe(201);
+  const { src } = await uploaded.json() as { src: string };
+  await vi.waitFor(async () => expect((await (await fetch(runtime.server.httpURL + '/api/history?doc=' + id)).json() as unknown[]).length).toBeGreaterThan(0), { timeout: 5000 });
+  provider.document.getMap('documentSettings').set('title', 'Queued save must not recreate this');
+  const closed = new Promise<number>((resolve) => provider.on('close', ({ event }: { event: { code: number } }) => resolve(event.code)));
+  const missingConfirmation = await fetch(runtime.server.httpURL + '/api/admin/documents/' + documentStorageKey(id), {
+    method: 'DELETE', headers: { ...authorization, 'Content-Type': 'application/json' }, body: '{}',
+  });
+  expect(missingConfirmation.status).toBe(400);
+  expect((await remove(runtime.server.httpURL, id)).status).toBe(200);
+  expect(await closed).toBe(DOCUMENT_DELETED_CLOSE_CODE);
+  expect((await fetch(runtime.server.httpURL + '/api/history?doc=' + id)).status).toBe(410);
+  expect((await fetch(runtime.server.httpURL + src)).status).toBe(410);
+  expect((await list(runtime.server.httpURL, '?status=all'))).toMatchObject({ totalCreated: 1, activeCount: 0, deletedCount: 1 });
+  expect(await new FileDocumentPersistence(runtime.directory).load(id)).toBeUndefined();
+  expect(await readdir(join(runtime.directory, 'history')).catch(() => [])).not.toContain(documentStorageKey(id));
+  expect(await readdir(join(runtime.directory, 'images'))).not.toContain(documentStorageKey(id));
+  const retry = client(runtime.server.webSocketURL, id);
+  const rejected = new Promise<number>((resolve) => retry.on('close', ({ event }: { event: { code: number } }) => resolve(event.code)));
+  void retry.connect();
+  expect(await rejected).toBe(DOCUMENT_DELETED_CLOSE_CODE);
+  await runtime.server.destroy();
+  const restarted = await start({ dataDirectory: runtime.directory });
+  const afterRestart = client(restarted.server.webSocketURL, id);
+  const rejectedAgain = new Promise<number>((resolve) => afterRestart.on('close', ({ event }: { event: { code: number } }) => resolve(event.code)));
+  void afterRestart.connect();
+  expect(await rejectedAgain).toBe(DOCUMENT_DELETED_CLOSE_CODE);
+  expect((await list(restarted.server.httpURL)).totalCreated).toBe(1);
+  expect(await new FileDocumentPersistence(runtime.directory).load(id)).toBeUndefined();
+});
+
+it('imports legacy hashed files without inventing original IDs or creation dates', async () => {
+  const directory = await temporaryDirectory();
+  const document = new Y.Doc();
+  seedRichDocument(document, [{ text: 'Legacy data' }]);
+  const persistence = new FileDocumentPersistence(directory);
+  await persistence.store('legacy-unknown', Y.encodeStateAsUpdate(document));
+  document.destroy();
+  const runtime = await start({ dataDirectory: directory });
+  const inventory = await list(runtime.server.httpURL);
+  expect(inventory.documents[0]).toMatchObject({ docId: null, createdAt: null, storageKey: documentStorageKey('legacy-unknown') });
+  const key = inventory.documents[0].storageKey;
+  const result = await fetch(runtime.server.httpURL + '/api/admin/documents/' + key, { method: 'DELETE',
+    headers: { ...authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: key }) });
+  expect(result.status).toBe(200);
+  expect(await persistence.load('legacy-unknown')).toBeUndefined();
+});
+
+it('keeps a failed purge fenced and makes cleanup retries idempotent', async () => {
+  const runtime = await start();
+  const doc = new Y.Doc();
+  const id = crypto.randomUUID();
+  const persistence = new FileDocumentPersistence(runtime.directory);
+  await persistence.store(id, Y.encodeStateAsUpdate(doc));
+  await runtime.catalog.register(id, doc);
+  doc.destroy();
+  let fail = true;
+  const purger = new FileDocumentPurger(runtime.directory, persistence, new FileImageStore(join(runtime.directory, 'images')));
+  const service = new DocumentAdminService({ catalog: runtime.catalog, server: runtime.server,
+    versions: { retire: async (_id, task) => task() }, releaseCapacity: async () => {},
+    purge: async (key) => { if (fail) throw new Error('disk unavailable'); await purger.purge(key); },
+  });
+  expect(await service.delete(documentStorageKey(id), id)).toEqual({ deleted: true, cleanupPending: true });
+  expect(() => runtime.catalog.requireActive(id)).toThrow('document-deleted');
+  const reopened = new DocumentCatalog(runtime.directory);
+  await reopened.ready();
+  expect(() => reopened.requireActive(id)).toThrow('document-deleted');
+  expect(await persistence.load(id)).toBeDefined();
+  const capacity = new DemoDocumentCapacity(runtime.directory, 1, reopened.deletedKeys());
+  await expect(capacity.reserve('new-document')).resolves.toBeUndefined();
+  fail = false;
+  expect(await service.delete(documentStorageKey(id), id)).toEqual({ deleted: true, cleanupPending: false });
+  expect((await service.list(new URLSearchParams({ status: 'all' })))).toMatchObject({ totalCreated: 1, deletedCount: 1 });
+  expect(await persistence.load(id)).toBeUndefined();
+});
+
+it('fails closed on damaged tombstones and stops catalog writes after shutdown', async () => {
+  const directory = await temporaryDirectory();
+  await writeFile(join(directory, 'document-catalog.json'), '{"version":1,"documents":[{"storageKey":"invalid"}]}');
+  await expect(new DocumentCatalog(directory).ready()).rejects.toThrow('Invalid document catalog');
+  await rm(join(directory, 'document-catalog.json'));
+  const catalog = new DocumentCatalog(directory);
+  await catalog.ready();
+  await catalog.close();
+  const document = new Y.Doc();
+  await catalog.register('late-store-callback', document);
+  document.destroy();
+  expect(await readFile(join(directory, 'document-catalog.json')).catch(() => null)).toBeNull();
+});
+
+it('waits for an in-flight save and prevents a later debounced save from recreating files', async () => {
+  const directory = await temporaryDirectory();
+  let release!: () => void;
+  let entered!: () => void;
+  const enteredPromise = new Promise<void>((resolve) => { entered = resolve; });
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  class DelayedPersistence extends FileDocumentPersistence {
+    override async store(name: string, state: Uint8Array, generation?: number) {
+      entered();
+      await gate;
+      await super.store(name, state, generation);
+    }
+  }
+  const persistence = new DelayedPersistence(directory);
+  const versions = new VersionHistoryService(persistence, new FileHistoryStore(join(directory, 'history')));
+  const images = new FileImageStore(join(directory, 'images'));
+  const purger = new FileDocumentPurger(directory, persistence, images);
+  const document = new Y.Doc();
+  cleanup.push(() => document.destroy());
+  const id = crypto.randomUUID();
+  await versions.load(id, document);
+  seedRichDocument(document, [{ text: 'In-flight state' }]);
+  const saving = versions.save(id, document);
+  await enteredPromise;
+  let purged = false;
+  const retiring = versions.retire(id, async () => { await purger.purge(documentStorageKey(id)); purged = true; });
+  expect(purged).toBe(false);
+  release();
+  await saving;
+  await retiring;
+  expect(await versions.save(id, document)).toBe(0);
+  expect(await persistence.load(id)).toBeUndefined();
+  expect(await readFile(join(directory, 'history', documentStorageKey(id), 'index.json')).catch(() => null)).toBeNull();
+});

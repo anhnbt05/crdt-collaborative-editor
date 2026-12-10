@@ -14,6 +14,11 @@ function inline(node: Node): string {
 
 function block(node: Node, depth = 0): string {
   const content = node.content ?? [];
+  if (node.type === 'image') {
+    const alt = String(node.attrs?.alt ?? '').replace(/([\\\[\]])/g, '\\$1');
+    const src = String(node.attrs?.src ?? '');
+    return `![${alt}](${typeof window !== 'undefined' ? new URL(src, window.location.origin).href : src})`;
+  }
   if (node.type === 'heading') return `${'#'.repeat(Number(node.attrs?.level ?? 1))} ${content.map(inline).join('')}`;
   if (node.type === 'paragraph') return content.map(inline).join('');
   if (node.type === 'horizontalRule') return '---';

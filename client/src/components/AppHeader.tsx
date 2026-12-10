@@ -5,13 +5,13 @@ import AppVersion from './AppVersion';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
 import { useDismissiblePopover } from '../hooks/useDismissiblePopover';
 import DocumentActions from './DocumentActions';
-import { getDocumentTitle } from '../utils/documentName';
 
 interface AppHeaderProps {
   userName: string;
   docName: string;
+  docTitle: string;
   onRenameUser: (nextName: string) => void;
-  onSwitchDoc: (nextDoc: string) => void;
+  onSwitchDoc: (nextDoc: string, title?: string) => void;
   onGoHome: () => void;
   onCopyShareUrl: () => string;
   appUpdate: ReturnType<typeof useAppUpdate>;
@@ -20,6 +20,7 @@ interface AppHeaderProps {
 export default function AppHeader({
   userName,
   docName,
+  docTitle,
   onRenameUser,
   onSwitchDoc,
   onGoHome,
@@ -27,7 +28,6 @@ export default function AppHeader({
   appUpdate,
 }: AppHeaderProps) {
   const { open: editingDoc, setOpen: setEditingDoc, closePopover: closeDocEditor, containerRef: docContainerRef, popoverRef: docPopoverRef } = useDismissiblePopover();
-  const docTitle = getDocumentTitle(docName);
 
   const [editingUser, setEditingUser] = useState(false);
   const [draftUser, setDraftUser] = useState(userName);
@@ -117,8 +117,8 @@ export default function AppHeader({
             {editingDoc && (
               <div id="document-actions" className="release-popover document-popover" ref={docPopoverRef}>
                 <p className="document-current-title">{docTitle}</p>
-                <DocumentActions docName={docName} initialMode="open" onOpen={(name) => {
-                  onSwitchDoc(name);
+                <DocumentActions docName={docName} initialMode="open" onOpen={(id, title) => {
+                  onSwitchDoc(id, title);
                   closeDocEditor();
                 }} />
                 <button type="button" className="document-home-btn" onClick={() => {

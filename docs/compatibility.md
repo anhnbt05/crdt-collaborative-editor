@@ -3,31 +3,31 @@
 The release and build values in the application version panel serve display and diagnostics only. Two different builds can collaborate when they support the same protocol and schema contract. The current contract in `shared/compatibility.ts` is:
 
 ```json
-{ "protocolVersion": 2, "schemaVersion": 1 }
+{ "protocolVersion": 2, "schemaVersion": 2 }
 ```
 
-Protocol 2 adds restore-generation guards to the Hocuspocus and Yjs protocol. Schema 1 remains the current Tiptap schema, formatting, font and map structure. There is no content migration or support for schema 2.
+Protocol 2 adds restore-generation guards to Hocuspocus and Yjs. Schema 2 extends schema 1 with image nodes (`image`, with `src` and `alt`). Display titles live in `documentSettings.title`; collaboration keys are independent document IDs. Schema 1 trees are valid schema 2 trees without rewriting Yjs content.
 
 ## Server checks
 
-The client must send `protocolVersion=2&schemaVersion=1&restoreGeneration=<known generation>` in the WebSocket query parameters. The restore generation is a non-negative safe integer in canonical decimal form. The client may send `restoreGeneration=new` only with a new, empty local Y.Doc. After confirmation, the client must store the server-issued generation and reuse it when it reconnects. Do not assign a new generation to hydrated content. The server must not infer a baseline from missing or invalid metadata. It checks the contract and generation before loading a document, before every incoming message and before every outgoing message, including for an open session.
+The client must send `protocolVersion=2&schemaVersion=2&restoreGeneration=<known generation>` in the WebSocket query parameters. The restore generation is a non-negative safe integer in canonical decimal form. The client may send `restoreGeneration=new` only with a new, empty local Y.Doc. After confirmation, the client must store the server-issued generation and reuse it when it reconnects. Do not assign a new generation to hydrated content. The server must not infer a baseline from missing or invalid metadata. It checks the contract and generation before loading a document, before every incoming message and before every outgoing message, including for an open session.
 
 The server accepts a connection with a stateless message:
 
 ```json
-{ "type": "compatibility", "contract": { "protocolVersion": 2, "schemaVersion": 1 }, "restoreGeneration": 0 }
+{ "type": "compatibility", "contract": { "protocolVersion": 2, "schemaVersion": 2 }, "restoreGeneration": 0 }
 ```
 
 A rejected connection closes with code `4409`. Stable reasons include `missing-or-invalid-contract` and `incompatible-contract`. Invalid document metadata also blocks access, and the server does not repair it with the baseline. A client that declares correct metadata is not authenticated. Authentication and authorization are tracked in issue #12.
 
-The server stores the document contract in `<sha256(document-name)>.contract.json` beside the `.yjs` file. A client cannot change this contract through a CRDT map. Data created before the restore mechanism has the immutable 1/1 baseline. The server upgrades a 1/1 sidecar, or a document without a sidecar, to 2/1. It accepts 1/1 historical snapshots under protocol 2 because their content schema is still 1. It does not automatically upgrade other contracts. New snapshots record contract 2/1 explicitly.
+The server stores the document contract in `<sha256(document-ID)>.contract.json` beside the `.yjs` file. A client cannot change this contract through a CRDT map. The server upgrades sidecars 1/1, 2/1, or missing sidecars to 2/2. Historical snapshots 1/1 and 2/1 remain valid because their schema 1 trees are a subset of schema 2. Other contracts are not upgraded automatically. New snapshots record 2/2. Clients using schema 1 are rejected before receiving image nodes they cannot preserve.
 
 The server reads an old raw `.yjs` file at generation 0. When it saves, it atomically writes a file with the header `CRDT-STATE-1\n` and JSON `{restoreGeneration, update}` where `update` is base64-encoded Yjs state. The generation and content change in one rename, which prevents a new generation from being stored with old content or the reverse. Tools that read the file directly must use `FileDocumentPersistence.load/loadRecord` and must not pass the envelope to `Y.applyUpdate`.
 
 `GET /api/history/preview?doc=demo&id=snapshot-id` also returns a `precondition` tied to the live state when the preview opens. `POST /api/history/restore` requires that marker and the `contract` in the JSON body:
 
 ```json
-{ "docName": "demo", "id": "snapshot-id", "userId": "alice", "contract": { "protocolVersion": 2, "schemaVersion": 1 }, "precondition": "token-from-preview" }
+{ "docName": "demo", "id": "snapshot-id", "userId": "alice", "contract": { "protocolVersion": 2, "schemaVersion": 2 }, "precondition": "token-from-preview" }
 ```
 
 An incompatible caller or snapshot receives HTTP `409`, for example `{ "ok": false, "error": "incompatible-contract" }`, before any content changes. The check also applies when the document is not loaded. See [restore safety](restore-safety.md) for conflicts, save failures and sessions around a restore boundary.
@@ -35,6 +35,8 @@ An incompatible caller or snapshot receives HTTP `409`, for example `{ "ok": fal
 ## Browser drafts
 
 The IndexedDB registry `crdt-editor-draft-registry` and store `documents` record the document name, active database, contract, known `restoreGeneration`, confirmation or quarantine state, and retained backups. Each draft uses the namespace `crdt-editor-document:<UUID>`. The application reads an old database named after the document with plain Yjs for backup. It does not attach content with an unknown schema or restore generation to Tiptap or import that content automatically into the shared document.
+
+The only additional local migration is 2/1 to 2/2: keep the same database, raw Yjs content, verification and restore generation, and update only contract metadata. Quarantined drafts, unknown schemas and protocol 1 drafts are never promoted. An older application cannot attach a 2/2 draft to its editor.
 
 The first open requires a connection and compatibility confirmation before the application attaches the editor. A draft confirmed with the same contract can open offline. The server checks it again on reconnect. Hocuspocus BroadcastChannel is disabled so tabs cannot pass content around the server-side checks.
 
@@ -57,9 +59,11 @@ Y.applyUpdate(document, Buffer.from(backup.update, 'base64'));
 
 There is no backup import UI. Import data into a document only after you verify the contract and decide how to handle the content. Do not pass an update with an unknown schema directly into a collaboration session. A backup file contains document content and must be handled as source data.
 
+Operator deletion closes clients with code `4411` and permanently fences that document ID. Local drafts are quarantined with a deleted-document reason and remain available as raw backups. The new client cannot open a server copy under a deleted ID. See [operator administration](admin.md) for durable tombstones, cleanup and recovery limits.
+
 ## Deployment and limits
 
-- Deploy the protocol 2 server and client together. The new server rejects protocol 1 clients from #8 and clients that omit metadata. Users must load the new application. Open sessions disconnect when the server restarts and the server checks them again before synchronization. Do not clear IndexedDB. The application keeps old local copies quarantined for backup and does not assign them generation 0 or the current generation automatically. Keep old PWA assets until users choose to update.
+- Deploy the 2/2 server and client together. The new server rejects schema 1 clients, protocol 1 clients and clients that omit metadata. Users must load the new application. Open sessions disconnect when the server restarts and the server checks them again before synchronization. Do not clear IndexedDB. The application keeps old local copies quarantined for backup and does not assign them generation 0 or the current generation automatically. Keep old PWA assets until users choose to update. Do not roll back to a schema 1 application once documents contain images.
 - PWA updates remain user controlled. Reload only after the application saves the draft and quarantine metadata. A save failure leaves the page in place. When no update is ready or the network is unavailable, the UI explains the state and still offers backup. Updating the application does not mean the client is synchronized with the server.
 - The server caches sidecars in one process. `DocumentContracts.set()` is an internal integration point for operators and tests, not a migration API. An external file change requires a server restart. Concurrent contract changes from multiple processes are not supported. Do not increase the schema number and assume the content has been migrated.
 - A real schema change requires a separate migration specification, backup plan and deployment order. No automatic conversion or lossless downgrade between schemas is guaranteed.

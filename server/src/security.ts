@@ -148,16 +148,19 @@ export class DemoDocumentCapacity {
   constructor(
     directory: string,
     private readonly limit: number,
+    excluded: Promise<Set<string>> = Promise.resolve(new Set()),
   ) {
-    this.rooms = readdir(directory).then(
-      (files) =>
-        new Set(files.filter((file) => /^[a-f0-9]{64}\.yjs$/.test(file)).map((file) => file.slice(0, -4))),
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return new Set<string>();
-        throw error;
-      },
+    this.rooms = Promise.all([readdir(directory).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }), excluded]).then(
+      ([files, excludedKeys]) => new Set(files.filter((file) => /^[a-f0-9]{64}\.yjs$/.test(file))
+        .map((file) => file.slice(0, -4)).filter((key) => !excludedKeys.has(key))),
     );
+    void this.rooms.catch(() => {});
   }
+
+  async releaseStorageKey(storageKey: string): Promise<void> { (await this.rooms).delete(storageKey); }
 
   async reserve(name: string): Promise<void> {
     const rooms = await this.rooms;
@@ -168,38 +171,35 @@ export class DemoDocumentCapacity {
   }
 }
 
-/** Reject malformed or oversized bodies before any state-changing operation. */
-export function readJsonBody(request: IncomingMessage): Promise<Record<string, unknown>> {
-  if (
-    request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json' ||
-    request.headers['content-encoding']
-  ) {
-    throw new RequestError(415, 'json-content-type-required');
-  }
-  const limit = 64 * 1024;
-  if (Number(request.headers['content-length']) > limit) throw new RequestError(413, 'body-too-large');
+/** Bound memory for JSON and binary request bodies, including chunked uploads. */
+export function readRequestBody(request: IncomingMessage, limit: number, tooLargeReason = 'body-too-large'): Promise<Buffer> {
+  if (Number(request.headers['content-length']) > limit) throw new RequestError(413, tooLargeReason);
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     request.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > limit) {
-        reject(new RequestError(413, 'body-too-large'));
-        return;
-      }
+      if (size > limit) { reject(new RequestError(413, tooLargeReason)); return; }
       chunks.push(chunk);
     });
     request.on('error', reject);
     request.on('aborted', () => reject(new RequestError(400, 'request-aborted')));
-    request.on('end', () => {
-      if (size > limit) return;
-      try {
-        const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error();
-        resolve(body as Record<string, unknown>);
-      } catch {
-        reject(new RequestError(400, 'invalid-json-body'));
-      }
-    });
+    request.on('end', () => { if (size <= limit) resolve(Buffer.concat(chunks)); });
   });
+}
+
+/** Reject malformed or oversized JSON before any state-changing operation. */
+export async function readJsonBody(request: IncomingMessage): Promise<Record<string, unknown>> {
+  if (
+    request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json' ||
+    request.headers['content-encoding']
+  ) throw new RequestError(415, 'json-content-type-required');
+  const bytes = await readRequestBody(request, 64 * 1024);
+  try {
+    const body: unknown = JSON.parse(bytes.toString('utf8'));
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error();
+    return body as Record<string, unknown>;
+  } catch {
+    throw new RequestError(400, 'invalid-json-body');
+  }
 }

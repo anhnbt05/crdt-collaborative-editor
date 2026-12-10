@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { readStorage, writeStorage } from '../utils/storage';
+import { getDocumentTitle } from '../utils/documentName';
 
 const USER_STORAGE_KEY = 'crdt-editor:user';
 const USER_ID_STORAGE_KEY = 'crdt-editor:user-id';
@@ -36,10 +37,22 @@ export function useSessionParams() {
   const [userId] = useState(readUserId);
   const [userName, setUserName] = useState<string>(readInitialUser);
   const [docName, setDocName] = useState<string>(readInitialDoc);
+  const [docTitle, setDocTitle] = useState(() => getDocumentTitle(readInitialDoc()));
+  const [initialTitle, setInitialTitle] = useState<string>();
+
+  useEffect(() => {
+    // Accept old incoming display-name links once, then keep identity local.
+    writeStorage(USER_STORAGE_KEY, userName);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('user');
+    window.history.replaceState({}, '', url.toString());
+  }, [userName]);
 
   useEffect(() => {
     const syncFromHistory = () => {
       setDocName(readInitialDoc());
+      setDocTitle(getDocumentTitle(readInitialDoc()));
+      setInitialTitle(undefined);
       const user = new URLSearchParams(window.location.search).get('user')?.trim();
       if (user) setUserName(user);
     };
@@ -56,27 +69,27 @@ export function useSessionParams() {
       writeStorage(USER_STORAGE_KEY, trimmed);
 
       const url = new URL(window.location.href);
-      url.searchParams.set('user', trimmed);
+      url.searchParams.delete('user');
       window.history.replaceState({}, '', url.toString());
     },
     [userName],
   );
 
   const switchDoc = useCallback(
-    (nextDoc: string) => {
+    (nextDoc: string, title?: string) => {
       const trimmed = nextDoc.trim();
       if (trimmed === docName) return;
 
       const url = new URL(window.location.href);
       if (trimmed) url.searchParams.set('doc', trimmed);
       else url.searchParams.delete('doc');
-      if (!url.searchParams.get('user')) {
-        url.searchParams.set('user', userName);
-      }
+      url.searchParams.delete('user');
       window.history.pushState({}, '', url.toString());
       setDocName(trimmed);
+      setDocTitle(title || getDocumentTitle(trimmed));
+      setInitialTitle(title);
     },
-    [docName, userName],
+    [docName],
   );
 
   const buildShareUrl = useCallback(() => {
@@ -90,6 +103,9 @@ export function useSessionParams() {
     userId,
     userName,
     docName,
+    docTitle,
+    initialTitle,
+    setDocTitle,
     renameUser,
     switchDoc,
     buildShareUrl,

@@ -1,32 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
-import * as Y from 'yjs';
+import { useCallback } from 'react';
+import type * as Y from 'yjs';
 import { DEFAULT_FONT, EditorFontId, resolveEditorFontId } from '../document/fonts';
-
-const SETTINGS_MAP = 'documentSettings';
-const FONT_KEY = 'fontFamily';
+import { useDocumentSetting } from './useDocumentSetting';
 
 export function useDocumentFont(document: Y.Doc | null) {
-  const [fontId, setFontId] = useState<EditorFontId>(DEFAULT_FONT);
-
-  useEffect(() => {
-    if (!document) return;
-    const settings = document.getMap<string>(SETTINGS_MAP);
-    const onChange = () => setFontId(resolveEditorFontId(settings.get(FONT_KEY)));
-    onChange();
-    settings.observe(onChange);
-    return () => settings.unobserve(onChange);
-  }, [document]);
+  const [storedFont, setFont] = useDocumentSetting(document, 'fontFamily');
+  const fontId = resolveEditorFontId(storedFont);
 
   const setDocumentFont = useCallback((next: EditorFontId) => {
-    if (!document) return;
-    const settings = document.getMap<string>(SETTINGS_MAP);
-    const current = settings.get(FONT_KEY);
-    if (next === DEFAULT_FONT) {
-      if (current !== undefined) settings.delete(FONT_KEY);
-    } else if (current !== next) {
-      settings.set(FONT_KEY, next);
-    }
-  }, [document]);
+    setFont(next === DEFAULT_FONT ? undefined : next);
+  }, [setFont]);
 
   return { fontId, setDocumentFont };
 }

@@ -73,6 +73,8 @@ export default defineConfig(({ command }) => {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return undefined;
+            // Keep the home page's React runtime independent of the lazy editor chunks.
+            if (/\/node_modules\/(react|react-dom|scheduler|use-sync-external-store)\//.test(id)) return 'react-vendor';
             if (id.includes('/@tiptap/') || id.includes('/prosemirror-')) return 'tiptap-vendor';
             if (
               id.includes('/@hocuspocus/') ||

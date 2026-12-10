@@ -8,6 +8,7 @@ import { DEFAULT_FONT_ID, documentFontId } from './documentSettings';
 import { BASELINE_CONTRACT, CURRENT_CONTRACT, CollaborationContract, readContract, requireContract, upgradeStoredContract, RestoreGenerationError } from '../../shared/compatibility';
 import type { ComparisonSource, HistoryComparison } from '../../shared/historyComparison';
 import { compareHistoryContent, HistoryComparisonError } from './historyComparison';
+import { DocumentDeletedError } from '../../shared/documentAdmin';
 
 export class RestoreConflict extends Error {
   constructor(readonly reason: string) { super(reason); }
@@ -24,6 +25,7 @@ export class VersionHistoryService {
   private readonly checkpoints = new Map<string, { hash: string; token: string }>();
   private readonly generations = new Map<string, number>();
   private readonly restoring = new Map<string, Promise<void>>();
+  private readonly retired = new Set<string>();
 
   async ready(name: string): Promise<void> { await this.restoring.get(name); }
 
@@ -76,6 +78,7 @@ export class VersionHistoryService {
   }
 
   async load(name: string, document: Y.Doc): Promise<void> {
+    if (this.retired.has(name)) throw new DocumentDeletedError();
     await this.ready(name);
     const stored = await this.persistence.loadRecord(name);
     if (stored) Y.applyUpdate(document, stored.update);
@@ -99,6 +102,8 @@ export class VersionHistoryService {
 
   async save(name: string, document: Y.Doc): Promise<number> {
     return this.serialize(name, async () => {
+      if (this.retired.has(name)) return 0;
+      this.contractFor(name);
       const generation = await this.generation(name);
       const state = Y.encodeStateAsUpdate(document);
       const hash = contentHash(document);
@@ -117,6 +122,18 @@ export class VersionHistoryService {
         throw error;
       }
       return state.byteLength;
+    });
+  }
+
+  /** Fence queued saves/restores and wait for an already-running write before purging files. */
+  async retire(name: string, purge: () => Promise<void>): Promise<void> {
+    this.retired.add(name);
+    await this.serialize(name, async () => {
+      await purge();
+      this.observedHashes.delete(name);
+      this.pendingAuthors.delete(name);
+      this.checkpoints.delete(name);
+      this.generations.delete(name);
     });
   }
 
@@ -143,11 +160,15 @@ export class VersionHistoryService {
   }
 
   async updateMetadata(name: string, id: string, input: Record<string, unknown>) {
-    const result = await this.history.updateMetadata(name, id, input);
-    return {
-      ...result,
-      entry: result.entry ? { id: result.entry.id, name: result.entry.name, pinned: result.entry.pinned, metadataVersion: result.entry.metadataVersion } : null,
-    };
+    return this.serialize(name, async () => {
+      if (this.retired.has(name)) throw new DocumentDeletedError();
+      this.contractFor(name);
+      const result = await this.history.updateMetadata(name, id, input);
+      return {
+        ...result,
+        entry: result.entry ? { id: result.entry.id, name: result.entry.name, pinned: result.entry.pinned, metadataVersion: result.entry.metadataVersion } : null,
+      };
+    });
   }
 
   async preview(name: string, id: string, activeDocument?: Y.Doc): Promise<{ found: boolean; html?: string; fontId?: string; precondition?: string }> {
@@ -227,6 +248,7 @@ export class VersionHistoryService {
 
   async restore(name: string, id: string, document: Y.Doc | undefined, userId: string, clientContract: CollaborationContract | null, precondition?: unknown): Promise<number | undefined> {
     return this.serialize(name, async () => {
+      if (this.retired.has(name)) throw new DocumentDeletedError();
       requireContract(clientContract, this.contractFor(name));
       const entry = (await this.history.list(name)).find((item) => item.id === id);
       const snapshotContract = readContract(entry?.contract ?? BASELINE_CONTRACT);

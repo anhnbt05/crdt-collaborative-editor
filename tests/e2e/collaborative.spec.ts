@@ -234,7 +234,7 @@ test.describe('Collaborative Editing E2E', () => {
     await page.getByRole('textbox', { name: 'Tên tài liệu mới', exact: true }).fill('Kế hoạch nhóm');
     await page.getByRole('button', { name: 'Tạo tài liệu', exact: true }).click();
     const created = new URL(page.url()).searchParams.get('doc');
-    expect(created).toMatch(/^Kế hoạch nhóm~[0-9a-f-]{36}$/);
+    expect(created).toMatch(/^[0-9a-f-]{36}$/);
     await expect(page.locator('.doc-switcher-trigger')).toHaveText('Kế hoạch nhóm');
     await expect(page.locator('.tiptap-editor')).toHaveText('');
 
