@@ -131,42 +131,87 @@ test('preview, cancel, stale confirmation, explicit review and undo restore work
   await expect.poll(() => content(bob)).toBe('Bob changed after preview');
 });
 
-test('offline draft survives restore, reload, lossless backup and opening the server copy', async ({ page }) => {
-  const name = `offline-restore-${Date.now()}`;
-  await page.setViewportSize({ width: 320, height: 740 });
-  await open(page, name, 'Alice');
-  await page.locator('.tiptap-editor').fill('Original');
-  await expect.poll(async () => (await versions(name)).length).toBe(1);
-  const original = (await versions(name))[0];
-  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
-  await page.locator('.status-btn.disconnect').click();
-  await page.locator('.tiptap-editor').press('End');
-  await page.keyboard.insertText(' offline Alice');
-  expect((await restore(name, original.id)).ok).toBe(true);
-  await page.locator('.status-btn.reconnect').click();
-  await expect(page.getByRole('heading', { name: 'Tài liệu đã được khôi phục' })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Bản nháp cần được giữ riêng' })).toBeVisible();
-  await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
-  const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
-  expect(backup.docName).toBe(name);
-  expect(backup.restoreGeneration).toBe(0);
-  const recovered = new Y.Doc();
-  Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
-  expect(recovered.getXmlFragment('default').toString()).toContain('Original offline Alice');
-  recovered.destroy();
-  await page.getByRole('button', { name: 'Mở bản trên máy chủ', exact: true }).focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.tiptap-editor')).toHaveText('Original');
-  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
-  await page.reload();
-  await expect(page.locator('.tiptap-editor')).toHaveText('Original');
-  await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true })).toBeVisible();
-  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
-  expect(runtime.server.documents.get(name)!.getXmlFragment('default').toString()).not.toContain('offline Alice');
-});
+for (const resume of ['reconnect', 'reload'] as const) {
+  test(`Alice's offline draft stays separate after Bob restores and Alice ${resume}s`, async ({ page, browser }) => {
+    const name = `offline-restore-${resume}-${Date.now()}`;
+    // Separate devices must not share the draft registry or IndexedDB namespaces.
+    const bobContext = await browser.newContext();
+    try {
+      await useCollaborationServer(bobContext, runtime.server.webSocketURL);
+      await bobContext.route(url => /^\/api\/history(?:\/|$)/.test(url.pathname), async (route) => {
+        const target = new URL(route.request().url());
+        const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });
+        await route.fulfill({ response });
+      });
+      const bob = await bobContext.newPage();
+      await page.setViewportSize({ width: 320, height: 740 });
+      await open(page, name, 'Alice');
+      await bob.goto(new URL(`/?doc=${name}&user=Bob`, page.url()).href);
+      await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
+      await page.locator('.tiptap-editor').fill('Original');
+      await expect.poll(async () => (await versions(name)).length).toBe(1);
+      const original = (await versions(name))[0];
+      await expect.poll(() => content(bob)).toBe('Original');
+      await bob.locator('.tiptap-editor').fill('Live before restore');
+      await expect.poll(() => content(page)).toBe('Live before restore');
+      await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+      await page.locator('.status-btn.disconnect').click();
+      await page.locator('.tiptap-editor').press('End');
+      await page.keyboard.insertText(' offline Alice');
+      await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
+      await bob.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
+      const panel = bob.getByRole('dialog', { name: 'Lịch sử phiên bản', exact: true });
+      await selectHistoryVersion(panel, original.id);
+      await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
+      await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+      await bob.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
+      await expect.poll(() => content(bob)).toBe('Original');
+      await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
+      await expect.poll(() => content(page)).toBe('Live before restore offline Alice');
+      if (resume === 'reload') await page.reload();
+      else await page.locator('.status-btn.reconnect').click();
+      await expect(page.getByRole('heading', { name: 'Tài liệu đã được khôi phục' })).toBeVisible();
+      await expect(page.locator('.tiptap-editor')).toHaveCount(0);
+      await expect.poll(() => content(bob)).toBe('Original');
+      const persisted = await new FileDocumentPersistence(directory).loadRecord(name);
+      expect(persisted?.restoreGeneration).toBe(1);
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Bản nháp cần được giữ riêng' })).toBeVisible();
+      await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
+      const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
+      expect(backup.docName).toBe(name);
+      expect(backup.restoreGeneration).toBe(0);
+      const recovered = new Y.Doc();
+      Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
+      expect(recovered.getXmlFragment('default').toString()).toContain('Live before restore offline Alice');
+      recovered.destroy();
+      await bob.locator('.tiptap-editor').press('End');
+      await bob.keyboard.insertText(' Bob continues');
+      await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
+      await page.getByRole('button', { name: 'Mở bản trên máy chủ', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => content(page)).toBe('Original Bob continues');
+      await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+      await page.reload();
+      await expect.poll(() => content(page)).toBe('Original Bob continues');
+      await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true })).toBeVisible();
+      await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
+      const retainedDownload = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
+      const retainedBackup = JSON.parse(await readFile((await (await retainedDownload).path())!, 'utf8'));
+      expect(retainedBackup).toEqual(backup);
+      const serverCopy = new Y.Doc();
+      try {
+        Y.applyUpdate(serverCopy, (await new FileDocumentPersistence(directory).load(name))!);
+        expect(serverCopy.getXmlFragment('default').toString()).toBe(runtime.server.documents.get(name)!.getXmlFragment('default').toString());
+        expect(serverCopy.getXmlFragment('default').toString()).not.toContain('offline Alice');
+        expect(serverCopy.getXmlFragment('default').toString()).not.toContain('Live before restore');
+      } finally { serverCopy.destroy(); }
+    } finally { await bobContext.close(); }
+  });
+}
 
 test('an unacknowledged online edit is kept separately at the restore boundary', async ({ page }) => {
   const name = `pending-restore-${Date.now()}`;
