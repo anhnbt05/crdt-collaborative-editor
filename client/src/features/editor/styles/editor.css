@@ -100,7 +100,7 @@
   border-left: 1px solid var(--border-subtle);
 }
 
-.toolbar-more-trigger,
+.toolbar .toolbar-more-trigger,
 .toolbar-utility-label {
   display: none;
 }
@@ -913,7 +913,7 @@
     padding-right: 10px;
   }
 
-  .toolbar-more-trigger {
+  .toolbar .toolbar-more-trigger {
     display: inline-flex;
   }
 
