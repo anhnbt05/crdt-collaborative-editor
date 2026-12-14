@@ -193,10 +193,7 @@ function EditorWorkspace({
     isSynced,
     hasPendingLocalChanges,
     localSaveStatus,
-    isSyncPaused,
     userColor,
-    disconnect,
-    reconnect,
   } = collaboration;
   const { fontId, setDocumentFont } = useDocumentFont(ydoc);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -297,13 +294,10 @@ function EditorWorkspace({
         isSynced={isSynced}
         hasPendingLocalChanges={hasPendingLocalChanges}
         localSaveStatus={localSaveStatus}
-        isSyncPaused={isSyncPaused}
         isBrowserOnline={isBrowserOnline}
         userName={userName}
         userColor={userColor}
         stats={stats}
-        onDisconnect={disconnect}
-        onReconnect={reconnect}
       />
     </div>
   );
