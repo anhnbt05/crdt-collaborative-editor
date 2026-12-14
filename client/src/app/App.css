@@ -803,6 +803,14 @@ select:focus-visible {
   }
 }
 
+@media (max-width: 1120px) {
+  .doc-switcher-trigger,
+  .user-pill,
+  .header-action-btn {
+    min-height: 40px;
+  }
+}
+
 @media (max-width: 768px) {
   .app-header {
     padding: 0 12px;
@@ -863,7 +871,7 @@ select:focus-visible {
   }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 480px) {
   .user-pill {
     width: 40px;
     min-width: 40px;
@@ -911,11 +919,6 @@ select:focus-visible {
 
   .doc-switcher-trigger {
     max-width: 120px;
-    font-size: 12px;
-  }
-
-  .user-pill {
-    max-width: 94px;
     font-size: 12px;
   }
 
