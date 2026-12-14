@@ -44,11 +44,17 @@ function escapeHtml(value: string): string {
   );
 }
 
-function renderText(node: Y.XmlText): string {
+export function renderText(node: Y.XmlText, from = 0, to = Infinity): string {
+  let offset = 0;
   return node
     .toDelta()
     .map((part: { insert: unknown; attributes?: Record<string, unknown> }) => {
-      let html = escapeHtml(String(part.insert));
+      const text = String(part.insert);
+      const start = Math.max(0, from - offset);
+      const end = Math.min(text.length, to - offset);
+      offset += text.length;
+      if (end <= start) return '';
+      let html = escapeHtml(text.slice(start, end));
       const marks = part.attributes ?? {};
       for (const [mark, tag] of [
         ['code', 'code'],

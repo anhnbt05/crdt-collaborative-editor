@@ -1,5 +1,6 @@
 import * as Y from 'yjs';
 import { renderNode } from './historyContent';
+import { compareTextBlocks, markComparison } from './historyTextComparison';
 
 type HistoryNode = Y.XmlElement | Y.XmlText | Y.XmlHook;
 
@@ -54,7 +55,10 @@ export function compareHistoryContent(from: Uint8Array, to: Uint8Array): { html:
           .map((child) => changed(child, kind))
           .join(''),
       );
-    return `<div class="comparison-block" data-change="${kind}"><span class="comparison-label">${kind === 'added' ? '+ Đã thêm' : '− Đã xóa'}</span>${renderNode(node)}</div>`;
+    if (node instanceof Y.XmlText) return markComparison(renderNode(node), kind);
+    if (node instanceof Y.XmlElement && ['paragraph', 'heading', 'codeBlock'].includes(node.nodeName))
+      return renderNode(node, markComparison(node.toArray().map((child) => renderNode(child)).join(''), kind));
+    return `<div class="comparison-block" data-change="${kind}">${renderNode(node)}</div>`;
   };
   const diff = (left: HistoryNode[], right: HistoryNode[]): string => {
     const leftKeys = left.map((node) => JSON.stringify(blockContent(node)));
@@ -121,8 +125,14 @@ export function compareHistoryContent(from: Uint8Array, to: Uint8Array): { html:
           ) {
             html += renderNode(next, diff(old.toArray(), next.toArray()));
           } else {
-            if (old) html += changed(old, 'removed');
-            if (next) html += changed(next, 'added');
+            const inline = old && next ? compareTextBlocks(old, next) : null;
+            if (inline !== null) {
+              hasChanges = true;
+              html += inline;
+            } else {
+              if (old) html += changed(old, 'removed');
+              if (next) html += changed(next, 'added');
+            }
           }
         }
       }

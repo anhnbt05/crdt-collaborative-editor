@@ -37,7 +37,7 @@ A **Historical snapshot** or **Live comparison capture** selected as the From or
 _Avoid_: Old version or new version when the comparison direction is unclear.
 
 **Content comparison**:
-The display of content blocks added or removed from the From **Comparison source** to the To **Comparison source**. It does not change the **Live state**.
+The display of content added or removed from the From **Comparison source** to the To **Comparison source**, highlighting changed words within compatible text blocks. It does not change the **Live state**.
 _Avoid_: Restore, author-level edit tracking.
 
 **Restore**:

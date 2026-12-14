@@ -2,7 +2,8 @@ import type { Doc } from 'yjs';
 import { yjsHistoryDocuments } from '../../server/src/infrastructure/collaboration/yjsHistoryDocuments';
 import { useCollaborationServer } from './helpers/collaboration';
 import { selectHistoryVersion } from './helpers/history';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { THEMES } from '../../client/src/shared/theme/themes';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,7 +47,7 @@ async function versions(name: string) {
   const response = await fetch(`${runtime.server.httpURL}/api/history?${new URLSearchParams({ doc: name })}`);
   return await response.json() as HistoryEntry[];
 }
-async function showHistory(page: Page) {
+async function showHistory(page: Page, originalText = 'Original') {
   const more = page.getByRole('button', { name: 'Công cụ khác', exact: true });
   if (await more.isVisible()) await more.click();
   await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
@@ -54,20 +55,44 @@ async function showHistory(page: Page) {
   const name = new URL(page.url()).searchParams.get('doc')!;
   const original = (await versions(name)).at(-1)!;
   await selectHistoryVersion(panel, original.id);
-  await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
+  await expect(panel.frameLocator('iframe').locator('body')).toHaveText(originalText);
   return panel;
 }
-async function seed(page: Page, name: string) {
+async function seed(page: Page, name: string, originalText = 'Original', liveText = 'Live before compare') {
   const document = new Y.Doc();
   try {
-    seedRichDocument(document, [{ text: 'Original' }]);
+    seedRichDocument(document, [{ text: originalText }]);
     await seedService.save(name, document);
   } finally { document.destroy(); }
   await open(page, name);
-  await expect(page.locator('.tiptap-editor')).toHaveText('Original');
-  await page.locator('.tiptap-editor').fill('Live before compare');
+  await expect(page.locator('.tiptap-editor')).toHaveText(originalText);
+  await page.locator('.tiptap-editor').fill(liveText);
   await expect.poll(async () => (await versions(name)).length).toBe(2);
   return (await versions(name)).at(-1)!.id;
+}
+
+async function expectReadableChanges(body: Locator) {
+  const contrasts = await body.locator('[data-change]').evaluateAll((changes) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d')!;
+    const luminance = (color: string) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      const channels = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        .map((channel) => channel / 255)
+        .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    };
+    return changes.map((change) => {
+      const style = getComputedStyle(change);
+      const foreground = luminance(style.color);
+      const background = luminance(style.backgroundColor);
+      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    });
+  });
+  expect(contrasts.length).toBeGreaterThan(0);
+  for (const contrast of contrasts) expect(contrast).toBeGreaterThanOrEqual(4.5);
 }
 
 test('readonly comparison works at 320px, freezes live, ignores profiles and preserves restore conflict', async ({ page, context }) => {
@@ -83,30 +108,15 @@ test('readonly comparison works at 320px, freezes live, ignores profiles and pre
   page.on('request', (request) => { if (request.url().includes('/api/history/restore')) restoreRequests += 1; });
   await panel.getByRole('button', { name: 'So sánh phiên bản' }).focus();
   await page.keyboard.press('Enter');
-  const modal = page.getByRole('dialog', { name: 'So sánh nội dung · Chỉ đọc', exact: true });
+  const modal = page.getByRole('dialog', { name: 'So sánh nội dung', exact: true });
   const body = modal.frameLocator('iframe').locator('body');
   await expect(body).toContainText('Live before compare');
-  await expect(body).toContainText('− Đã xóa');
-  await expect(body).toContainText('+ Đã thêm');
-  const labelContrasts = await body.locator('.comparison-label').evaluateAll((labels) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1;
-    const context = canvas.getContext('2d')!;
-    const luminance = (color: string) => {
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      const channels = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
-        .map((channel) => channel / 255)
-        .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-    };
-    return labels.map((label) => {
-      const foreground = luminance(getComputedStyle(label).color);
-      const background = luminance(getComputedStyle(label.parentElement!).backgroundColor);
-      return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
-    });
-  });
-  for (const contrast of labelContrasts) expect(contrast).toBeGreaterThanOrEqual(4.5);
+  await expect(body.locator('del[data-change="removed"]')).toHaveText('Original');
+  await expect(body.locator('ins[data-change="added"]')).toHaveText('Live before compare');
+  await expect(body).not.toContainText('Đã xóa');
+  await expect(body).not.toContainText('Đã thêm');
+  await expect(body.locator('del')).toHaveCSS('text-decoration-line', 'line-through');
+  await expectReadableChanges(body);
   await expect(modal.getByRole('button', { name: 'Đóng so sánh' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(modal.getByLabel('Từ', { exact: true })).toBeFocused();
@@ -133,7 +143,7 @@ test('readonly comparison works at 320px, freezes live, ignores profiles and pre
   await expect(body).toContainText('Bob changed after capture');
   await expect(modal.getByText(/Có thay đổi mới/)).toHaveCount(0);
   await modal.getByLabel('Đến', { exact: true }).selectOption(originalId);
-  await expect(modal.getByText('Văn bản giống nhau; định dạng có thể khác.')).toBeVisible();
+  await expect(modal.getByText('Nội dung giống nhau. Định dạng có thể khác.')).toBeVisible();
   await modal.getByLabel('Từ', { exact: true }).selectOption('live');
   await expect(body.locator('[data-change="removed"]')).toContainText('Bob changed after capture');
   await expect(body.locator('[data-change="added"]')).toContainText('Original');
@@ -185,7 +195,7 @@ test('detects live changes during loading and rejects older responses after sour
   await modal.getByRole('button', { name: 'Làm mới so sánh' }).click();
   await oldReached;
   await modal.getByLabel('Đến', { exact: true }).selectOption(id);
-  await expect(modal.getByText('Văn bản giống nhau; định dạng có thể khác.')).toBeVisible();
+  await expect(modal.getByText('Nội dung giống nhau. Định dạng có thể khác.')).toBeVisible();
   releaseOld();
   await expect(modal.getByLabel('Đến', { exact: true })).toHaveValue(id);
   await expect(modal.frameLocator('iframe').locator('body')).toHaveText('Original');
@@ -209,7 +219,7 @@ test('does not use pending local text, and keeps selected sources through missin
   const modal = page.locator('.history-comparison');
   await expect(modal.getByRole('alert')).toContainText('Không tải được');
   await expect(modal.locator('iframe')).toHaveCount(0);
-  await expect(modal.getByText('Văn bản giống nhau; định dạng có thể khác.')).toHaveCount(0);
+  await expect(modal.getByText('Nội dung giống nhau. Định dạng có thể khác.')).toHaveCount(0);
   status = 404;
   await modal.getByRole('button', { name: 'Thử lại so sánh' }).click();
   await expect(modal.getByRole('alert')).toContainText('hết hạn');
@@ -280,4 +290,99 @@ test('scrolls long comparison and preview content by keyboard, traps focus and c
   await page.keyboard.press('Escape');
   await expect(preview).toBeHidden();
   await expect(panel.getByRole('button', { name: 'Xem toàn trang', exact: true })).toBeFocused();
+});
+
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 375, height: 667 },
+  { width: 390, height: 844 },
+  { width: 600, height: 800 },
+  { width: 601, height: 800 },
+  { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
+  { width: 1440, height: 900 },
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+]) {
+  test(`comparison fits and its arrow follows the sources at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const name = `compare-layout-${crypto.randomUUID()}`;
+    const original = 'Tôi thích mèo và cà phê.';
+    const id = await seed(page, name, original, 'Tôi thích chó và cà phê.');
+    const entry = (await versions(name)).find((version) => version.id === id)!;
+    await seedService.updateMetadata(name, id, {
+      metadataVersion: entry.metadataVersion, name: 'Tên phiên bản rất dài để kiểm tra hiển thị trên màn hình nhỏ '.repeat(2).slice(0, 80),
+    });
+    const panel = await showHistory(page, original);
+    await panel.getByRole('button', { name: 'So sánh phiên bản' }).click();
+    const modal = page.getByRole('dialog', { name: 'So sánh nội dung', exact: true });
+    const body = modal.frameLocator('iframe').locator('body');
+    await expect(body.locator('p')).toHaveCount(1);
+    await expect(body.locator('del')).toHaveText('mèo');
+    await expect(body.locator('ins')).toHaveText('chó');
+    await expect(modal).toBeInViewport({ ratio: 1 });
+    for (const selector of ['.history-comparison-controls', '.history-modal-body']) {
+      expect(await modal.locator(selector).evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    }
+    expect(await body.evaluate((element) => element.scrollWidth <= element.ownerDocument.documentElement.clientWidth)).toBe(true);
+    const geometry = await modal.locator('.history-comparison-sources').evaluate((element) => {
+      const from = element.querySelectorAll('select')[0].getBoundingClientRect();
+      const to = element.querySelectorAll('select')[1].getBoundingClientRect();
+      const arrow = element.querySelector('svg')!.getBoundingClientRect();
+      return {
+        from: { x: from.x, y: from.y, right: from.right, bottom: from.bottom, centerY: from.y + from.height / 2 },
+        to: { x: to.x, y: to.y, right: to.right, centerY: to.y + to.height / 2 },
+        arrow: { x: arrow.x, y: arrow.y, right: arrow.right, bottom: arrow.bottom, centerX: arrow.x + arrow.width / 2, centerY: arrow.y + arrow.height / 2 },
+        width: element.clientWidth,
+        direction: getComputedStyle(element.querySelector('svg')!).transform,
+      };
+    });
+    if (viewport.width <= 600) {
+      expect(geometry.arrow.y).toBeGreaterThan(geometry.from.bottom);
+      expect(geometry.arrow.bottom).toBeLessThan(geometry.to.y);
+      expect(Math.abs(geometry.arrow.centerX - (geometry.from.x + geometry.from.right) / 2)).toBeLessThan(1);
+      expect(geometry.direction).toBe('none');
+    } else {
+      expect(Math.abs(geometry.arrow.centerY - geometry.from.centerY)).toBeLessThan(1);
+      expect(Math.abs(geometry.arrow.centerY - geometry.to.centerY)).toBeLessThan(1);
+      expect(geometry.arrow.x).toBeGreaterThan(geometry.from.right);
+      expect(geometry.arrow.right).toBeLessThan(geometry.to.x);
+      expect(geometry.direction).toBe('matrix(0, -1, 1, 0, 0, 0)');
+    }
+    await modal.getByRole('button', { name: 'Làm mới so sánh' }).scrollIntoViewIfNeeded();
+    await expect(modal.getByRole('button', { name: 'Làm mới so sánh' })).toBeInViewport();
+    await body.scrollIntoViewIfNeeded();
+    await expect(body.locator('ins')).toBeInViewport();
+    await expect(modal.locator('#history-comparison-title')).toBeInViewport({ ratio: 1 });
+    await expect(modal.getByRole('button', { name: 'Đóng so sánh' })).toBeInViewport({ ratio: 1 });
+    expect(await modal.evaluate((element) => element.scrollTop)).toBe(0);
+    await page.screenshot({ path: test.info().outputPath('comparison-layout.png') });
+  });
+}
+
+test('changed words stay readable and use red deletion and green insertion in all themes', async ({ page }) => {
+  const name = `compare-themes-${crypto.randomUUID()}`;
+  await seed(page, name);
+  const panel = await showHistory(page);
+  for (const theme of THEMES) {
+    await page.getByRole('button', { name: 'Chọn chủ đề giao diện', exact: true }).click();
+    await page.getByRole('option').filter({ hasText: theme.label }).click();
+    await panel.getByRole('button', { name: 'So sánh phiên bản' }).click();
+    const modal = page.getByRole('dialog', { name: 'So sánh nội dung', exact: true });
+    const body = modal.frameLocator('iframe').locator('body');
+    await expect(body.locator('del')).toHaveText('Original');
+    await expect(body.locator('del')).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(body.locator('ins')).toHaveCSS('text-decoration-line', 'none');
+    const colors = await body.locator('[data-change]').evaluateAll((changes) => changes.map((change) => ({
+      kind: change.getAttribute('data-change'),
+      rgb: getComputedStyle(change).color.match(/\d+/g)!.map(Number),
+    })));
+    for (const { kind, rgb: [red, green, blue] } of colors) {
+      if (kind === 'removed') expect(red).toBeGreaterThan(Math.max(green, blue));
+      else expect(green).toBeGreaterThan(Math.max(red, blue));
+    }
+    await expectReadableChanges(body);
+    await page.screenshot({ path: test.info().outputPath(`comparison-${theme.id}.png`) });
+    await modal.getByRole('button', { name: 'Đóng so sánh' }).click();
+  }
 });

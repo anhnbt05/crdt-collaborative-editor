@@ -41,7 +41,7 @@ export default function HistoryMetadataModal({ docName, entry, onUpdated, onClos
         <div className="history-modal-title">
           <strong id="history-metadata-title">Thông tin phiên bản</strong>
           <span>
-            {formatTime(base.timestamp)} · {formatDate(base.timestamp)} · {base.id.slice(0, 8)}
+            {formatTime(base.timestamp)} ngày {formatDate(base.timestamp)} (Mã {base.id.slice(0, 8)})
           </span>
         </div>
         <ToolbarButton ref={closeRef} label="Đóng thông tin phiên bản" onClick={onClose}>
@@ -66,7 +66,7 @@ export default function HistoryMetadataModal({ docName, entry, onUpdated, onClos
             aria-describedby="history-name-limit"
           />
           <p id="history-name-limit">
-            {nameLength}/{MAX_HISTORY_NAME_LENGTH} ký tự Unicode · Để trống để bỏ tên.
+            {nameLength}/{MAX_HISTORY_NAME_LENGTH} ký tự. Để trống để bỏ tên.
           </p>
           <HistoryActionButton
             type="submit"

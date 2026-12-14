@@ -87,7 +87,7 @@ test('preview, cancel, stale confirmation, explicit review and undo restore work
   const panel = page.getByRole('dialog', { name: 'Lịch sử phiên bản', exact: true });
   await selectHistoryVersion(panel, original.id);
   await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
-  await expect(panel).toContainText('Chỉ đọc');
+  await expect(panel).toContainText('Chỉ xem');
   await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
   const modal = page.locator('.history-modal');
   await expect(modal.getByRole('button', { name: 'Hủy khôi phục' })).toBeFocused();

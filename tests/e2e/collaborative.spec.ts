@@ -747,9 +747,9 @@ test.describe('Collaborative Editing E2E', () => {
     await expect.poll(() => panel.frameLocator('iframe').locator('body')
       .evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(paperColor);
     await panel.getByRole('button', { name: 'Xem toàn trang' }).click();
-    const modal = page.getByRole('dialog', { name: /Bản xem trước · Chỉ đọc/ });
+    const modal = page.getByRole('dialog', { name: /Bản xem trước \(Chỉ xem\)/ });
     await expect(modal).toBeVisible();
-    await expect(modal.locator('.history-modal-title')).toContainText('Chỉ đọc');
+    await expect(modal.locator('.history-modal-title')).toContainText('Chỉ xem');
     await expect(modal.frameLocator('iframe').locator('body')).toContainText('Phiên bản đầu');
     await expect.poll(() => modal.frameLocator('iframe').locator('body')
       .evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(paperColor);

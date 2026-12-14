@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { compareHistoryContent } from '../../server/src/infrastructure/collaboration/historyComparison';
 import { createParagraph, seedRichDocument } from './crdt-structure';
 
-it('compares whole blocks in the requested direction without losing repeated paragraphs or Unicode', () => {
+it('compares text in the requested direction without losing repeated paragraphs or Unicode', () => {
   const from = new Y.Doc();
   const to = new Y.Doc();
   try {
@@ -13,10 +13,12 @@ it('compares whole blocks in the requested direction without losing repeated par
     expect(result.hasChanges).toBe(true);
     expect(result.html.match(/<p>Lặp<\/p>/g)).toHaveLength(2);
     expect(result.html).toContain('data-change="removed"');
-    expect(result.html).toContain('− Đã xóa');
-    expect(result.html).toContain('<p>Cũ 👩🏽‍💻</p>');
-    expect(result.html).toContain('+ Đã thêm');
-    expect(result.html).toContain('<p>Mới e\u0301 &lt;script&gt;</p>');
+    expect(result.html).toContain('<del data-change="removed">');
+    expect(result.html).toContain('👩🏽‍💻');
+    expect(result.html).toContain('<ins data-change="added">');
+    expect(result.html).toContain('e\u0301');
+    expect(result.html).toContain('&lt;script&gt;');
+    expect(result.html).not.toMatch(/Đã xóa|Đã thêm|comparison-label/);
     expect(result.html.indexOf('Cũ')).toBeLessThan(result.html.indexOf('Mới'));
     const reversed = compareHistoryContent(Y.encodeStateAsUpdate(to), Y.encodeStateAsUpdate(from));
     expect(reversed.html.indexOf('Mới')).toBeLessThan(reversed.html.indexOf('Cũ'));
@@ -81,8 +83,59 @@ it('compares empty sources and added or removed empty blocks without treating th
     expect(compareHistoryContent(from, from)).toEqual({ html: '', hasChanges: false });
     expect(compareHistoryContent(from, to)).toMatchObject({ hasChanges: true });
     expect(compareHistoryContent(to, from).html).toContain('data-change="removed"');
-    expect(compareHistoryContent(from, to).html).toContain('<p></p>');
+    expect(compareHistoryContent(from, to).html).toBe('<p><ins data-change="added"></ins></p>');
   } finally { empty.destroy(); paragraph.destroy(); }
+});
+
+it('highlights only the replaced words in one paragraph and keeps the surrounding sentence', () => {
+  const from = new Y.Doc();
+  const to = new Y.Doc();
+  try {
+    seedRichDocument(from, [{ text: 'Tôi thích mèo và cà phê.' }]);
+    seedRichDocument(to, [{ text: 'Tôi thích chó và cà phê.' }]);
+    expect(compareHistoryContent(Y.encodeStateAsUpdate(from), Y.encodeStateAsUpdate(to))).toEqual({
+      html: '<p>Tôi thích <del data-change="removed">mèo</del><ins data-change="added">chó</ins> và cà phê.</p>',
+      hasChanges: true,
+    });
+    expect(compareHistoryContent(Y.encodeStateAsUpdate(to), Y.encodeStateAsUpdate(from)).html)
+      .toContain('<del data-change="removed">chó</del><ins data-change="added">mèo</ins>');
+  } finally { from.destroy(); to.destroy(); }
+});
+
+it('keeps original marks, Unicode graphemes, whitespace and hard breaks in changed text', () => {
+  const documents = ['mèo', 'chó'].map((word) => {
+    const doc = new Y.Doc();
+    const paragraph = createParagraph(`e\u0301 👩🏽‍💻  ${word}`);
+    doc.getXmlFragment('default').insert(0, [paragraph]);
+    const text = paragraph.get(0) as Y.XmlText;
+    paragraph.insert(1, [new Y.XmlElement('hardBreak'), new Y.XmlText('Cuối <script>')]);
+    // Marks split the changed word into several formatting runs.
+    text.format(text.length - word.length, 1, { bold: {} });
+    text.format(text.length - word.length + 1, word.length - 1, { italic: {} });
+    return doc;
+  });
+  try {
+    const [from, to] = documents.map((doc) => Y.encodeStateAsUpdate(doc));
+    expect(compareHistoryContent(from, to).html).toBe(
+      '<p>e\u0301 👩🏽‍💻  <del data-change="removed"><strong>m</strong><em>èo</em></del>'
+      + '<ins data-change="added"><strong>c</strong><em>hó</em></ins><br>Cuối &lt;script&gt;</p>',
+    );
+  } finally { documents.forEach((doc) => doc.destroy()); }
+});
+
+it('bounds word comparison for a very long changed paragraph while keeping its shared edges', () => {
+  const documents = ['cũ ', 'mới '].map((word) => {
+    const doc = new Y.Doc();
+    seedRichDocument(doc, [{ text: `Đầu ${word.repeat(1500)}cuối` }]);
+    return doc;
+  });
+  try {
+    const [from, to] = documents.map((doc) => Y.encodeStateAsUpdate(doc));
+    const result = compareHistoryContent(from, to);
+    expect(result.hasChanges).toBe(true);
+    expect(result.html).toMatch(/^<p>Đầu <del data-change="removed">/);
+    expect(result.html).toMatch(/<\/ins> cuối<\/p>$/);
+  } finally { documents.forEach((doc) => doc.destroy()); }
 });
 
 it('bounds the work for a large comparison with a clear error', () => {

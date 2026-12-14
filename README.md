@@ -22,7 +22,7 @@ Guides: [Use SyncWrite](docs/user-guide.md) · [PRs, Dependabot and release/imag
 - Paste clipboard images (PNG/JPEG/GIF/WebP, up to 5 MiB) with persistent server attachments and history support.
 - Real-time editing, collaborator cursors and connection status.
 - Local drafts that survive reload and offline editing, with explicit synchronization status.
-- Historical snapshots, named and pinned versions, isolated previews and block-level comparison.
+- Historical snapshots, named and pinned versions, isolated previews and comparison with changed words highlighted.
 - Restore with live-state preconditions and restore generations, preserving incompatible or pre-restore offline drafts separately.
 - Responsive interface, document outline, Markdown export and installable PWA.
 - User-controlled PWA updates after local persistence; updating one tab leaves other tabs running.

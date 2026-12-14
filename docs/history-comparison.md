@@ -1,8 +1,8 @@
 # Content comparison
 
-In version history, select a version and choose **Compare versions**. The two **From → To** sources can be the same snapshot or two different snapshots, or either side can be **Live on server**. The interface shows the snapshot timestamp and author list separately from the time of the live capture. Snapshot authors are version metadata and do not attribute individual changes.
+In version history, select a version and choose **Compare versions**. The two **From → To** sources can be the same snapshot or two different snapshots, or either side can be **Current content on server**. The interface shows the snapshot timestamp and author list separately from the time the server content was retrieved. Snapshot authors are version metadata and do not attribute individual changes. The arrow points right between side-by-side sources and down between stacked sources on narrow screens.
 
-This is a block-based text diff. Removed paragraphs or headings appear as **− Removed**, and new content appears as **+ Added**, with color. Lists and nested lists keep their structure. Detailed formatting differences are not available. The "unchanged" message means that the text is the same and warns that formatting may differ. Alignment, formatting marks and font do not create separate hunks.
+Removed text is red with a strikethrough, and added text is green. Changes within compatible paragraphs, headings and code blocks highlight only changed words; unchanged text appears once. Existing marks and explicit line breaks remain intact. Entirely added or removed blocks use the same treatment. Images and horizontal rules use a colored outline, with a diagonal strike for removals. Lists and nested lists keep their structure. Detailed formatting differences are not available. The "unchanged" message means that the content is the same and warns that formatting may differ. Alignment, formatting marks and font do not create separate hunks.
 
 Use Tab to move between controls and the result region. When the result region has focus, use Page Up and Page Down to scroll. Escape closes the comparison and returns focus to the button that opened it.
 
@@ -18,7 +18,7 @@ The result remains after the request completes. The client checks the revision i
 {
   "from": { "id": "snapshot-id", "timestamp": 1796342400000, "authors": ["Alice"], "fontId": "default" },
   "to": { "id": "live", "timestamp": 1796342410000, "authors": [], "fontId": "spectral" },
-  "html": "<div class=\"comparison-block\" data-change=\"removed\">…</div>",
+  "html": "<p>Unchanged <del data-change=\"removed\">old</del><ins data-change=\"added\">new</ins></p>",
   "hasChanges": true,
   "liveRevision": "content-sha256"
 }
@@ -28,6 +28,6 @@ The result remains after the request completes. The client checks the revision i
 
 Errors are 400 for an invalid source, 404 for a missing or expired snapshot, 409 for an incompatible contract, 413 for an oversized comparison, 422 for unsupported content and 503 for a read or decode failure. A client must not treat an error as an empty document or equal text. HTML passes through the existing escaping and allowlist renderer and appears in a sandboxed iframe with a CSP.
 
-The diff skips matching prefixes and suffixes and then applies LCS to the remaining blocks. Each LCS table is limited to 1,000,000 cells to bound quadratic work. Two long documents with changes in almost every block can receive 413. Load from many simultaneous comparisons and extreme document-size limits have not been measured.
+The diff skips matching prefixes and suffixes and then applies LCS to the remaining blocks. Compatible changed text blocks receive a second LCS pass over Unicode word segments. Each LCS table is limited to 1,000,000 cells to bound quadratic work. A paragraph whose changed middle exceeds this limit shows that middle as one replacement, keeping its shared edges. Two long documents with changes in almost every block can receive 413. Load from many simultaneous comparisons and extreme document-size limits have not been measured.
 
 Comparison does not return or extend a restore `precondition`. To restore content, close the comparison and use the preview and confirmation flow in [restore safety](restore-safety.md). Quarantining drafts continues to protect edits that have not synchronized.

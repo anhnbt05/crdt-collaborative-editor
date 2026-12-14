@@ -39,7 +39,7 @@ it('captures accepted unflushed live content atomically without writes or renewi
   const snapshots = vi.spyOn(history, 'record');
   const update = Y.encodeStateAsUpdate(doc);
   const result = await service.compare('doc', id, 'live', () => doc);
-  expect(result.html).toContain('Snapshot accepted live');
+  expect(result.html).toContain('Snapshot<ins data-change="added"> accepted live</ins>');
   expect(result.from).toMatchObject({ id, authors: ['Alice'] });
   expect(result.to).toMatchObject({ id: 'live', fontId: 'default' });
   expect(result.liveRevision).toBe(contentHash(doc));
@@ -51,7 +51,7 @@ it('captures accepted unflushed live content atomically without writes or renewi
   expect((await service.revision('doc', () => doc)).revision).toBe(result.liveRevision);
   doc.getMap('documentSettings').set('fontFamily', 'spectral');
   expect((await service.revision('doc', () => doc)).revision).not.toBe(result.liveRevision);
-  expect(result.html).toContain('Snapshot accepted live');
+  expect(result.html).toContain('Snapshot<ins data-change="added"> accepted live</ins>');
   await expect(service.restore('doc', id, doc, 'alice', CURRENT_CONTRACT, selected.precondition)).rejects.toMatchObject({ reason: 'stale-preview' });
 });
 
