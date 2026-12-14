@@ -23,6 +23,8 @@ function previewDocument(html: string, theme: string, fontId: EditorFontId, isDa
 ${fontFaces}
 ${themeTokens}
 html {
+  --comparison-added: ${isDark ? '#86efac' : '#166534'};
+  --comparison-removed: ${isDark ? '#fda4af' : '#b91c1c'};
   color-scheme: ${isDark ? 'dark' : 'light'};
   background: var(--bg-paper);
   scrollbar-width: thin;
@@ -85,10 +87,16 @@ pre {
 }
 pre code { background: transparent; padding: 0; }
 hr { border: none; border-top: 1px solid var(--border-strong); margin: 1em 0; }
-.comparison-block { padding: 8px 12px; margin: 6px 0; border: 1px solid; border-left-width: 4px; border-radius: 5px; }
-.comparison-block[data-change="added"] { border-color: var(--status-online); background: color-mix(in srgb, var(--status-online) 12%, var(--bg-paper)); }
-.comparison-block[data-change="removed"] { border-color: var(--status-offline); background: color-mix(in srgb, var(--status-offline) 10%, var(--bg-paper)); }
-.comparison-label { display: block; margin-bottom: 4px; font: 600 12px/1.5 system-ui, sans-serif; }
+[data-change="added"] { color: var(--comparison-added); background: color-mix(in srgb, var(--comparison-added) 10%, var(--bg-paper)); }
+[data-change="removed"] { color: var(--comparison-removed); background: color-mix(in srgb, var(--comparison-removed) 10%, var(--bg-paper)); }
+ins[data-change] { text-decoration: none; }
+del[data-change] { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+[data-change] { white-space: pre-wrap; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+[data-change] :is(strong, em, code, span) { color: inherit; }
+ins[data-change]:empty, del[data-change]:empty { display: inline-block; min-width: 0.7em; height: 1em; }
+del[data-change]:empty { background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat; }
+.comparison-block { position: relative; margin: 0.7em 0; padding: 2px; outline: 1px solid currentColor; }
+.comparison-block[data-change="removed"]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom right, transparent calc(50% - 1px), var(--comparison-removed) 50%, transparent calc(50% + 1px)); pointer-events: none; }
 @media (max-width: 600px) {
   body {
     padding: ${expanded ? '16px 16px 28px' : '10px 12px 14px'};

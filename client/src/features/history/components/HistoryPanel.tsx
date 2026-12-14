@@ -138,7 +138,7 @@ export default function HistoryPanel({
                   <span className="history-group-label">
                     <strong>{formatDate(start)}</strong>
                     <span>
-                      {formatTime(start)} – {formatTime(start + GROUP_MS)}
+                      Từ {formatTime(start)} đến {formatTime(start + GROUP_MS)}
                     </span>
                   </span>
                   <span className="history-group-count">{versions.length} bản</span>
@@ -187,12 +187,12 @@ export default function HistoryPanel({
             <section className="history-preview">
               <div className="history-preview-heading">
                 <div className="history-preview-title">
-                  <strong>Bản xem trước · Chỉ đọc</strong>
+                  <strong>Bản xem trước (Chỉ xem)</strong>
                   {selected.name && <span className="history-version-name">{selected.name}</span>}
                   {selected.pinned && <span className="history-pin-label">Đã ghim</span>}
                   <span className="history-preview-meta">
                     <time dateTime={new Date(selected.timestamp).toISOString()}>
-                      {formatTime(selected.timestamp)} · {formatDate(selected.timestamp)}
+                      {formatTime(selected.timestamp)} ngày {formatDate(selected.timestamp)}
                     </time>
                     <span>{(selected.size / 1024).toFixed(1)} KB</span>
                   </span>

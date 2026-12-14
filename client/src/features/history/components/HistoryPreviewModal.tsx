@@ -55,7 +55,7 @@ export default function HistoryPreviewModal({
       <div className="history-modal-header">
         <div className="history-modal-title">
           <strong id="history-modal-title">
-            {confirming ? 'Xác nhận khôi phục' : 'Bản xem trước · Chỉ đọc'} — {formatTime(entry.timestamp)} ngày{' '}
+            {confirming ? 'Xác nhận khôi phục' : 'Bản xem trước (Chỉ xem)'} lúc {formatTime(entry.timestamp)} ngày{' '}
             {formatDate(entry.timestamp)}
           </strong>
           {entry.name && <span className="history-version-name">{entry.name}</span>}

@@ -22,8 +22,14 @@ function sourceTime(timestamp: number): string {
 
 function sourceDetails(source: ComparisonSource): string {
   return source.id === 'live'
-    ? `Live trên máy chủ · Chụp lúc ${sourceTime(source.timestamp)}`
-    : `${source.name ? `${source.name} · ` : ''}${source.pinned ? 'Đã ghim · ' : ''}${sourceTime(source.timestamp)} · ${source.authors.join(', ') || 'Người dùng không rõ'}`;
+    ? `Nội dung trên máy chủ lúc ${sourceTime(source.timestamp)}`
+    : versionLabel(source);
+}
+
+function versionLabel(source: Pick<ComparisonSource, 'name' | 'pinned' | 'timestamp' | 'authors'>): string {
+  const details = [source.name, source.pinned ? 'Đã ghim' : '', source.authors.join(', ') || 'Chưa rõ tác giả']
+    .filter(Boolean).join(', ');
+  return `${sourceTime(source.timestamp)} (${details})`;
 }
 
 export default function HistoryComparisonModal({ docName, entries, initialId, onClose }: Props) {
@@ -36,16 +42,14 @@ export default function HistoryComparisonModal({ docName, entries, initialId, on
   const options = (selected: string, other: string) => (
     <>
       <option value="live" disabled={other === 'live'}>
-        Live trên máy chủ
+        Nội dung hiện tại trên máy chủ
       </option>
       {!entries.some((entry) => entry.id === selected) && selected !== 'live' && (
         <option value={selected}>Phiên bản đã chọn (không còn trong danh sách)</option>
       )}
       {entries.map((entry) => (
         <option key={entry.id} value={entry.id}>
-          {entry.name ? `${entry.name} · ` : ''}
-          {entry.pinned ? 'Đã ghim · ' : ''}
-          {sourceTime(entry.timestamp)} · {entry.authors.join(', ') || 'Người dùng không rõ'} · {entry.id.slice(0, 8)}
+          {versionLabel(entry)}
         </option>
       ))}
     </>
@@ -61,7 +65,8 @@ export default function HistoryComparisonModal({ docName, entries, initialId, on
     >
       <div className="history-modal-header">
         <div className="history-modal-title">
-          <strong id="history-comparison-title">So sánh nội dung · Chỉ đọc</strong>
+          <strong id="history-comparison-title">So sánh nội dung</strong>
+          <span>Chỉ xem</span>
         </div>
         <ToolbarButton ref={closeRef} label="Đóng so sánh" onClick={onClose}>
           <X size={16} />
@@ -69,26 +74,26 @@ export default function HistoryComparisonModal({ docName, entries, initialId, on
       </div>
       <div className="history-comparison-controls">
         <div className="history-comparison-sources">
-          <label>
-            Từ
+          <label className="history-comparison-from">
+            <span>Từ</span>
             <select aria-label="Từ" value={from} onChange={(event) => setFrom(event.target.value)}>
               {options(from, to)}
             </select>
           </label>
           <ArrowDown size={16} aria-hidden="true" />
-          <label>
-            Đến
+          <label className="history-comparison-to">
+            <span>Đến</span>
             <select aria-label="Đến" value={to} onChange={(event) => setTo(event.target.value)}>
               {options(to, from)}
             </select>
           </label>
         </div>
         <p>
-          So sánh văn bản theo khối; chưa so sánh định dạng chi tiết. Tác giả được ghi theo phiên bản, không theo từng
-          khối.
+          Phần bị xóa được gạch ngang màu đỏ. Phần thêm vào có màu xanh lá.
+          Chỉ so sánh nội dung, chưa đánh dấu thay đổi định dạng. Tên tác giả được ghi cho cả phiên bản.
         </p>
         {(from === 'live' || to === 'live') && (
-          <p>Live lấy từ máy chủ tại thời điểm chụp, không gồm bản nháp chưa đồng bộ trên thiết bị.</p>
+          <p>Chỉ dùng nội dung đã đồng bộ lên máy chủ tại thời điểm tải so sánh.</p>
         )}
         {current && (
           <div className="history-comparison-metadata">
@@ -120,7 +125,7 @@ export default function HistoryComparisonModal({ docName, entries, initialId, on
           </HistoryActionButton>
           {loading && <span role="status">Đang tải so sánh…</span>}
           {current && !error && !current.hasChanges && (
-            <span role="status">Văn bản giống nhau; định dạng có thể khác.</span>
+            <span role="status">Nội dung giống nhau. Định dạng có thể khác.</span>
           )}
         </div>
       </div>
