@@ -742,6 +742,11 @@
   color: var(--accent-text);
 }
 
+.status-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 @container document-viewport (max-width: 700px) {
   .editor-paper {
     --editor-padding: 28px 32px 48px;

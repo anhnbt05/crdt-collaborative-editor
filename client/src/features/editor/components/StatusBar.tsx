@@ -1,4 +1,5 @@
-import { Check } from 'lucide-react';
+import Button from '../../../shared/ui/Button';
+import { Check, Wifi, WifiOff } from 'lucide-react';
 import { ConnectionStatus } from '../hooks/useCollaboration';
 import { EditorStats } from '../hooks/useEditorStats';
 import type { LocalSaveStatus } from '../hooks/useLocalSaveStatus';
@@ -9,10 +10,13 @@ interface StatusBarProps {
   isSynced: boolean;
   hasPendingLocalChanges: boolean;
   localSaveStatus: LocalSaveStatus;
+  isSyncPaused: boolean;
   isBrowserOnline: boolean;
   userName: string;
   userColor: string;
   stats: EditorStats;
+  onDisconnect: () => void;
+  onReconnect: () => void;
 }
 
 const statusLabels: Record<ConnectionStatus, string> = {
@@ -29,25 +33,30 @@ export default function StatusBar({
   isSynced,
   hasPendingLocalChanges,
   localSaveStatus,
+  isSyncPaused,
   isBrowserOnline,
   userName,
   userColor,
   stats,
+  onDisconnect,
+  onReconnect,
 }: StatusBarProps) {
-  const connectionLabel = !isBrowserOnline
-    ? 'Mất mạng · Tự kết nối lại khi có mạng'
-    : statusLabels[status];
+  const connectionLabel = isSyncPaused
+    ? 'Đã tạm ngắt đồng bộ'
+    : !isBrowserOnline
+      ? 'Mất mạng · Tự kết nối lại khi có mạng'
+      : statusLabels[status];
   return (
     <footer className="status-bar">
       <div className="status-left">
         <span
           className={
-            'status-indicator ' + (isBrowserOnline && status === 'connected' ? 'is-online' : '')
+            'status-indicator ' + (!isSyncPaused && isBrowserOnline && status === 'connected' ? 'is-online' : '')
           }
           title={connectionLabel}
         >
           <span
-            className={`status-dot ${!isBrowserOnline ? 'disconnected' : status}`}
+            className={`status-dot ${!isBrowserOnline || isSyncPaused ? 'disconnected' : status}`}
             aria-hidden="true"
           />
           <span>{connectionLabel}</span>
@@ -70,7 +79,7 @@ export default function StatusBar({
               : 'Chưa lưu được trên thiết bị · Hãy tải Markdown để sao lưu'}
         </span>
 
-        {isSynced && !hasPendingLocalChanges && status === 'connected' && isBrowserOnline && (
+        {isSynced && !hasPendingLocalChanges && status === 'connected' && isBrowserOnline && !isSyncPaused && (
           <span className="sync-badge">
             <Check size={12} strokeWidth={2.5} />
             <span>Đã đồng bộ</span>
@@ -79,13 +88,13 @@ export default function StatusBar({
 
         {hasPendingLocalChanges && (
           <span className="sync-badge is-pending" role="status">
-            {status !== 'connected' || !isBrowserOnline
+            {isSyncPaused || status !== 'connected' || !isBrowserOnline
               ? 'Chờ đồng bộ lên máy chủ'
               : 'Đang đồng bộ lên máy chủ…'}
           </span>
         )}
 
-        {!isSynced && !hasPendingLocalChanges && status === 'connected' && (
+        {!isSynced && !hasPendingLocalChanges && !isSyncPaused && status === 'connected' && (
           <span className="sync-badge is-pending" role="status">
             Đang đồng bộ lên máy chủ…
           </span>
@@ -136,6 +145,34 @@ export default function StatusBar({
         </div>
       </div>
 
+      <div className="status-right">
+        {isSyncPaused ? (
+          <Button variant="unstyled" className="status-btn reconnect" onClick={onReconnect} title="Tiếp tục đồng bộ">
+            <Wifi size={12} strokeWidth={2} />
+            <span>Tiếp tục đồng bộ</span>
+          </Button>
+        ) : !isBrowserOnline ? (
+          <Button variant="unstyled" className="status-btn disconnect" disabled title="Đang ngoại tuyến">
+            <WifiOff size={12} strokeWidth={2} />
+            <span>Đang ngoại tuyến</span>
+          </Button>
+        ) : status === 'connecting' ? (
+          <Button variant="unstyled" className="status-btn disconnect" disabled title="Đang kết nối lại">
+            <Wifi size={12} strokeWidth={2} />
+            <span>Đang kết nối lại…</span>
+          </Button>
+        ) : status === 'disconnected' ? (
+          <Button variant="unstyled" className="status-btn reconnect" onClick={onReconnect} title="Thử kết nối lại">
+            <Wifi size={12} strokeWidth={2} />
+            <span>Kết nối lại</span>
+          </Button>
+        ) : (
+          <Button variant="unstyled" className="status-btn disconnect" onClick={onDisconnect} title="Tạm ngắt đồng bộ">
+            <WifiOff size={12} strokeWidth={2} />
+            <span>Tạm ngắt đồng bộ</span>
+          </Button>
+        )}
+      </div>
     </footer>
   );
 }
