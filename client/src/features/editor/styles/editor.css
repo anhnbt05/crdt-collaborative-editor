@@ -1011,10 +1011,10 @@
   .toolbar-row-typography {
     grid-column: 1;
     grid-row: 1;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
     padding: 2px 6px 2px 10px;
   }
@@ -1022,11 +1022,12 @@
   .toolbar-row-blocks {
     grid-column: 1 / -1;
     grid-row: 2;
-    display: flex;
-    align-items: center;
+    display: grid;
+    grid-template-columns: auto auto auto;
     justify-content: space-between;
+    align-items: center;
     gap: 6px;
-    padding: 1px 10px;
+    padding: 2px 10px;
     border-top: 1px solid var(--border-subtle);
     overflow: visible;
   }
@@ -1146,6 +1147,14 @@
   .font-picker-value,
   .font-picker-trigger > svg:last-child {
     display: none;
+  }
+
+  .toolbar-cluster-font {
+    gap: 2px;
+  }
+
+  .font-picker-trigger {
+    padding: 0 4px;
   }
 }
 .tiptap-editor img[src] {
