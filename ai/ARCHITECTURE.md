@@ -78,10 +78,12 @@ The editor keeps the assistant in `client/src/features/ai/`:
 | `model/` | Shared types and localized UI/error copy |
 
 The application composes the widget into the editor's generic `floatingContent`
-slot inside the document workspace. The status footer is outside that workspace,
-so the launcher stays above it even when footer contents wrap or change. On the
-home page the shell hosts the widget directly. CSS constrains the panel to its
-host's available height; there is no document query or hard-coded footer offset.
+slot inside the document canvas. This canvas isolates floating elements below
+drawers and excludes the width occupied by desktop sidebars. The status footer
+is outside the canvas, so the launcher stays above it even when footer contents
+wrap or change. On the home page the shell hosts the widget directly. CSS constrains
+the panel to its host's available height; there is no document query or hard-coded
+footer offset.
 The compact round launcher reuses the existing Lucide robot icon and theme tokens.
 
 Assistant replies and restored history use `components/FormattedText.tsx`. It

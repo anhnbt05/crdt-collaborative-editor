@@ -266,19 +266,22 @@ function EditorWorkspace({
           />
         )}
 
-        <div className="editor-viewport">
-          <article className="editor-paper">
-            <div className="editor-content-wrapper">
-              <EditorContent editor={editor} />
-              {editor?.isEmpty && (
-                <div className="editor-empty-hint" aria-hidden="true">
-                  <p>Bắt đầu viết nội dung của bạn…</p>
-                  <span>Dùng H1 hoặc H2 để tạo mục lục cho tài liệu.</span>
-                  <span>{`Dán ảnh bằng ${isMac ? '⌘V' : 'Ctrl+V'}, tối đa 5 MiB mỗi ảnh.`}</span>
-                </div>
-              )}
-            </div>
-          </article>
+        <div className="editor-canvas">
+          <div className="editor-viewport">
+            <article className="editor-paper">
+              <div className="editor-content-wrapper">
+                <EditorContent editor={editor} />
+                {editor?.isEmpty && (
+                  <div className="editor-empty-hint" aria-hidden="true">
+                    <p>Bắt đầu viết nội dung của bạn…</p>
+                    <span>Dùng H1 hoặc H2 để tạo mục lục cho tài liệu.</span>
+                    <span>{`Dán ảnh bằng ${isMac ? '⌘V' : 'Ctrl+V'}, tối đa 5 MiB mỗi ảnh.`}</span>
+                  </div>
+                )}
+              </div>
+            </article>
+          </div>
+          {floatingContent}
         </div>
 
         {historyOpen && (
@@ -293,7 +296,6 @@ function EditorWorkspace({
             />
           </Suspense>
         )}
-        {floatingContent}
       </div>
 
       <StatusBar

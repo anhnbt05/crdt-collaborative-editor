@@ -188,6 +188,16 @@
   display: none;
 }
 
+.editor-canvas {
+  position: relative;
+  /* Floating controls belong to the paper area and stay below overlay drawers. */
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
 .editor-viewport {
   container: document-viewport / inline-size;
   flex: 1;

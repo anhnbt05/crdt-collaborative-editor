@@ -39,6 +39,40 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 320, height: 680 
   });
 }
 
+for (const viewport of [{ width: 600, height: 400 }, { width: 1280, height: 800 }]) {
+  test(`history controls remain clickable with the assistant at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.route('**/ai-api/v1/**', route => route.fulfill({ json:
+      route.request().url().endsWith('/session') ? localSession : { id: 'drawer', messages: [] },
+    }));
+    await page.goto(`/?doc=assistant-drawer-${crypto.randomUUID()}`);
+    await page.locator('.tiptap-editor').fill('Document for checking history controls.');
+    for (const expanded of [false, true]) {
+      if (expanded) {
+        await page.getByRole('button', { name: 'Mở trợ lý', exact: true }).click();
+        await expect(page.getByRole('textbox', { name: 'Nhắn tin cho trợ lý' })).toBeEnabled();
+      }
+      const more = page.getByRole('button', { name: 'Công cụ khác', exact: true });
+      if (await more.isVisible()) await more.click();
+      await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
+      const history = page.locator('.history-panel');
+      await history.locator('.history-version').first().click();
+      if (!expanded) {
+        await history.getByRole('button', { name: 'Đặt tên và ghim', exact: true }).click();
+        const metadata = page.getByRole('dialog', { name: 'Thông tin phiên bản', exact: true });
+        await metadata.getByRole('textbox', { name: 'Tên phiên bản' }).fill('Đ'.repeat(80));
+        await metadata.getByRole('button', { name: 'Lưu tên phiên bản', exact: true }).click();
+        await expect(metadata.getByRole('status')).toContainText('Đã lưu tên');
+        await metadata.getByRole('button', { name: 'Đóng thông tin phiên bản', exact: true }).click();
+      }
+      await history.getByRole('button', { name: 'Xem toàn trang', exact: true }).click({ timeout: 5000 });
+      await expect(page.getByRole('dialog', { name: /Bản xem trước/ })).toBeVisible();
+      await page.getByRole('button', { name: 'Đóng xem trước', exact: true }).click();
+      await history.getByRole('button', { name: 'Đóng lịch sử', exact: true }).click();
+    }
+  });
+}
+
 test('assistant streams a reply, restores history and clears its temporary conversation', async ({ page }) => {
   let messages: Array<{ role: 'user' | 'assistant'; content: string }> = [];
   let messageRequest: Record<string, unknown> | null = null;
