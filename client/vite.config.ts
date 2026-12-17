@@ -62,7 +62,7 @@ export default defineConfig(({ command }) => {
           clientsClaim: true,
           skipWaiting: false,
           navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/^\/(?:api|collaboration|healthz)(?:\/|$)/],
+          navigateFallbackDenylist: [/^\/(?:api|ai-api|collaboration|healthz)(?:\/|$)/],
           // Document and user query parameters share the same offline app shell.
           ignoreURLParametersMatching: [/.*/],
         },
@@ -92,6 +92,11 @@ export default defineConfig(({ command }) => {
       host: '127.0.0.1',
       port: 5173,
       proxy: {
+        '/ai-api': {
+          target: 'http://127.0.0.1:8001',
+          changeOrigin: false,
+          rewrite: path => path.replace(/^\/ai-api/, ''),
+        },
         '/collaboration': {
           target: `ws://127.0.0.1:${process.env.CRDT_PORT || 1234}`,
           ws: true,

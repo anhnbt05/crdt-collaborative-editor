@@ -1,0 +1,27 @@
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  state?: 'streaming' | 'complete' | 'stopped' | 'failed';
+}
+
+export interface Conversation {
+  id: string;
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+}
+
+export interface AiSession {
+  mode: 'local' | 'backend';
+  document_tools: boolean;
+  history_store: 'memory' | 'redis';
+  history_ttl_seconds: number;
+  model_configured: boolean;
+  model_name?: string | null;
+}
+
+export type StreamEvent =
+  | { event: 'start'; data: { conversation_id: string } }
+  | { event: 'delta'; data: { text: string } }
+  | { event: 'tool'; data: { name: string } }
+  | { event: 'done'; data: { text: string; status: string; message_code: string | null } }
+  | { event: 'error'; data: { error: string } };

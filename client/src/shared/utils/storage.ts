@@ -13,3 +13,11 @@ export function writeStorage(key: string, value: string): void {
     // Ignore storage write errors in restricted contexts.
   }
 }
+
+export function removeStorage(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage is optional; restricted contexts can still use the current session.
+  }
+}

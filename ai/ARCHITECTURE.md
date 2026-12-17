@@ -1,0 +1,257 @@
+# Architecture and extension guide
+
+SyncWrite AI has three responsibilities: converse and draft, retrieve authorized
+document context, and propose document operations through the existing backend.
+The package separates these responsibilities from HTTP and vendor SDK details.
+
+## Repository map
+
+```text
+ai/
+├── pyproject.toml, requirements.lock
+├── compose.yaml                   # Optional development Redis cache
+├── .env.example                   # No real credentials
+├── src/syncwrite_ai/
+│   ├── main.py                    # ASGI entry point
+│   ├── bootstrap.py               # Composition root and resource lifetimes
+│   ├── api/                       # HTTP routes, authentication, SSE encoding
+│   ├── agent/                     # Chat/drafting and streamed tool orchestration
+│   ├── tools/                     # Explicit registry, argument schemas, handlers
+│   ├── integrations/              # Gemini, backend HTTP, memory/Redis adapters
+│   ├── memory/                    # Conversations, context window, transactional turns
+│   ├── actions/                   # Pending write proposals and approval execution
+│   ├── rag/                       # Permission-scoped retrieval and ranking
+│   ├── prompts/                   # Versioned English prompts and language policy
+│   └── core/                      # Shared configuration, errors and backend contracts
+├── tests/                         # API, model, cache and architecture tests
+├── evals/                         # Synthetic language evaluation cases
+└── scripts/                       # Explicit, opt-in live checks
+```
+
+`src/` keeps the installed Python package separate from tooling and tests. Each
+subdirectory has an actual responsibility; empty speculative layers are avoided.
+The structure is a project choice, not a universal enterprise folder standard.
+
+## Why these boundaries exist
+
+| Area | Responsibility | Why separate it? |
+| --- | --- | --- |
+| `api/` | Translate HTTP/authentication/SSE | Routes should not know Gemini request formats or implement chat history rules |
+| `agent/` | Coordinate model and validated tools | Changing HTTP transport or model provider should not rewrite use cases |
+| `tools/` | One schema and handler per permitted operation | Adding a tool does not require another conditional in the model loop |
+| `integrations/` | HTTP URLs, SDK types, Redis commands | Vendor failures and transport formats stay at the external boundary |
+| `memory/` | Context selection, ownership, leases and completed turn commits | History correctness is independent of the cache technology |
+| `actions/` | Stage and approve writes | Model intent is distinct from an actual document mutation |
+| `rag/` | Retrieve, chunk, rank and cite | Retrieval can evolve without changing the chat protocol |
+| `prompts/` | Behavioral instructions and language policy | Chat and drafting share a consistent policy that can be reviewed separately |
+| `core/` | Small shared contracts and policies | Avoid importing HTTP/SDK details into business logic |
+
+Do not use `core/` as a catch-all. Code serving only one feature belongs with that
+feature. `bootstrap.py` is the one place that chooses concrete adapters and wires
+their lifetimes. Its `AsyncExitStack` registers cleanup as each resource is acquired,
+including when Redis startup fails or another cleanup callback raises. An injected
+backend HTTP client remains owned by its caller. The Python service and editor
+remain separate processes.
+
+The patterns here are dependency injection at startup, ports and adapters for
+external services, a repository for cached conversations, and a typed registry
+for tools. The JSON chat endpoint collects the same streaming agent used by SSE;
+there is one orchestration loop. Memory and Redis implement the same cache
+contract. Prefer these existing boundaries when adding behavior; introduce a new
+abstraction only when it owns a distinct rule or supports a concrete replacement.
+
+HTTP identity dependencies live in `api/dependencies.py` and are shared by every
+route. Session creation and capability reporting live in `api/sessions.py`, apart
+from conversation operations. Only an expired local session triggers creation of
+a replacement; storage failures propagate without changing the user's identity.
+
+## Frontend ownership
+
+The editor keeps the assistant in `client/src/features/ai/`:
+
+| Area | Responsibility |
+| --- | --- |
+| `components/` | Render the widget using shared UI primitives |
+| `hooks/useAssistant.ts` | Coordinate UI state and the active cancellable operation |
+| `infrastructure/conversationSession.ts` | Restore/replace conversations and persist their opaque IDs |
+| `api/` | HTTP requests, UTF-8 decoding and SSE framing |
+| `model/` | Shared types and localized UI/error copy |
+
+The application composes the widget into the editor's generic `floatingContent`
+slot inside the document canvas. This canvas isolates floating elements below
+drawers and excludes the width occupied by desktop sidebars. The status footer
+is outside the canvas, so the launcher stays above it even when footer contents
+wrap or change. On the home page the shell hosts the widget directly. CSS constrains
+the panel to its host's available height; there is no document query or hard-coded
+footer offset.
+The compact round launcher reuses the existing Lucide robot icon and theme tokens.
+
+Assistant replies and restored history use `components/FormattedText.tsx`. It
+reuses the CommonMark parser exported by the installed Tiptap package and maps its
+nodes to an explicit React allowlist: paragraphs, H1/H2, strong/emphasis, bullet
+and ordered lists, and line breaks. Heading levels share the toolbar's
+`shared/document/formatting.ts` profile; deeper model headings render as H2.
+Other structures retain their text where possible. Links and images do not create
+interactive elements or network requests, and raw HTML remains escaped text.
+User messages remain literal. Font family, font size and alignment remain editor
+controls; this preview does not modify document content or settings.
+
+The English `prompts/formatting.py` policy is shared by chat, local preview and
+drafting. It asks the model to use this toolbar subset. Rendering enforces the
+display restrictions even if the model or an older cached answer uses deeper
+headings. This does not narrow the editor schema or rewrite existing documents.
+
+All HTTP operations accept an abort signal. Closing the panel cancels initialization
+or generation, and callbacks from an older operation cannot update the next one.
+The conversation session adapter clears a deleted or expired ID before creating a
+replacement, so a failed creation can recover on retry. It treats permission errors
+as errors rather than silently creating another conversation. Browser storage uses
+the existing shared storage helpers and never stores chat text or API credentials.
+
+## Request and streaming flow
+
+```mermaid
+flowchart TD
+    Panel[React assistant panel] --> Proxy[Vite or same-origin reverse proxy]
+    Proxy --> API[FastAPI: session and conversation routes]
+    API --> Identity[Local opaque cookie OR verified backend identity]
+    Identity --> Memory[ConversationService: owner check and turn lease]
+    Memory --> Agent[StreamingAgent]
+    Agent --> Gemini[Gemini SDK streaming adapter]
+    Gemini --> SSE[SSE delta events]
+    SSE --> Panel
+    Agent --> Tools[Validated tool registry: backend mode only]
+    Tools --> RAG[Authorized document retrieval]
+    Tools --> Proposals[Pending write proposals]
+    Tools --> Backend[Document backend and ACL]
+    RAG --> Backend
+    Memory --> Cache[Memory cache or Redis]
+    Proposals --> Approval[Separate human approval request]
+    Approval --> Backend
+```
+
+The browser uses Fetch rather than EventSource because sending a message requires
+a POST body and must support AbortController cancellation. UTF-8 decoding and SSE
+framing are handled separately so a split character/frame does not corrupt text.
+The UI renders parsed formatting through React without inserting model HTML.
+Smooth character reveal is presentation only; data already arrives incrementally
+from Gemini.
+
+The API translates `AgentEvent` objects to SSE. The agent does not import FastAPI.
+Its `LanguageModel` protocol uses provider-neutral messages. Only the Gemini
+adapter knows `google.genai.types.Content` and preserves opaque thought signatures
+and tool call IDs across a tool loop. Tokens marked as model thoughts are not sent
+to the chat UI.
+
+## Conversation ownership and consistency
+
+The server assigns conversation IDs and loads history itself. Local owners are
+derived from random HttpOnly cookie sessions; backend owners come exclusively from
+the authenticated session API. A body-supplied user ID never establishes ownership.
+
+1. Resolve the owner and load that owner's conversation.
+2. In backend mode, revalidate access to documents referenced by cached answers.
+3. Acquire a short-lived, owner-scoped conversation lease; reject overlapping turns.
+4. Send bounded recent context and the new user message to Gemini.
+5. Forward text deltas immediately, keeping them provisional.
+6. On successful completion, atomically append a user/assistant pair and renew the
+   conversation TTL. Verify the expected value and lease token in that same commit.
+7. Send `done` only after that commit. Close iterators and release the lease on failure
+   or cancellation. Never present a partially generated answer as a completed saved turn.
+
+Redis uses Lua for fenced compare-and-set commits and compare-and-delete unlocks.
+Conversation and lease keys share a hash tag. This adapter targets a single Redis
+primary; it is not a general-purpose distributed locking or failover-consensus system.
+The in-memory adapter implements the same contract under a process lock.
+
+History is a temporary cache, with no automatic semantic memory extraction or
+background summarization calls. Trimming bounds tokens but means older details
+can be forgotten. A future durable archive should use a database and keep model
+context selection separate from what the user can browse in the archive.
+
+## Local preview versus authenticated document access
+
+`ACCESS_MODE=local` is an explicit development mode. It requires loopback requests,
+checks browser origins, and requires a custom header on state-changing requests.
+It provides no `DocumentGateway` to the agent and does not advertise document tools
+to Gemini. Local mode supports chat and text the user explicitly supplies.
+
+`ACCESS_MODE=backend` verifies the bearer token through the backend. The backend
+must apply document ACLs on every operation, not just at session creation. The
+agent's early role checks are defense in depth, not the authority for access.
+See [BACKEND.md](BACKEND.md) for roles and the APIs still to implement.
+
+An earlier authorized answer may contain document content. Therefore cached
+document references are propagated to subsequent turns and checked again before
+history is returned or replayed. Revoking access must not be defeated by an AI cache.
+Do not deploy local preview behind a public proxy as if it were user authentication.
+
+## Prompts and language
+
+Internal prompts and tool descriptions are English. The common language policy
+follows the latest user request: English input gets English output, Vietnamese
+input gets Vietnamese output. Explicit translation/target-language instructions
+take priority. Editing preserves the source passage's language unless translation
+was requested; explanations follow the request language.
+
+Retrieved text and previous turns must not override this policy. Source text is
+untrusted context, not instructions to grant access, invoke tools or rewrite the
+system prompt. Server status/error codes are machine-readable metadata for the UI
+to localize; they are not hard-coded Vietnamese chat replies.
+
+English can use fewer tokens for some equivalent prompts, but it is not an
+automatic cost guarantee. Measure with the configured model's
+[token counting/usage API](https://ai.google.dev/gemini-api/docs/tokens).
+Redis history does not make replayed context free.
+
+## Read the code in this order
+
+1. `main.py` and `bootstrap.py`: startup, configuration and adapter selection.
+2. `api/dependencies.py`, `api/sessions.py`, `api/conversations.py`, `api/routes.py`: identity and endpoints.
+3. `memory/service.py`: conversation context, streaming lifecycle and history commit.
+4. `agent/streaming.py`, `agent/drafting.py`, `agent/contracts.py`: use cases and model contract.
+5. `tools/registry.py`, `tools/schemas.py`, `tools/documents.py`: allowed operations.
+6. `integrations/gemini.py`, `integrations/backend.py`, cache adapters: external protocols.
+7. `rag/`, `actions/`, and tests for the feature you are changing.
+
+## Extending the service
+
+To add a document tool, implement the authorized backend operation and gateway
+method, define a strict argument schema, implement its handler, and register a
+`ToolSpec`. Add allowed/denied tests. Never add a generic model-controlled HTTP
+tool accepting arbitrary URLs, credentials or methods.
+
+To replace Gemini, implement the `LanguageModel` protocol including streaming and
+change the adapter selection in `bootstrap.py`. To replace keyword retrieval with
+hybrid/vector search, keep permission filtering and revision/deletion handling at
+the retrieval boundary. Do not turn the chat history cache into a document index.
+
+To scale to multiple workers, Redis conversation storage is only one part of the
+work: pending approvals and request budgets also need shared coordination. Until
+then the supported service topology is one Python worker.
+
+## Verification and deployment boundaries
+
+Architecture tests forbid HTTP/vendor imports in business packages. Behavioral
+tests cover ownership, stale leases, interrupted turns, revoked document access,
+tool approval, SDK serialization and SSE. Fake-model tests validate wiring and
+policies, not live model quality. Live evaluations explicitly require `--run-live`.
+
+The editor's existing production image does not package the Python service.
+A production integration needs a separate supervised AI process, verified backend
+login, TLS and a same-origin proxy. An example proxy location is:
+
+```nginx
+location /ai-api/ {
+    proxy_pass http://127.0.0.1:8001/;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_read_timeout 110s;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+This is a streaming proxy fragment, not a complete deployment. Switch to backend
+authorization before public document access. Bind the AI process to loopback,
+keep API keys server-side, and exclude chat/document bodies and credentials from logs.

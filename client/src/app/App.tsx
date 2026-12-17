@@ -10,6 +10,9 @@ import { usePageMetadata } from '../shared/hooks/usePageMetadata';
 
 const Editor = lazy(() => import('../features/editor/components/Editor'));
 const AdminPage = lazy(() => import('../features/admin/components/AdminPage'));
+const AssistantPanel = lazy(() => import('../features/ai/components/AssistantPanel'));
+const aiEnabled = import.meta.env.VITE_AI_ENABLED === 'true'
+  || (import.meta.env.DEV && import.meta.env.VITE_AI_ENABLED !== 'false');
 
 function Workspace() {
   const { userId, userName, docName, docTitle, initialTitle, setDocTitle, renameUser, switchDoc, buildShareUrl } = useSessionParams();
@@ -24,6 +27,7 @@ function Workspace() {
   }, [docName]);
   const appUpdate = useAppUpdate(beforeReload);
   usePageMetadata(docName, docTitle);
+  const assistant = aiEnabled && <Suspense fallback={null}><AssistantPanel /></Suspense>;
 
   return (
     <div className={docName ? 'app-shell' : 'app-shell is-home'}>
@@ -42,10 +46,12 @@ function Workspace() {
         {docName
           ? <Suspense fallback={<LoadingStatus>Đang tải trình soạn thảo…</LoadingStatus>}>
               <Editor key={docName} userId={userId} userName={userName} docName={docName} docTitle={docTitle}
-                initialTitle={initialTitle} onTitleChange={setDocTitle} onReloadGuardChange={setReloadGuard} appUpdate={appUpdate} />
+                initialTitle={initialTitle} onTitleChange={setDocTitle} onReloadGuardChange={setReloadGuard} appUpdate={appUpdate}
+                floatingContent={assistant} />
             </Suspense>
           : <Welcome onOpen={switchDoc} />}
       </main>
+      {!docName && assistant}
     </div>
   );
 }

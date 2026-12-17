@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { openAiSession, streamMessage } from '../api/chatApi';
+import { replaceConversation, restoreConversation } from '../infrastructure/conversationSession';
+import type { AiSession, ChatMessage } from '../model/chat';
+import { aiErrorMessage } from '../model/messages';
+
+export function useAssistant() {
+  const [session, setSession] = useState<AiSession | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const conversation = useRef<string | null>(null);
+  const operation = useRef<AbortController | null>(null);
+
+  const begin = useCallback((kind: 'loading' | 'streaming') => {
+    if (operation.current) return null;
+    const abort = new AbortController();
+    operation.current = abort;
+    setLoading(kind === 'loading');
+    setBusy(kind === 'streaming');
+    setError(null);
+    return abort;
+  }, []);
+
+  const finish = useCallback((abort: AbortController) => {
+    if (operation.current !== abort) return;
+    operation.current = null;
+    setLoading(false);
+    setBusy(false);
+  }, []);
+
+  const reportError = useCallback((cause: unknown, abort: AbortController) => {
+    if (operation.current === abort && !abort.signal.aborted) {
+      setError(aiErrorMessage(cause instanceof Error ? cause.message : ''));
+    }
+  }, []);
+
+  const initialize = useCallback(async () => {
+    const abort = begin('loading');
+    if (!abort) return;
+    try {
+      const currentSession = await openAiSession(abort.signal);
+      const current = await restoreConversation(abort.signal);
+      if (operation.current !== abort) return;
+      conversation.current = current.id;
+      setSession(currentSession);
+      setMessages(current.messages.map((message, index) => ({
+        ...message, id: `history-${index}`, state: 'complete',
+      })));
+    } catch (cause) {
+      reportError(cause, abort);
+    } finally {
+      finish(abort);
+    }
+  }, [begin, finish, reportError]);
+
+  useEffect(() => {
+    void initialize();
+    return () => {
+      operation.current?.abort();
+      // A late response from this operation cannot update a remounted panel.
+      operation.current = null;
+    };
+  }, [initialize]);
+
+  const send = useCallback(async (content: string) => {
+    const id = conversation.current;
+    if (!id || !content.trim()) return;
+    const abort = begin('streaming');
+    if (!abort) return;
+    const assistantId = crypto.randomUUID();
+    setMessages(previous => [...previous,
+      { id: crypto.randomUUID(), role: 'user', content },
+      { id: assistantId, role: 'assistant', content: '', state: 'streaming' }]);
+    const update = (change: Partial<ChatMessage>) => {
+      if (operation.current !== abort) return;
+      setMessages(previous => previous.map(message =>
+        message.id === assistantId ? { ...message, ...change } : message));
+    };
+    let answer = '';
+    try {
+      await streamMessage(id, content, abort.signal, event => {
+        if (event.event === 'delta') {
+          answer += event.data.text;
+          update({ content: answer });
+        }
+        if (event.event === 'done') update({ content: event.data.text, state: 'complete' });
+      });
+    } catch (cause) {
+      update({ state: abort.signal.aborted ? 'stopped' : 'failed' });
+      reportError(cause, abort);
+    } finally {
+      finish(abort);
+    }
+  }, [begin, finish, reportError]);
+
+  const clear = useCallback(async () => {
+    const id = conversation.current;
+    if (!id) return;
+    const abort = begin('loading');
+    if (!abort) return;
+    try {
+      const current = await replaceConversation(id, abort.signal);
+      if (operation.current !== abort) return;
+      conversation.current = current.id;
+      setMessages([]);
+    } catch (cause) {
+      if (operation.current === abort) {
+        // Initialization can recover whether deletion or replacement failed.
+        conversation.current = null;
+        setSession(null);
+      }
+      reportError(cause, abort);
+    } finally {
+      finish(abort);
+    }
+  }, [begin, finish, reportError]);
+
+  return {
+    session, messages, busy, loading, error, send, clear, retry: initialize,
+    stop: () => operation.current?.abort(),
+  };
+}
