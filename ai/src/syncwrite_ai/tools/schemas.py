@@ -1,0 +1,41 @@
+from pydantic import Field, model_validator
+
+from ..core.validation import StrictModel
+
+
+class NoArguments(StrictModel):
+    pass
+
+
+class CreateDocument(StrictModel):
+    title: str = Field(min_length=1, max_length=300)
+    text: str = Field(default="", max_length=16000)
+
+
+class UpdateDocument(StrictModel):
+    document_id: str = Field(min_length=1, max_length=200)
+    expected_revision: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
+    title: str | None = Field(default=None, min_length=1, max_length=300)
+    find_text: str | None = Field(default=None, min_length=1, max_length=16000)
+    replacement: str | None = Field(default=None, max_length=16000)
+
+    @model_validator(mode="after")
+    def has_changes(self):
+        if self.title is None and self.find_text is None:
+            raise ValueError("Supply a title or a text replacement")
+        if (self.find_text is None) != (self.replacement is None):
+            raise ValueError("Supply both find_text and replacement")
+        return self
+
+
+class DeleteDocument(StrictModel):
+    document_id: str = Field(min_length=1, max_length=200)
+    expected_revision: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class ReadDocument(StrictModel):
+    document_id: str = Field(min_length=1, max_length=200)
+
+
+class SearchDocuments(StrictModel):
+    query: str = Field(min_length=1, max_length=500)

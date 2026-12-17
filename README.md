@@ -63,12 +63,21 @@ flowchart LR
 | `client/` | Editor, reusable UI components, hooks, local drafts and PWA |
 | `server/` | Transport boundary, resource controls, persistence and history services |
 | `shared/` | Protocol/schema, history metadata and comparison contracts |
+| `ai/` | Optional Python/Gemini assistant with streaming and temporary memory; [setup](ai/README.md) and [architecture](ai/ARCHITECTURE.md) |
 | `tests/` | Unit/property tests, real browser tests and benchmarks |
 | `infra/` | Azure Bicep, Nginx, systemd, deployment and backup scripts |
 
 See [architecture](docs/architecture.md), [compatibility](docs/compatibility.md), [restore safety](docs/restore-safety.md), [history metadata](docs/history-metadata.md) and [comparison](docs/history-comparison.md). Domain vocabulary is in [GLOSSARY.md](GLOSSARY.md).
 
 ## Verification
+
+The optional AI assistant runs separately from the editor backend. Follow
+[the AI quick start](ai/README.md) to configure Gemini and start the Python service
+on loopback port 8001. The development client includes a compact streaming chat
+panel; Redis is optional for temporary history. Local preview supports general
+chat and text the user pastes. Document retrieval and mutations remain disabled
+until authenticated, document-scoped backend APIs are implemented. The current
+production container does not include the Python service.
 
 ```bash
 pnpm --filter tests exec playwright install chromium

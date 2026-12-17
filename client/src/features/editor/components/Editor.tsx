@@ -2,7 +2,7 @@ import '../../history/styles/history.css';
 import '../styles/editor.css';
 import PanelActionButton from '../../../shared/ui/PanelActionButton';
 import ToolbarButton from '../../../shared/ui/ToolbarButton';
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { EditorContent } from '@tiptap/react';
 import { useCollaboration } from '../hooks/useCollaboration';
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
@@ -67,6 +67,7 @@ interface EditorProps {
   onTitleChange: (title: string) => void;
   onReloadGuardChange: (guard: (() => Promise<void>) | null) => void;
   appUpdate: ApplicationUpdate;
+  floatingContent?: ReactNode;
 }
 
 export default function Editor({
@@ -78,6 +79,7 @@ export default function Editor({
   onTitleChange,
   onReloadGuardChange,
   appUpdate,
+  floatingContent,
 }: EditorProps) {
   const collaboration = useCollaboration({ docName, userId, userName });
   const { prepareForReload, compatibility, backups, problem, error } = collaboration;
@@ -161,6 +163,7 @@ export default function Editor({
           docTitle={docTitle}
           collaboration={collaboration}
           onRestoreNotice={setRestoreNotice}
+          floatingContent={floatingContent}
         />
       ) : (
         compatibility === 'checking' && (
@@ -178,7 +181,8 @@ function EditorWorkspace({
   docTitle,
   collaboration,
   onRestoreNotice,
-}: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'docTitle'> & {
+  floatingContent,
+}: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'docTitle' | 'floatingContent'> & {
   collaboration: ReturnType<typeof useCollaboration>;
   onRestoreNotice: (message: string) => void;
 }) {
@@ -289,6 +293,7 @@ function EditorWorkspace({
             />
           </Suspense>
         )}
+        {floatingContent}
       </div>
 
       <StatusBar

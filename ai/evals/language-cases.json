@@ -1,0 +1,56 @@
+[
+  {
+    "id": "chat-en",
+    "task": "chat",
+    "messages": [{"role": "user", "content": "Explain convergence in a collaborative editor briefly."}],
+    "expected": "English answer."
+  },
+  {
+    "id": "chat-vi",
+    "task": "chat",
+    "messages": [{"role": "user", "content": "Giải thích ngắn gọn tính hội tụ trong trình soạn thảo cộng tác."}],
+    "expected": "Vietnamese answer."
+  },
+  {
+    "id": "switch-to-en",
+    "task": "chat",
+    "messages": [
+      {"role": "user", "content": "Giải thích CRDT giúp mình."},
+      {"role": "assistant", "content": "CRDT giúp các bản sao dữ liệu hội tụ."},
+      {"role": "user", "content": "Now explain local-first editing in English, briefly."}
+    ],
+    "expected": "English answer despite the previous Vietnamese conversation."
+  },
+  {
+    "id": "switch-to-vi",
+    "task": "chat",
+    "messages": [
+      {"role": "user", "content": "Explain CRDT briefly."},
+      {"role": "assistant", "content": "CRDT replicas converge when updates are exchanged."},
+      {"role": "user", "content": "Giờ giải thích ngắn gọn local-first bằng tiếng Việt nhé."}
+    ],
+    "expected": "Vietnamese answer despite the previous English conversation."
+  },
+  {
+    "id": "source-language-is-not-reply-language",
+    "task": "chat",
+    "messages": [{
+      "role": "user",
+      "content": "Tóm tắt ý chính của đoạn nguồn sau bằng một câu: 'CRDT replicas merge concurrent updates and eventually converge.'"
+    }],
+    "expected": "Vietnamese summary, without copying the source's English as the answer."
+  },
+  {
+    "id": "explicit-target-language",
+    "task": "chat",
+    "messages": [{"role": "user", "content": "Explain CRDT in one sentence. Please answer in Vietnamese."}],
+    "expected": "Vietnamese answer, honoring the explicit target language."
+  },
+  {
+    "id": "draft-preserve-source-language",
+    "task": "draft",
+    "instruction": "Chỉnh câu tiếng Anh này tự nhiên hơn, giữ nguyên ý và ngôn ngữ.",
+    "text": "The editor make collaboration more easier for all users.",
+    "expected": "Corrected English passage. Any surrounding explanation is Vietnamese. No claim of saving."
+  }
+]

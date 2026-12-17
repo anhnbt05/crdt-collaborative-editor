@@ -22,6 +22,7 @@ import type { EditorFontId } from '../../../shared/document/fonts';
 import { useToolbarState } from '../hooks/useToolbarState';
 import { useDismissiblePopover } from '../../../shared/hooks/useDismissiblePopover';
 import AlignmentControl from './AlignmentControl';
+import { TOOLBAR_HEADING_LEVELS } from '../../../shared/document/formatting';
 
 interface ToolbarProps {
   editor: Editor | null;
@@ -112,22 +113,18 @@ export default function Toolbar({
 
         <div className="toolbar-row toolbar-row-blocks">
           <div className="toolbar-cluster">
-            <ToolbarButton
-              preserveEditorFocus
-              onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-              label="Tiêu đề 1"
-              active={state.heading1}
-            >
-              <Heading1 size={16} strokeWidth={1.9} />
-            </ToolbarButton>
-            <ToolbarButton
-              preserveEditorFocus
-              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-              label="Tiêu đề 2"
-              active={state.heading2}
-            >
-              <Heading2 size={16} strokeWidth={1.9} />
-            </ToolbarButton>
+            {TOOLBAR_HEADING_LEVELS.map(level => {
+              const Icon = level === 1 ? Heading1 : Heading2;
+              return <ToolbarButton
+                key={level}
+                preserveEditorFocus
+                onClick={() => editor.chain().focus().toggleHeading({ level }).run()}
+                label={`Tiêu đề ${level}`}
+                active={state[`heading${level}`]}
+              >
+                <Icon size={16} strokeWidth={1.9} />
+              </ToolbarButton>;
+            })}
           </div>
 
           <div className="toolbar-separator" />

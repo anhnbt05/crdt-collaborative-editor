@@ -19,6 +19,15 @@ Use a descriptive branch such as `fix/offline-reconnect` or `feat/history-filter
 
 ## Validate
 
+For the optional Python AI service, see [its setup guide](ai/README.md) and
+[architecture boundaries](ai/ARCHITECTURE.md). Keep project documentation and
+internal prompts in English; multilingual input/output fixtures are intentional.
+Run Ruff and `pytest ai/tests` in the AI virtual environment. CI also exercises
+the Redis adapter against a Redis service. Live Gemini evaluations are opt-in,
+must use synthetic data, and must not run automatically in CI. Never commit
+`.env` values or record keys/chat contents in test artifacts. Keep the pinned
+Python dependency constraints in `ai/requirements.lock` current when dependencies change.
+
 Run checks appropriate to the change:
 
 ```bash
