@@ -1,30 +1,7 @@
 import { Fragment, useMemo, type ReactNode } from 'react';
-import MarkdownIt from 'markdown-it';
-import { defaultMarkdownParser, MarkdownParser } from '@tiptap/pm/markdown';
-import { Schema, type Node } from '@tiptap/pm/model';
+import type { Node } from '@tiptap/pm/model';
+import { parseReply } from '../infrastructure/replyMarkdown';
 import { TOOLBAR_HEADING_LEVELS } from '../../../shared/document/formatting';
-
-const base = defaultMarkdownParser.schema.spec;
-const schema = new Schema({
-  marks: base.marks,
-  nodes: base.nodes.append({
-    table: { group: 'block', content: 'thead tbody?' },
-    thead: { content: 'tr+' },
-    tbody: { content: 'tr*' },
-    tr: { content: '(th | td)+' },
-    th: { content: 'inline*', attrs: { align: { default: 'left' } } },
-    td: { content: 'inline*', attrs: { align: { default: 'left' } } },
-  }),
-});
-const parser = new MarkdownParser(schema, new MarkdownIt('commonmark', { html: false }).enable('table'), {
-  ...defaultMarkdownParser.tokens,
-  table: { block: 'table' },
-  thead: { block: 'thead' },
-  tbody: { block: 'tbody' },
-  tr: { block: 'tr' },
-  th: { block: 'th', getAttrs: token => ({ align: String(token.attrGet('style')).split(':')[1] }) },
-  td: { block: 'td', getAttrs: token => ({ align: String(token.attrGet('style')).split(':')[1] }) },
-});
 
 function renderNode(node: Node, key: string): ReactNode {
   if (node.isText) {
@@ -50,8 +27,7 @@ function renderNode(node: Node, key: string): ReactNode {
     case 'th':
     case 'td': {
       const Cell = node.type.name;
-      const { align } = node.attrs;
-      return <Cell key={key} style={{ textAlign: align === 'center' || align === 'right' ? align : 'left' }}>{children}</Cell>;
+      return <Cell key={key} style={{ textAlign: node.attrs.align }}>{children}</Cell>;
     }
     case 'heading': {
       const level = Math.min(Number(node.attrs.level), Math.max(...TOOLBAR_HEADING_LEVELS));
@@ -78,6 +54,6 @@ function renderNode(node: Node, key: string): ReactNode {
 
 /** Only allow known React elements, even while a table is still streaming. */
 export default function FormattedText({ text }: { text: string }) {
-  const document = useMemo(() => parser.parse(text), [text]);
+  const document = useMemo(() => parseReply(text), [text]);
   return <div className="ai-formatted-text">{renderNode(document, 'document')}</div>;
 }

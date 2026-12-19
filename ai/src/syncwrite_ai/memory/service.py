@@ -15,7 +15,7 @@ from ..core.documents import Session
 from ..core.errors import ServiceError
 from ..core.ports import DocumentGateway
 from ..tools.executor import ToolExecutor
-from .models import Conversation, ConversationLease, SendMessage
+from .models import Conversation, ConversationLease
 from .repository import ConversationRepository
 
 
@@ -24,7 +24,6 @@ class PreparedTurn:
     session: Session
     lease: ConversationLease
     request: ChatRequest
-    body: SendMessage
     executor: ToolExecutor | None
     image: ImageAttachment | None
 
@@ -85,20 +84,23 @@ class ConversationService:
         self,
         session: Session,
         conversation_id: str,
-        body: SendMessage,
         backend: DocumentGateway | None,
+        *,
+        content: str,
+        document_id: str | None = None,
+        image: ImageAttachment | None = None,
     ) -> PreparedTurn:
-        if body.document_id and backend is None:
+        if document_id and backend is None:
             raise ServiceError("document_tools_require_backend_auth", 403)
         lease = await self.repository.acquire(session.user_id, conversation_id)
         try:
             await self.check_access(lease.conversation, backend)
             request = ChatRequest(
-                messages=context_messages(lease.conversation, body.content),
-                document_id=body.document_id,
+                messages=context_messages(lease.conversation, content),
+                document_id=document_id,
             )
             executor = ToolExecutor(backend, session, self.actions) if backend else None
-            return PreparedTurn(session, lease, request, body, executor, body.attachment())
+            return PreparedTurn(session, lease, request, executor, image)
         except BaseException:
             await self.repository.release(lease)
             raise
@@ -122,13 +124,13 @@ class ConversationService:
                                 for doc_id in message.document_ids
                             }
                             refs.update(references_from_result(item.data))
-                            if prepared.body.document_id:
-                                refs.add(prepared.body.document_id)
+                            if prepared.request.document_id:
+                                refs.add(prepared.request.document_id)
                             if len(refs) > 128:
                                 raise ServiceError("conversation_reference_limit", 409)
                             await self.repository.commit(
                                 lease,
-                                prepared.body.content,
+                                prepared.request.messages[-1].content,
                                 item.data["text"] or f"[{item.data['message_code']}]",
                                 sorted(refs),
                             )

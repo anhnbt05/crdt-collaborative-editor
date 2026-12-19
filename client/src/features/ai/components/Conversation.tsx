@@ -31,7 +31,7 @@ export default function Conversation({ onClose }: { onClose: () => void }) {
         {!chat.loading && chat.messages.length === 0 && <div className="ai-empty"><MessageCircle size={26} /><p>{copy.empty}</p></div>}
         {chat.messages.map(message => <article key={message.id} className={`ai-message ai-message--${message.role}`} aria-label={message.role === 'user' ? copy.user : copy.assistant}>
           <span className="ai-message-label">{message.role === 'user' ? copy.user : copy.assistant}</span>
-          {message.image && <img className="ai-sent-image" src={message.image} alt="Ảnh đã gửi" />}
+          {message.image && <img className="ai-sent-image" src={message.image} alt={copy.sentImage} />}
           <div className="ai-message-text"><StreamingText text={message.content} streaming={message.state === 'streaming'} formatted={message.role === 'assistant'} /></div>
           {message.state === 'stopped' && <small>{copy.stopped}</small>}
           {message.state === 'failed' && <small>{copy.interrupted}</small>}
@@ -39,7 +39,13 @@ export default function Conversation({ onClose }: { onClose: () => void }) {
       </div>
       {chat.error && <div className="ai-error" role="alert"><p>{chat.error}</p>{!chat.session && <Button onClick={() => void chat.retry()}>{copy.retry}</Button>}</div>}
       {chat.session && !chat.session.model_configured && <p className="ai-error" role="status">{copy.notConfigured}</p>}
-      <ChatComposer chat={chat} />
+      <ChatComposer
+        enabled={!chat.loading && !!chat.session?.model_configured}
+        busy={chat.busy}
+        historyTtl={chat.session?.history_ttl_seconds}
+        onSend={chat.send}
+        onStop={chat.stop}
+      />
     </section>
   );
 }

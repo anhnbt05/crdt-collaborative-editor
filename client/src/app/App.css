@@ -66,9 +66,7 @@ button {
 
 .release-popover,
 .release-update-banner,
-.theme-popover,
-.font-popover,
-.alignment-popover,
+.picker-popover,
 .toolbar-more-popover.is-open,
 .history-modal {
   animation: surface-enter 160ms cubic-bezier(0.2, 0.8, 0.2, 1);

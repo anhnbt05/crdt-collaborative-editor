@@ -2,7 +2,9 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { openLocalDraft, encodeDraftBackup } from '../../client/src/features/editor/infrastructure/localDraft';
+import { openLocalDraft } from '../../client/src/features/editor/infrastructure/localDraft';
+import { draftContent, encodeDraftBackup } from '../../client/src/features/editor/infrastructure/draftBackup';
+import { toMarkdown } from '../../client/src/shared/utils/markdown';
 import { persistBeforeReload } from '../../client/src/features/editor/infrastructure/persistBeforeReload';
 import { CURRENT_CONTRACT, PREVIOUS_CONTRACT } from '../../shared/compatibility';
 
@@ -56,6 +58,7 @@ describe('local drafts across app contracts', () => {
     const fresh = await openLocalDraft(name, { protocolVersion: 2, schemaVersion: 1 }, true);
     try {
       expect(fresh.reference.restoreGeneration).toBeUndefined();
+      expect(toMarkdown(await draftContent(fresh.backups[0]))).toBe('before another restore\n');
       const backup = JSON.parse(await encodeDraftBackup(name, fresh.backups[0]));
       expect(backup.restoreGeneration).toBe(3);
     } finally { await fresh.close(); }
@@ -106,6 +109,7 @@ describe('local drafts across app contracts', () => {
     try {
       await draft.persistence.destroy();
       draft.document.getText('content').insert(0, 'latest local edit');
+      expect(toMarkdown(await draftContent(draft.reference, draft.document))).toBe('latest local edit\n');
       const backup = JSON.parse(await encodeDraftBackup(name, draft.reference, draft.document));
       const recovered = new Y.Doc();
       Y.applyUpdate(recovered, Uint8Array.from(atob(backup.update), (char) => char.charCodeAt(0)));

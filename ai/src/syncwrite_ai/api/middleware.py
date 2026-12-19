@@ -3,7 +3,7 @@ import re
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from ..memory.models import MAX_IMAGE_BYTES
+from .attachments import MAX_BASE64_BYTES
 
 
 class BodyLimit:
@@ -18,7 +18,7 @@ class BodyLimit:
         if scope["method"] == "POST" and re.fullmatch(
             r"/v1/conversations/[^/]+/messages/?", scope["path"]
         ):
-            limit += 4 * ((MAX_IMAGE_BYTES + 2) // 3)
+            limit += MAX_BASE64_BYTES
         size = 0
         while True:
             part = await receive()

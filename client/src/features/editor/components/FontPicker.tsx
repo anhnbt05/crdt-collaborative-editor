@@ -1,4 +1,4 @@
-import '../../../shared/ui/picker-popover.css';
+import PickerPopover from '../../../shared/ui/PickerPopover';
 import ListboxOption from '../../../shared/ui/ListboxOption';
 import ToolbarButton from '../../../shared/ui/ToolbarButton';
 import { Check, ChevronDown, Type } from 'lucide-react';
@@ -32,8 +32,8 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
       </ToolbarButton>
 
       {open && (
-        <div ref={popoverRef} className="picker-popover font-popover" role="listbox" aria-label="Danh sách phông chữ">
-          <div className="picker-popover-heading">Phông chữ tài liệu</div>
+        <PickerPopover ref={popoverRef} className="font-popover" role="listbox"
+          label="Danh sách phông chữ" heading="Phông chữ tài liệu">
           <div className="font-list">
             {EDITOR_FONTS.map((item) => {
               const selected = fontId === item.id;
@@ -41,7 +41,7 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
                 <ListboxOption
                   key={item.id}
                   selected={selected}
-                  className="font-option"
+                  className="editor-option font-option"
                   onClick={() => {
                     onChange(item.id);
                     closePopover();
@@ -58,7 +58,7 @@ export default function FontPicker({ fontId, onChange }: FontPickerProps) {
               );
             })}
           </div>
-        </div>
+        </PickerPopover>
       )}
     </div>
   );

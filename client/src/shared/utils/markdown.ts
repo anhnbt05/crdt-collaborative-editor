@@ -1,6 +1,6 @@
-type Node = { type?: string; text?: string; attrs?: Record<string, unknown>; marks?: Array<{ type: string }>; content?: Node[] };
+export type MarkdownNode = { type?: string; text?: string; attrs?: Record<string, unknown>; marks?: Array<{ type: string }>; content?: MarkdownNode[] };
 
-function inline(node: Node): string {
+function inline(node: MarkdownNode): string {
   if (node.type === 'hardBreak') return '  \n';
   if (node.type !== 'text') return (node.content ?? []).map(inline).join('');
   let value = (node.text ?? '').replace(/([\\`*_\[\]])/g, '\\$1');
@@ -12,7 +12,7 @@ function inline(node: Node): string {
   return value;
 }
 
-export function markdownTable(rows: string[][], alignments: unknown[] = []): string {
+export function markdownTable(rows: readonly (readonly string[])[], alignments: unknown[] = []): string {
   const columns = rows.reduce((max, row) => Math.max(max, row.length), 0);
   if (!columns) return '';
   const lines = rows.map(row => {
@@ -26,7 +26,7 @@ export function markdownTable(rows: string[][], alignments: unknown[] = []): str
   return lines.join('\n');
 }
 
-function block(node: Node, depth = 0): string {
+function block(node: MarkdownNode, depth = 0): string {
   const content = node.content ?? [];
   if (node.type === 'text') return inline(node);
   if (node.type === 'table') {
@@ -57,16 +57,6 @@ function block(node: Node, depth = 0): string {
   return content.map((item) => block(item, depth)).join('\n\n');
 }
 
-export function toMarkdown(document: Node): string {
+export function toMarkdown(document: MarkdownNode): string {
   return `${(document.content ?? []).map((node) => block(node)).join('\n\n').trimEnd()}\n`;
-}
-
-export function downloadMarkdown(document: Node, name: string): void {
-  const safeName = name.replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 120) || 'document';
-  const url = URL.createObjectURL(new Blob([toMarkdown(document)], { type: 'text/markdown;charset=utf-8' }));
-  const anchor = window.document.createElement('a');
-  anchor.href = url;
-  anchor.download = `${safeName}.md`;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

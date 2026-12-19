@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/react';
 import { Table2 } from 'lucide-react';
 import ToolbarButton from '../../../shared/ui/ToolbarButton';
 import Button from '../../../shared/ui/Button';
+import PickerPopover from '../../../shared/ui/PickerPopover';
 import { useDismissiblePopover } from '../../../shared/hooks/useDismissiblePopover';
 
 const actions = [
@@ -28,15 +29,15 @@ export default function TableControl({ editor, inTable }: { editor: Editor; inTa
         <Table2 size={16} />
       </ToolbarButton>
       {inTable && open && (
-        <div className="alignment-popover" ref={popoverRef}>
+        <PickerPopover className="table-popover" ref={popoverRef} role="group" label="Thao tác bảng">
           {actions.map(([command, label]) => (
-            <Button key={command} variant="unstyled" className="font-option" onMouseDown={event => event.preventDefault()}
+            <Button key={command} variant="unstyled" className="editor-option" onMouseDown={event => event.preventDefault()}
               onClick={() => {
                 editor.chain().focus()[command]().run();
                 setOpen(false);
               }}>{label}</Button>
           ))}
-        </div>
+        </PickerPopover>
       )}
     </div>
   );

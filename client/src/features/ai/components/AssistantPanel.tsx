@@ -27,7 +27,7 @@ export default function AssistantPanel() {
   return <div className="ai-widget">
     {open && (Conversation ? <Conversation onClose={close} /> : (
       <div id="ai-conversation-panel" className="ai-panel ai-empty" role="status">
-        {failed ? <><p>Không tải được trợ lý. Hãy kiểm tra kết nối.</p>
+        {failed ? <><p>{copy.loadFailed}</p>
           <Button onClick={() => void show()}>{copy.retry}</Button></> : copy.loading}
       </div>
     ))}

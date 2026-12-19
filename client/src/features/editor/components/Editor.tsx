@@ -1,7 +1,6 @@
 import '../../history/styles/history.css';
 import '../styles/editor.css';
-import PanelActionButton from '../../../shared/ui/PanelActionButton';
-import Button from '../../../shared/ui/Button';
+import DraftRecovery from './DraftRecovery';
 import ToolbarButton from '../../../shared/ui/ToolbarButton';
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { EditorContent } from '@tiptap/react';
@@ -12,11 +11,10 @@ import { useEditorStats } from '../hooks/useEditorStats';
 import Toolbar from './Toolbar';
 import OutlinePanel from './OutlinePanel';
 import StatusBar from './StatusBar';
-import { downloadMarkdown } from '../../../shared/utils/markdown';
+import { downloadMarkdown } from '../../../shared/utils/download';
 import { useDocumentFont } from '../hooks/useDocumentFont';
 import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../../../shared/document/fonts';
-import { downloadDraftBackup, downloadRecoveryData, type DraftReference } from '../infrastructure/localDraft';
 import type { ApplicationUpdate } from '../../../shared/model/applicationUpdate';
 import { X } from 'lucide-react';
 import { useDialogFocus } from '../../../shared/hooks/useDialogFocus';
@@ -25,7 +23,6 @@ import LoadingStatus from '../../../shared/components/LoadingStatus';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useCollaborativeEditor } from '../hooks/useCollaborativeEditor';
 import { useCursorLabels } from '../hooks/useCursorLabels';
-import { recoveryMessage } from '../model/recoveryMessages';
 
 const HistoryPanel = lazy(() => import('../../history/components/HistoryPanel'));
 
@@ -83,32 +80,14 @@ export default function Editor({
   floatingContent,
 }: EditorProps) {
   const collaboration = useCollaboration({ docName, userId, userName });
-  const { prepareForReload, compatibility, backups, problem, error } = collaboration;
-  const recovery = recoveryMessage(problem, compatibility === 'blocked');
+  const { prepareForReload, compatibility, backups } = collaboration;
   useDocumentTitle(compatibility === 'allowed' ? collaboration.ydoc : null, docName, initialTitle, onTitleChange);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [showBackups, setShowBackups] = useState(false);
-  const blocked = compatibility === 'blocked';
-  const open = blocked || showBackups;
-  const liveDraft = (backup: DraftReference) => backup.database === collaboration.activeDraft?.database
-    ? collaboration.ydoc ?? undefined : undefined;
   const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
   useEffect(() => {
     onReloadGuardChange(prepareForReload);
     return () => onReloadGuardChange(null);
   }, [onReloadGuardChange, prepareForReload]);
-  const run = async (action: () => Promise<unknown>) => {
-    setBusy(true);
-    setActionError(null);
-    try {
-      await action();
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'Không thực hiện được. Hãy thử lại.');
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <div className="editor-session">
       {restoreNotice && (
@@ -116,60 +95,15 @@ export default function Editor({
           {restoreNotice}
         </p>
       )}
-      {(blocked || backups.length > 0) && (
-        <section id="draft-backups" hidden={!open} className={blocked ? 'draft-recovery' : 'draft-recovery compact'} aria-label="Bảo vệ bản nháp">
-          {blocked ? <h2>{recovery.title}</h2> : (
-            <Button variant="unstyled" className="draft-toggle" onClick={() => setShowBackups(false)}>
-              Bản sao lưu ({backups.length}) · Thu gọn
-            </Button>
-          )}
-          <div>
-            <p>{recovery.body}</p>
-            <div className="draft-recovery-actions">
-              {backups.map((backup, index) => (
-                <PanelActionButton
-                  key={backup.database}
-                  disabled={busy}
-                  onClick={() => void run(() => downloadDraftBackup(`${docTitle}-ban-sao-${index + 1}`, backup, liveDraft(backup)))}
-                >
-                  Tải bản sao lưu {index + 1} (.md)
-                </PanelActionButton>
-              ))}
-              {blocked && problem !== 'storage' && problem !== 'deleted' && (
-                <PanelActionButton
-                  disabled={busy || appUpdate.updating}
-                  onClick={() => void run(collaboration.openServerCopy)}
-                >
-                  Mở bản trên máy chủ
-                </PanelActionButton>
-              )}
-              {blocked && problem !== 'deleted' && (
-                <PanelActionButton
-                  primary
-                  disabled={busy || appUpdate.updating}
-                  onClick={() => void appUpdate.update()}
-                >
-                  {appUpdate.updating ? 'Đang lưu và cập nhật…' : 'Cập nhật ứng dụng'}
-                </PanelActionButton>
-              )}
-            </div>
-            {backups.length > 0 && (
-              <details className="draft-advanced">
-                <summary>Dữ liệu khôi phục nâng cao</summary>
-                <p>Tệp Yjs giữ cả nội dung mà Markdown không hỗ trợ. Dùng khi cần khôi phục kỹ thuật.</p>
-                <div className="draft-recovery-actions">
-                  {backups.map((backup, index) => (
-                    <PanelActionButton key={backup.database} disabled={busy}
-                      onClick={() => void run(() => downloadRecoveryData(docName, backup, liveDraft(backup)))}>
-                      Tải dữ liệu Yjs {index + 1} (.json)
-                    </PanelActionButton>
-                  ))}
-                </div>
-              </details>
-            )}
-            {(error || actionError || appUpdate.error) && <p role="alert">{actionError || error || appUpdate.error}</p>}
-          </div>
-        </section>
+      {(compatibility === 'blocked' || backups.length > 0) && (
+        <DraftRecovery
+          docName={docName}
+          docTitle={docTitle}
+          session={collaboration}
+          appUpdate={appUpdate}
+          open={showBackups}
+          onClose={() => setShowBackups(false)}
+        />
       )}
       {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider ? (
         <EditorWorkspace

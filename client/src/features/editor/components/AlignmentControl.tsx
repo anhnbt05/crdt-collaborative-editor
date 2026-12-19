@@ -1,4 +1,5 @@
 import ListboxOption from '../../../shared/ui/ListboxOption';
+import PickerPopover from '../../../shared/ui/PickerPopover';
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Check, ChevronDown } from 'lucide-react';
 import ToolbarButton from '../../../shared/ui/ToolbarButton';
 import { useDismissiblePopover } from '../../../shared/hooks/useDismissiblePopover';
@@ -47,13 +48,13 @@ export default function AlignmentControl({ value, onChange }: AlignmentControlPr
           <ChevronDown size={12} aria-hidden="true" />
         </ToolbarButton>
         {open && (
-          <div className="alignment-popover" ref={popoverRef} role="listbox" aria-label="Căn lề đoạn văn">
+          <PickerPopover className="alignment-popover" ref={popoverRef} role="listbox" label="Căn lề đoạn văn">
             {OPTIONS.map(({ value: alignment, label, icon: Icon }, index) => (
               <ListboxOption
                 key={alignment}
                 selected={value === alignment}
                 tabIndex={value === alignment || (value === null && index === 0) ? 0 : -1}
-                className="font-option"
+                className="editor-option"
                 onClick={() => {
                   onChange(alignment);
                   closePopover();
@@ -66,7 +67,7 @@ export default function AlignmentControl({ value, onChange }: AlignmentControlPr
                 {value === alignment && <Check size={14} aria-hidden="true" />}
               </ListboxOption>
             ))}
-          </div>
+          </PickerPopover>
         )}
       </div>
     </div>

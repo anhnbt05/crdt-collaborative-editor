@@ -1,5 +1,5 @@
 import './theme-picker.css';
-import '../ui/picker-popover.css';
+import PickerPopover from '../ui/PickerPopover';
 import ListboxOption from '../ui/ListboxOption';
 import { Check, ChevronDown, Palette } from 'lucide-react';
 import { THEMES, getThemeDefinition } from './themes';
@@ -30,8 +30,8 @@ export default function ThemePicker({ triggerVariant = 'header' }: { triggerVari
       </Button>
 
       {open && (
-        <div ref={popoverRef} className="picker-popover theme-popover" role="listbox" aria-label="Danh sách chủ đề">
-          <div className="picker-popover-heading">Chủ đề giao diện</div>
+        <PickerPopover ref={popoverRef} className="theme-popover" role="listbox"
+          label="Danh sách chủ đề" heading="Chủ đề giao diện">
           <div className="theme-list">
             {THEMES.map((item) => {
               const selected = theme === item.id;
@@ -61,7 +61,7 @@ export default function ThemePicker({ triggerVariant = 'header' }: { triggerVari
               );
             })}
           </div>
-        </div>
+        </PickerPopover>
       )}
     </div>
   );
