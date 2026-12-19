@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import FormattedText from './FormattedText';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+
+function PlainText({ text }: { text: string }) {
+  return <span>{text}</span>;
+}
+
+const FormattedText = lazy(() => import('./FormattedText').catch(() => ({ default: PlainText })));
 
 /** Smooth bursts from the real token stream without issuing additional API requests. */
 export default function StreamingText({ text, streaming, formatted = false }: {
@@ -24,6 +29,15 @@ export default function StreamingText({ text, streaming, formatted = false }: {
   }, [text]);
   // Array.from keeps surrogate pairs intact when revealing non-ASCII text.
   const safeText = Array.from(text).slice(0, visible).join('');
-  return <div>{formatted ? <FormattedText text={safeText} /> : <span>{safeText}</span>}
-    {streaming && <span className="ai-caret" aria-hidden="true" />}</div>;
+  const plain = <PlainText text={safeText} />;
+  return (
+    <div>
+      {formatted ? (
+        <Suspense fallback={plain}>
+          <FormattedText text={safeText} />
+        </Suspense>
+      ) : plain}
+      {streaming && <span className="ai-caret" aria-hidden="true" />}
+    </div>
+  );
 }

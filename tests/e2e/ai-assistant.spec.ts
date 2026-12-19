@@ -249,3 +249,27 @@ test('assistant renders toolbar formatting during replies and history, with user
   await page.getByRole('button', { name: 'Mở trợ lý', exact: true }).click();
   await assertFormatting();
 });
+
+test('a failed chat formatter download keeps the document editable offline', async ({ page, context }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route('**/ai-api/v1/**', (route) => route.fulfill({
+    json: route.request().url().endsWith('/session')
+      ? localSession
+      : { id: 'offline', messages: [{ role: 'assistant', content: '**Hello**' }] },
+  }));
+  await page.route('**/features/ai/components/FormattedText.tsx*', (route) => route.abort('internetdisconnected'));
+  await page.goto(`/?doc=assistant-offline-${crypto.randomUUID()}`);
+  await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ');
+  const editor = page.locator('.tiptap-editor');
+  await editor.fill('Before');
+  await page.getByRole('button', { name: 'Mở trợ lý', exact: true }).click();
+  await expect(page.locator('.ai-message-text')).toHaveText('**Hello**');
+  await page.getByRole('button', { name: 'Đóng trợ lý', exact: true }).click();
+  await context.setOffline(true);
+  await expect(page.getByRole('button', { name: 'Đang ngoại tuyến', exact: true })).toBeDisabled();
+  await expect(editor).toHaveText('Before');
+  await editor.fill('After');
+  await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
+  expect(errors).toEqual([]);
+});
