@@ -24,11 +24,13 @@ The server stores the document contract in `<sha256(document-ID)>.contract.json`
 
 The server reads an old raw `.yjs` file at generation 0. When it saves, it atomically writes a file with the header `CRDT-STATE-1\n` and JSON `{restoreGeneration, update}` where `update` is base64-encoded Yjs state. The generation and content change in one rename, which prevents a new generation from being stored with old content or the reverse. Tools that read the file directly must use `FileDocumentPersistence.load/loadRecord` and must not pass the envelope to `Y.applyUpdate`.
 
-`GET /api/history/preview?doc=demo&id=snapshot-id` also returns a `precondition` tied to the live state when the preview opens. `POST /api/history/restore` requires that marker and the `contract` in the JSON body:
+`GET /api/history/preview?doc=demo&id=snapshot-id` also returns a `precondition` tied to the live state when the preview opens. `POST /api/history/restore` requires an explicit `docName`, snapshot `id`, that marker and the `contract` in the JSON body.
 
 ```json
 { "docName": "demo", "id": "snapshot-id", "userId": "alice", "contract": { "protocolVersion": 2, "schemaVersion": 3 }, "precondition": "token-from-preview" }
 ```
+
+Only history reads without a `doc` query parameter fall back to `default-doc`. Restore and metadata writes use the document named in the request body. A missing or invalid restore target returns HTTP `400`. A deleted target returns HTTP `410`, with no effect on other documents.
 
 An incompatible caller or snapshot receives HTTP `409`, for example `{ "ok": false, "error": "incompatible-contract" }`, before any content changes. The check also applies when the document is not loaded. See [restore safety](restore-safety.md) for conflicts, save failures and sessions around a restore boundary.
 

@@ -1,88 +1,20 @@
-import { yjsHistoryDocuments } from '../../server/src/infrastructure/collaboration/yjsHistoryDocuments';
-import { useCollaborationServer } from './helpers/collaboration';
-import { selectHistoryVersion } from './helpers/history';
-import { test, expect, type Page } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import * as Y from 'yjs';
-import { createServer, type ServerRuntime } from '../../server/src/bootstrap/createServer';
-import { FileHistoryStore } from '../../server/src/infrastructure/persistence/fileHistoryStore';
-import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
-import { VersionHistoryService } from '../../server/src/application/services/versionHistory';
-import type { HistoryEntry } from '../../client/src/features/history/model/historyModel';
-import { seedRichDocument } from '../src/crdt-structure';
+import { expect } from '@playwright/test';
+import { openDocument } from '../helpers/history';
+import { test } from './fixture';
 
-let runtime: ServerRuntime;
-let directory: string;
-let seedService: VersionHistoryService<Y.Doc>;
-test.beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'crdt-browser-metadata-'));
-  seedService = new VersionHistoryService(new FileDocumentPersistence(directory), new FileHistoryStore(join(directory, 'history')), { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() });
-  runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
-  runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
-  await runtime.server.listen();
-});
-test.afterAll(async () => {
-  await runtime?.server.destroy();
-  if (directory) await rm(directory, { recursive: true, force: true });
-});
-test.beforeEach(async ({ context }) => {
-  await useCollaborationServer(context, runtime.server.webSocketURL);
-  await context.route(url => /^\/api\/history(?:\/|$)/.test(url.pathname), async (route) => {
-    const target = new URL(route.request().url());
-    const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });
-    await route.fulfill({ response });
-  });
-});
-
-async function versions(name: string) {
-  return await (await fetch(`${runtime.server.httpURL}/api/history?${new URLSearchParams({ doc: name })}`)).json() as HistoryEntry[];
-}
-async function open(page: Page, name: string, user = 'Alice') {
-  await page.goto(`/?doc=${name}&user=${user}`);
-  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
-}
-async function historyPanel(page: Page) {
-  const more = page.getByRole('button', { name: 'Công cụ khác', exact: true });
-  if (await more.isVisible()) await more.click();
-  await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
-  const panel = page.getByRole('dialog', { name: 'Lịch sử phiên bản', exact: true });
-  const name = new URL(page.url()).searchParams.get('doc')!;
-  const original = (await versions(name)).at(-1)!;
-  await selectHistoryVersion(panel, original.id);
-  await expect(panel.frameLocator('iframe').locator('body')).toHaveText('Original');
-  return panel;
-}
-async function seed(page: Page, name: string) {
-  const document = new Y.Doc();
-  try {
-    seedRichDocument(document, [{ text: 'Original' }]);
-    await seedService.save(name, document);
-  } finally { document.destroy(); }
-  await open(page, name);
-  await expect(page.locator('.tiptap-editor')).toHaveText('Original');
-  await page.locator('.tiptap-editor').fill('Live');
-  await expect.poll(async () => {
-    const [latest] = await versions(name);
-    const response = await fetch(`${runtime.server.httpURL}/api/history/preview?${new URLSearchParams({ doc: name, id: latest.id })}`);
-    return (await response.json()).html as string;
-  }).toContain('Live');
-}
-
-test('names and pins a snapshot by keyboard at 320px, shares metadata and keeps preview/comparison readonly', async ({ page, context }) => {
+test('names and pins a snapshot by keyboard at 320px, shares metadata and keeps preview/comparison readonly', async ({ history, page, context }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   const name = `metadata-mobile-${Date.now()}`;
-  await seed(page, name);
+  await history.seed(page, name);
   const bob = await context.newPage();
-  await open(bob, name, 'Bob');
-  const bobPanel = await historyPanel(bob);
-  const panel = await historyPanel(page);
-  const snapshots = await versions(name);
+  await openDocument(bob, name, 'Bob');
+  const bobPanel = await history.showOriginal(bob);
+  const panel = await history.showOriginal(page);
+  const snapshots = await history.versions(name);
   const original = snapshots.at(-1)!;
-  const previewUrl = `${runtime.server.httpURL}/api/history/preview?${new URLSearchParams({ doc: name, id: original.id })}`;
+  const previewUrl = `${history.server.httpURL}/api/history/preview?${new URLSearchParams({ doc: name, id: original.id })}`;
   const before = await (await fetch(previewUrl)).json();
-  const stores = runtime.metrics.documentsStored;
+  const stores = history.metrics.documentsStored;
   await panel.getByRole('button', { name: 'Đặt tên và ghim', exact: true }).focus();
   await page.keyboard.press('Enter');
   const modal = page.getByRole('dialog', { name: 'Thông tin phiên bản', exact: true });
@@ -114,19 +46,19 @@ test('names and pins a snapshot by keyboard at 320px, shares metadata and keeps 
   await expect(comparison.getByText(/Có thay đổi mới/)).toHaveCount(0);
   await page.keyboard.press('Escape');
   expect(await (await fetch(previewUrl)).json()).toEqual(before);
-  expect(await versions(name)).toHaveLength(snapshots.length);
-  expect(runtime.metrics.documentsStored).toBe(stores);
+  expect(await history.versions(name)).toHaveLength(snapshots.length);
+  expect(history.metrics.documentsStored).toBe(stores);
   await page.screenshot({ path: test.info().outputPath('history-metadata-mobile.png') });
 });
 
-test('keeps a draft through conflicts and offline errors, explicitly reloads and ignores a closed dialog response', async ({ page, context }) => {
+test('keeps a draft through conflicts and offline errors, explicitly reloads and ignores a closed dialog response', async ({ history, page, context }) => {
   test.setTimeout(45000);
   const name = `metadata-conflict-${Date.now()}`;
-  await seed(page, name);
+  await history.seed(page, name);
   const bob = await context.newPage();
-  await open(bob, name, 'Bob');
-  const panel = await historyPanel(page);
-  const bobPanel = await historyPanel(bob);
+  await openDocument(bob, name, 'Bob');
+  const panel = await history.showOriginal(page);
+  const bobPanel = await history.showOriginal(bob);
   await panel.getByRole('button', { name: 'Đặt tên và ghim' }).click();
   const modal = page.getByRole('dialog', { name: 'Thông tin phiên bản', exact: true });
   expect(await modal.evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(480);
@@ -145,7 +77,7 @@ test('keeps a draft through conflicts and offline errors, explicitly reloads and
   await expect(modal.getByLabel('Tên phiên bản', { exact: true })).toHaveValue('Alice draft');
   await modal.getByRole('button', { name: 'Lưu tên phiên bản' }).click();
   await expect(modal.getByRole('status')).toContainText('Đã lưu tên');
-  await expect.poll(async () => (await versions(name)).at(-1)!.name).toBe('Alice draft');
+  await expect.poll(async () => (await history.versions(name)).at(-1)!.name).toBe('Alice draft');
   await context.setOffline(true);
   // The API forwarding fixture bypasses browser offline mode, so fail this transport explicitly.
   await page.route('**/api/history/metadata', (route) => route.abort('internetdisconnected'));
@@ -154,7 +86,7 @@ test('keeps a draft through conflicts and offline errors, explicitly reloads and
   await expect(modal.getByRole('alert')).toBeVisible();
   await expect(modal.getByRole('status')).toHaveCount(0);
   await expect(modal.getByLabel('Tên phiên bản', { exact: true })).toHaveValue('Offline draft');
-  expect((await versions(name)).at(-1)!.name).toBe('Alice draft');
+  expect((await history.versions(name)).at(-1)!.name).toBe('Alice draft');
   await context.setOffline(false);
   await page.unroute('**/api/history/metadata');
   await modal.getByRole('button', { name: 'Lưu tên phiên bản' }).click();
@@ -165,7 +97,7 @@ test('keeps a draft through conflicts and offline errors, explicitly reloads and
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const reached = new Promise<void>((resolve) => { captured = resolve; });
   await page.route('**/api/history/metadata', async (route) => {
-    const response = await route.fetch({ url: `${runtime.server.httpURL}/api/history/metadata` });
+    const response = await route.fetch({ url: `${history.server.httpURL}/api/history/metadata` });
     captured();
     await gate;
     await route.fulfill({ response });
@@ -183,11 +115,11 @@ test('keeps a draft through conflicts and offline errors, explicitly reloads and
   await expect(modal.getByLabel('Tên phiên bản', { exact: true })).toHaveValue('');
 });
 
-test('shows quota/missing errors and separately confirms a destructive unpin without renewing its metadata version', async ({ page }) => {
+test('shows quota/missing errors and separately confirms a destructive unpin without renewing its metadata version', async ({ history, page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   const name = `metadata-errors-${Date.now()}`;
-  await seed(page, name);
-  const panel = await historyPanel(page);
+  await history.seed(page, name);
+  const panel = await history.showOriginal(page);
   await panel.getByRole('button', { name: 'Đặt tên và ghim' }).click();
   const modal = page.getByRole('dialog', { name: 'Thông tin phiên bản', exact: true });
   await modal.getByRole('button', { name: 'Ghim phiên bản', exact: true }).click();
@@ -209,14 +141,14 @@ test('shows quota/missing errors and separately confirms a destructive unpin wit
   await expect(modal.getByRole('button', { name: 'Hủy bỏ ghim' })).toBeFocused();
   await page.keyboard.press('Enter');
   expect(requests).toBe(1);
-  expect((await versions(name)).at(-1)!.pinned).toBe(true);
+  expect((await history.versions(name)).at(-1)!.pinned).toBe(true);
   await modal.getByRole('button', { name: 'Bỏ ghim phiên bản' }).click();
   await modal.getByRole('button', { name: 'Xác nhận bỏ ghim và dọn' }).click();
   await expect(modal.getByRole('status')).toContainText('Đã bỏ ghim');
   expect(confirmed).toMatchObject({ pinned: false, confirmRemoval: true, metadataVersion: 1 });
   await modal.getByRole('button', { name: 'Ghim phiên bản', exact: true }).click();
   await expect(modal.getByRole('alert')).toContainText('Đã đủ 20 bản ghim');
-  expect((await versions(name)).at(-1)!.pinned).toBe(false);
+  expect((await history.versions(name)).at(-1)!.pinned).toBe(false);
   missing = true;
   await modal.getByLabel('Tên phiên bản', { exact: true }).fill('Missing');
   await modal.getByRole('button', { name: 'Lưu tên phiên bản' }).click();

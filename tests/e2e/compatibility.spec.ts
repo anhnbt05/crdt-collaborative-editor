@@ -72,12 +72,12 @@ test('an open editor stops before receiving content from a newly unsupported sch
 
 test('unversioned local content stays outside the editor and can be backed up on mobile', async ({ page }) => {
   const name = `legacy-browser-${Date.now()}`;
-  const document = new Y.Doc();
+  const draft = new Y.Doc();
   const widget = new Y.XmlElement('future-widget');
   widget.setAttribute('future-value', 'keep this');
-  document.getXmlFragment('default').insert(0, [widget]);
-  const update = [...Y.encodeStateAsUpdate(document)];
-  document.destroy();
+  draft.getXmlFragment('default').insert(0, [widget]);
+  const update = [...Y.encodeStateAsUpdate(draft)];
+  draft.destroy();
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto('/');
   await page.evaluate(async ({ name, update }) => {

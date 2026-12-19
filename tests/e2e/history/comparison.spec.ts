@@ -1,75 +1,8 @@
-import type { Doc } from 'yjs';
-import { yjsHistoryDocuments } from '../../server/src/infrastructure/collaboration/yjsHistoryDocuments';
-import { useCollaborationServer } from './helpers/collaboration';
-import { selectHistoryVersion } from './helpers/history';
-import { test, expect, type Locator, type Page } from '@playwright/test';
-import { THEMES } from '../../client/src/shared/theme/themes';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createServer, type ServerRuntime } from '../../server/src/bootstrap/createServer';
-import type { HistoryEntry } from '../../client/src/features/history/model/historyModel';
-import { FileHistoryStore } from '../../server/src/infrastructure/persistence/fileHistoryStore';
-import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
-import { VersionHistoryService } from '../../server/src/application/services/versionHistory';
-import { seedRichDocument } from '../src/crdt-structure';
-
-let runtime: ServerRuntime;
-let directory: string;
-let Y: typeof import('yjs');
-let seedService: VersionHistoryService<Doc>;
-test.beforeAll(async () => {
-  Y = await import('yjs');
-  directory = await mkdtemp(join(tmpdir(), 'crdt-browser-comparison-'));
-  seedService = new VersionHistoryService(new FileDocumentPersistence(directory), new FileHistoryStore(join(directory, 'history')), { documents: yjsHistoryDocuments, newToken: () => crypto.randomUUID() });
-  runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
-  runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
-  await runtime.server.listen();
-});
-test.afterAll(async () => {
-  await runtime?.server.destroy();
-  if (directory) await rm(directory, { recursive: true, force: true });
-});
-test.beforeEach(async ({ context }) => {
-  await useCollaborationServer(context, runtime.server.webSocketURL);
-  await context.route(url => /^\/api\/history(?:\/|$)/.test(url.pathname), async (route) => {
-    const target = new URL(route.request().url());
-    const response = await route.fetch({ url: `${runtime.server.httpURL}${target.pathname}${target.search}` });
-    await route.fulfill({ response });
-  });
-});
-
-async function open(page: Page, name: string, user = 'Alice') {
-  await page.goto(`/?doc=${name}&user=${user}`);
-  await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
-}
-async function versions(name: string) {
-  const response = await fetch(`${runtime.server.httpURL}/api/history?${new URLSearchParams({ doc: name })}`);
-  return await response.json() as HistoryEntry[];
-}
-async function showHistory(page: Page, originalText = 'Original') {
-  const more = page.getByRole('button', { name: 'Công cụ khác', exact: true });
-  if (await more.isVisible()) await more.click();
-  await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
-  const panel = page.getByRole('dialog', { name: 'Lịch sử phiên bản', exact: true });
-  const name = new URL(page.url()).searchParams.get('doc')!;
-  const original = (await versions(name)).at(-1)!;
-  await selectHistoryVersion(panel, original.id);
-  await expect(panel.frameLocator('iframe').locator('body')).toHaveText(originalText);
-  return panel;
-}
-async function seed(page: Page, name: string, originalText = 'Original', liveText = 'Live before compare') {
-  const document = new Y.Doc();
-  try {
-    seedRichDocument(document, [{ text: originalText }]);
-    await seedService.save(name, document);
-  } finally { document.destroy(); }
-  await open(page, name);
-  await expect(page.locator('.tiptap-editor')).toHaveText(originalText);
-  await page.locator('.tiptap-editor').fill(liveText);
-  await expect.poll(async () => (await versions(name)).length).toBe(2);
-  return (await versions(name)).at(-1)!.id;
-}
+import { expect, type Locator } from '@playwright/test';
+import * as Y from 'yjs';
+import { THEMES } from '../../../client/src/shared/theme/themes';
+import { openDocument } from '../helpers/history';
+import { test } from './fixture';
 
 async function expectReadableChanges(body: Locator) {
   const contrasts = await body.locator('[data-change]').evaluateAll((changes) => {
@@ -95,15 +28,15 @@ async function expectReadableChanges(body: Locator) {
   for (const contrast of contrasts) expect(contrast).toBeGreaterThanOrEqual(4.5);
 }
 
-test('readonly comparison works at 320px, freezes live, ignores profiles and preserves restore conflict', async ({ page, context }) => {
+test('readonly comparison works at 320px, freezes live, ignores profiles and preserves restore conflict', async ({ history, page, context }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   const name = `compare-mobile-${Date.now()}`;
-  const originalId = await seed(page, name);
+  const originalId = await history.seed(page, name, 'Original', 'Live before compare');
   const bob = await context.newPage();
-  await open(bob, name, 'Bob');
-  const panel = await showHistory(page);
-  const before = Y.encodeStateAsUpdate(runtime.server.documents.get(name)!);
-  const snapshots = await versions(name);
+  await openDocument(bob, name, 'Bob');
+  const panel = await history.showOriginal(page);
+  const before = Y.encodeStateAsUpdate(history.server.documents.get(name)!);
+  const snapshots = await history.versions(name);
   let restoreRequests = 0;
   page.on('request', (request) => { if (request.url().includes('/api/history/restore')) restoreRequests += 1; });
   await panel.getByRole('button', { name: 'So sánh phiên bản' }).focus();
@@ -128,10 +61,10 @@ test('readonly comparison works at 320px, freezes live, ignores profiles and pre
   await expect(body.locator('[data-change="removed"]')).toBeInViewport();
   await body.screenshot({ path: test.info().outputPath('comparison-content.png') });
   await page.screenshot({ path: test.info().outputPath('comparison-mobile.png') });
-  expect(Y.encodeStateAsUpdate(runtime.server.documents.get(name)!)).toEqual(before);
-  expect(await versions(name)).toEqual(snapshots);
+  expect(Y.encodeStateAsUpdate(history.server.documents.get(name)!)).toEqual(before);
+  expect(await history.versions(name)).toEqual(snapshots);
   expect(restoreRequests).toBe(0);
-  runtime.server.documents.get(name)!.getMap('userProfiles').set('comparison-profile', 'Renamed');
+  history.server.documents.get(name)!.getMap('userProfiles').set('comparison-profile', 'Renamed');
   await page.waitForResponse((response) => response.url().includes('/api/history/revision'));
   await expect(modal.getByText(/Có thay đổi mới/)).toHaveCount(0);
   await bob.locator('.tiptap-editor').fill('Bob changed after capture');
@@ -157,12 +90,12 @@ test('readonly comparison works at 320px, freezes live, ignores profiles and pre
   expect(restoreRequests).toBe(1);
 });
 
-test('detects live changes during loading and rejects older responses after source changes', async ({ page, context }) => {
+test('detects live changes during loading and rejects older responses after source changes', async ({ history, page, context }) => {
   const name = `compare-race-${Date.now()}`;
-  const id = await seed(page, name);
+  const id = await history.seed(page, name, 'Original', 'Live before compare');
   const bob = await context.newPage();
-  await open(bob, name, 'Bob');
-  const panel = await showHistory(page);
+  await openDocument(bob, name, 'Bob');
+  const panel = await history.showOriginal(page);
   let release!: () => void;
   let captured!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -170,14 +103,14 @@ test('detects live changes during loading and rejects older responses after sour
   let hold = true;
   await page.route('**/api/history/compare?**', async (route) => {
     const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${runtime.server.httpURL}${url.pathname}${url.search}` });
+    const response = await route.fetch({ url: `${history.server.httpURL}${url.pathname}${url.search}` });
     if (hold) { hold = false; captured(); await gate; }
     await route.fulfill({ response });
   });
   await panel.getByRole('button', { name: 'So sánh phiên bản' }).click();
   await reached;
   await bob.locator('.tiptap-editor').fill('Changed while loading');
-  await expect.poll(() => runtime.server.documents.get(name)!.getXmlFragment('default').toString()).toContain('Changed while loading');
+  await expect.poll(() => history.server.documents.get(name)!.getXmlFragment('default').toString()).toContain('Changed while loading');
   release();
   const modal = page.locator('.history-comparison');
   await expect(modal.frameLocator('iframe').locator('body')).toContainText('Live before compare');
@@ -188,7 +121,7 @@ test('detects live changes during loading and rejects older responses after sour
   const oldReached = new Promise<void>((resolve) => { oldCaptured = resolve; });
   await page.route('**/api/history/compare?**', async (route) => {
     const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${runtime.server.httpURL}${url.pathname}${url.search}` });
+    const response = await route.fetch({ url: `${history.server.httpURL}${url.pathname}${url.search}` });
     if (url.searchParams.get('to') === 'live') { oldCaptured(); await oldGate; }
     await route.fulfill({ response });
   });
@@ -202,14 +135,14 @@ test('detects live changes during loading and rejects older responses after sour
   await expect(modal.getByText(/Có thay đổi mới/)).toHaveCount(0);
 });
 
-test('does not use pending local text, and keeps selected sources through missing/error/retry and empty live', async ({ page }) => {
+test('does not use pending local text, and keeps selected sources through missing/error/retry and empty live', async ({ history, page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   const name = `compare-pending-${Date.now()}`;
-  const id = await seed(page, name);
+  const id = await history.seed(page, name, 'Original', 'Live before compare');
   await page.evaluate(() => { WebSocket.prototype.send = () => {}; });
   await page.locator('.tiptap-editor').press('End');
   await page.keyboard.insertText(' unsent local draft');
-  const panel = await showHistory(page);
+  const panel = await history.showOriginal(page);
   let status = 503;
   await page.route('**/api/history/compare?**', async (route) => {
     if (status !== 200) await route.fulfill({ status, json: { error: status === 404 ? 'snapshot-not-found' : 'comparison-unavailable' } });
@@ -239,7 +172,7 @@ test('does not use pending local text, and keeps selected sources through missin
   await modal.getByRole('button', { name: 'Thử lại so sánh' }).click();
   await expect(modal.getByRole('alert')).toHaveCount(0);
   await expect(modal.getByRole('button', { name: 'Làm mới so sánh' })).toBeEnabled();
-  const active = runtime.server.documents.get(name)!;
+  const active = history.server.documents.get(name)!;
   active.getXmlFragment('default').delete(0, active.getXmlFragment('default').length);
   await expect(modal.getByText(/Có thay đổi mới/)).toBeVisible();
   await modal.getByRole('button', { name: 'Làm mới so sánh' }).click();
@@ -247,13 +180,13 @@ test('does not use pending local text, and keeps selected sources through missin
   await expect(body.locator('[data-change="added"]')).toHaveCount(0);
 });
 
-test('scrolls long comparison and preview content by keyboard, traps focus and closes with Escape', async ({ page }) => {
+test('scrolls long comparison and preview content by keyboard, traps focus and closes with Escape', async ({ history, page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   const name = `compare-keyboard-${Date.now()}`;
-  await seed(page, name);
+  await history.seed(page, name, 'Original', 'Live before compare');
   await page.locator('.tiptap-editor').fill(Array.from({ length: 80 }, (_, index) => `Đoạn ${index + 1}`).join('\n'));
-  await expect.poll(async () => (await versions(name)).length).toBe(3);
-  const panel = await showHistory(page);
+  await expect.poll(async () => (await history.versions(name)).length).toBe(3);
+  const panel = await history.showOriginal(page);
   await panel.getByRole('button', { name: 'So sánh phiên bản' }).click();
   const modal = page.locator('.history-comparison');
   const frame = modal.locator('iframe');
@@ -304,16 +237,16 @@ for (const viewport of [
   { width: 844, height: 390 },
   { width: 667, height: 375 },
 ]) {
-  test(`comparison fits and its arrow follows the sources at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  test(`comparison fits and its arrow follows the sources at ${viewport.width}x${viewport.height}`, async ({ history, page }) => {
     await page.setViewportSize(viewport);
     const name = `compare-layout-${crypto.randomUUID()}`;
     const original = 'Tôi thích mèo và cà phê.';
-    const id = await seed(page, name, original, 'Tôi thích chó và cà phê.');
-    const entry = (await versions(name)).find((version) => version.id === id)!;
-    await seedService.updateMetadata(name, id, {
+    const id = await history.seed(page, name, original, 'Tôi thích chó và cà phê.');
+    const entry = (await history.versions(name)).find((version) => version.id === id)!;
+    await history.seedService.updateMetadata(name, id, {
       metadataVersion: entry.metadataVersion, name: 'Tên phiên bản rất dài để kiểm tra hiển thị trên màn hình nhỏ '.repeat(2).slice(0, 80),
     });
-    const panel = await showHistory(page, original);
+    const panel = await history.showOriginal(page, original);
     await panel.getByRole('button', { name: 'So sánh phiên bản' }).click();
     const modal = page.getByRole('dialog', { name: 'So sánh nội dung', exact: true });
     const body = modal.frameLocator('iframe').locator('body');
@@ -360,10 +293,10 @@ for (const viewport of [
   });
 }
 
-test('changed words stay readable and use red deletion and green insertion in all themes', async ({ page }) => {
+test('changed words stay readable and use red deletion and green insertion in all themes', async ({ history, page }) => {
   const name = `compare-themes-${crypto.randomUUID()}`;
-  await seed(page, name);
-  const panel = await showHistory(page);
+  await history.seed(page, name, 'Original', 'Live before compare');
+  const panel = await history.showOriginal(page);
   for (const theme of THEMES) {
     await page.getByRole('button', { name: 'Chọn chủ đề giao diện', exact: true }).click();
     await page.getByRole('option').filter({ hasText: theme.label }).click();

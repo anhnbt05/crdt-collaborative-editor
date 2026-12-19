@@ -262,7 +262,7 @@ test.describe('Responsive editor', () => {
     expect(await link.evaluate((element: HTMLInputElement) => element.selectionEnd! - element.selectionStart!)).toBe((await link.inputValue()).length);
     await expectPopoverFit(page, page.locator('.share-popover'));
     await expect(share).toBeFocused();
-    expect(await share.evaluate((element) => element.offsetWidth)).toBeGreaterThanOrEqual(40);
+    expect(await share.evaluate((element: HTMLButtonElement) => element.offsetWidth)).toBeGreaterThanOrEqual(40);
     await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
       configurable: true, value: { writeText: async () => {} },
     }));
