@@ -25,8 +25,3 @@ class ConversationLease:
     lock: str
     token: str
     conversation: Conversation
-
-
-class SendMessage(StrictModel):
-    content: str = Field(min_length=1, max_length=8000)
-    document_id: str | None = Field(default=None, min_length=1, max_length=200)

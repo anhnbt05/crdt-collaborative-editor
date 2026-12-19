@@ -5,10 +5,23 @@ import { fontAssets } from './vite/fontAssets';
 import { appRelease } from './vite/appRelease';
 import { CURRENT_CONTRACT } from '../shared/compatibility';
 import { siteMetadata } from './vite/siteMetadata';
+import { dependencies } from './package.json';
 
 export default defineConfig(({ command }) => {
   const release = appRelease(command === 'serve' ? 'development' : 'production');
   return {
+    // Different Vite servers can generate different URLs for the same ProseMirror runtime.
+    cacheDir: process.env.E2E_CLIENT_PORT
+      ? `node_modules/.vite-e2e-${Number(process.env.E2E_CLIENT_PORT)}`
+      : 'node_modules/.vite',
+    optimizeDeps: {
+      // Pre-bundle the lazy editor as one group so every plugin shares the same key registry.
+      include: [
+        ...Object.keys(dependencies).filter(name => name.startsWith('@tiptap/') && name !== '@tiptap/pm'),
+        '@tiptap/pm/state',
+        'y-prosemirror',
+      ],
+    },
     define: {
       __APP_RELEASE__: JSON.stringify(release),
       __COLLABORATION_CONTRACT__: JSON.stringify(CURRENT_CONTRACT),

@@ -15,6 +15,14 @@ export class HistoryApiError extends Error {
 }
 
 export const MISSING_SNAPSHOT_MESSAGE = 'Phiên bản này đã hết hạn hoặc không còn tồn tại.';
+const restoreErrors: Record<string, string> = {
+  'stale-preview': 'Tài liệu chung có thay đổi mới. Hãy xem lại trước khi xác nhận khôi phục lần nữa.',
+  'snapshot-not-found': MISSING_SNAPSHOT_MESSAGE,
+  'document-deleted': 'Tài liệu này đã bị xóa nên không thể khôi phục phiên bản.',
+  'incompatible-contract': 'Phiên bản này không tương thích với định dạng tài liệu hiện tại.',
+  'restore-save-failed': 'Máy chủ chưa lưu được bản khôi phục. Hãy kiểm tra nội dung hiện tại trước khi thử lại.',
+};
+
 const metadataErrors: Record<string, string> = {
   'invalid-metadata': `Tên phải là một dòng, tối đa ${MAX_HISTORY_NAME_LENGTH} ký tự Unicode. Hãy kiểm tra và thử lại.`,
   'metadata-conflict':
@@ -53,18 +61,11 @@ export async function restoreHistory(docName: string, id: string, userId: string
     body: JSON.stringify({ docName, id, userId, contract: __COLLABORATION_CONTRACT__, precondition }),
   });
   const result = (await response.json()) as { applied?: boolean; error?: string };
-  if (response.status === 409 && result.error === 'stale-preview') {
-    throw new HistoryApiError(
-      'Tài liệu chung có thay đổi mới. Hãy xem lại trước khi xác nhận khôi phục lần nữa.',
-      response.status,
-      result.error,
-    );
-  }
   if (!response.ok || !result.applied) {
     throw new HistoryApiError(
       result.applied
         ? 'Nội dung đã được khôi phục, nhưng chưa ghi được dấu lịch sử. Hãy kiểm tra bản trên máy chủ trước khi thử lại.'
-        : 'Không thể khôi phục phiên bản đã chọn',
+        : restoreErrors[result.error ?? ''] ?? 'Không thể khôi phục phiên bản đã chọn. Hãy tải lại lịch sử và thử lại.',
       response.status,
       result.error,
       result.applied === true,

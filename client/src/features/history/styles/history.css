@@ -537,15 +537,23 @@
   background-color: var(--bg-app);
   display: flex;
   flex-direction: column;
+  gap: 12px;
   overflow: auto;
   overscroll-behavior-y: contain;
-  justify-content: center;
+  align-items: center;
+}
+
+.history-modal-body > .history-error {
+  width: 100%;
+  max-width: 780px;
+  line-height: 1.5;
 }
 
 .history-modal-paper {
   width: 100%;
   max-width: 780px;
-  height: 100%;
+  flex: 1;
+  min-height: 120px;
   background-color: var(--bg-paper);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);

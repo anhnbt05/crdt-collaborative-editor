@@ -3,7 +3,7 @@ import { Plugin, TextSelection, type EditorState } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import type { RelativePosition } from 'yjs';
 import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey } from 'y-prosemirror';
-import { IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../../../../shared/images';
+import { imageFileError } from '../../../shared/utils/imageFile';
 
 export interface ImagePasteOptions {
   upload: (file: File, signal: AbortSignal) => Promise<string>;
@@ -24,8 +24,11 @@ function clipboardImages(event: ClipboardEvent): File[] {
 }
 
 function validationError(files: File[]): string | null {
-  if (files.some((file) => !(IMAGE_TYPES as readonly string[]).includes(file.type))) return 'Chỉ hỗ trợ ảnh PNG, JPEG, GIF hoặc WebP.';
-  if (files.some((file) => file.size > MAX_IMAGE_BYTES)) return 'Mỗi ảnh tối đa 5 MiB.';
+  for (const file of files) {
+    const error = imageFileError(file);
+    if (error === 'invalid_image') return 'Chỉ hỗ trợ ảnh PNG, JPEG, GIF hoặc WebP.';
+    if (error === 'body_too_large') return 'Mỗi ảnh tối đa 5 MiB.';
+  }
   return null;
 }
 

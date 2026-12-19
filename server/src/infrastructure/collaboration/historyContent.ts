@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { documentFontId } from './documentSettings';
-import { isDocumentImageSource } from '../../../../shared/images';
+import { imageAlignment, imageWidth, isDocumentImageSource } from '../../../../shared/images';
 
 const PROFILE_MAP = 'userProfiles';
 
@@ -82,8 +82,10 @@ export function renderNode(node: Y.XmlElement | Y.XmlText | Y.XmlHook, childrenH
   if (!(node instanceof Y.XmlElement)) return '';
   if (node.nodeName === 'image') {
     const src = node.getAttribute('src');
+    const align = imageAlignment(node.getAttribute('textAlign'));
+    const width = imageWidth(node.getAttribute('width'));
     return isDocumentImageSource(src)
-      ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(String(node.getAttribute('alt') || ''))}">`
+      ? `<img src="${escapeHtml(src)}" data-align="${align}" alt="${escapeHtml(String(node.getAttribute('alt') || ''))}"${width ? ` width="${width}"` : ''}>`
       : '';
   }
   const headingLevel = Number(node.getAttribute('level'));
@@ -93,6 +95,10 @@ export function renderNode(node: Y.XmlElement | Y.XmlText | Y.XmlHook, childrenH
       : ((
           {
             paragraph: 'p',
+            table: 'table',
+            tableRow: 'tr',
+            tableHeader: 'th',
+            tableCell: 'td',
             bulletList: 'ul',
             orderedList: 'ol',
             listItem: 'li',

@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "tsc --noEmit && pnpm test:unit && node --test deployment/*.test.mjs && pnpm test:e2e && pnpm test:e2e:pwa",
     "test:unit": "vitest run --config vitest.unit.config.ts",
     "test:e2e": "playwright test",
     "test:e2e:pwa": "playwright test --config playwright.pwa.config.ts",

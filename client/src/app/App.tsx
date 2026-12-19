@@ -5,12 +5,12 @@ import AppHeader from './components/AppHeader';
 import LoadingStatus from '../shared/components/LoadingStatus';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import Welcome from '../features/home/components/Welcome';
+import AssistantPanel from '../features/ai/components/AssistantPanel';
 import DemoNotice from './components/DemoNotice';
 import { usePageMetadata } from '../shared/hooks/usePageMetadata';
 
 const Editor = lazy(() => import('../features/editor/components/Editor'));
 const AdminPage = lazy(() => import('../features/admin/components/AdminPage'));
-const AssistantPanel = lazy(() => import('../features/ai/components/AssistantPanel'));
 const aiEnabled = import.meta.env.VITE_AI_ENABLED === 'true'
   || (import.meta.env.DEV && import.meta.env.VITE_AI_ENABLED !== 'false');
 
@@ -27,7 +27,7 @@ function Workspace() {
   }, [docName]);
   const appUpdate = useAppUpdate(beforeReload);
   usePageMetadata(docName, docTitle);
-  const assistant = aiEnabled && <Suspense fallback={null}><AssistantPanel /></Suspense>;
+  const assistant = aiEnabled && <AssistantPanel />;
 
   return (
     <div className={docName ? 'app-shell' : 'app-shell is-home'}>

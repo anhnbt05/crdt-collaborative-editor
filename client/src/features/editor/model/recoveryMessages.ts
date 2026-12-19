@@ -1,6 +1,6 @@
 import type { CollaborationProblem } from './collaboration';
 
-const DEFAULT_MESSAGE = 'Bản nháp cũ chưa được nhập vào tài liệu chung. Bạn có thể tải bản sao lưu đầy đủ để phục hồi sau.';
+const DEFAULT_MESSAGE = 'Bản nháp cũ vẫn được lưu riêng trên thiết bị. Tải bản Markdown (.md) để đọc hoặc sao chép nội dung.';
 const messages: Partial<Record<CollaborationProblem, { title: string; body: string }>> = {
   deleted: {
     title: 'Tài liệu đã bị xóa',

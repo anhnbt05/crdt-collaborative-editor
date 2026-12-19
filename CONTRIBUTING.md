@@ -41,6 +41,10 @@ pnpm audit --audit-level low
 
 Install Chromium with `pnpm --filter tests exec playwright install chromium`. On Linux use `--with-deps` and run browser suites under Xvfb. CI runs build, audit, unit/property tests, browser/PWA tests and a full-history secret scan with read-only repository permissions. Benchmarks are an explicit manual workflow because their workload and environment matter.
 
+`pnpm test` type-checks the tests, then runs Vitest, the deployment policy tests, Chromium and the PWA suite. Set `CRDT_STRESS=1` to include the larger property tests. The Python suite and production build have their own commands. Playwright starts separate servers on loopback ports 13479 and 5159. If either is busy, choose free ports with `E2E_SERVER_PORT` and `E2E_CLIENT_PORT`. It never attaches to a running editor.
+
+For version history changes, see the [restore regression checks](docs/restore-safety.md#regression-checks).
+
 Dependency updates must include the lockfile and regenerated `pnpm notices` output. Review any missing license text and pinned security overrides. Re-run PWA tests after build-tool changes.
 
 Dependabot's `npm` ecosystem includes this pnpm workspace; keep `pnpm-lock.yaml` as its only package-manager lockfile. Minor/patch Actions updates are grouped, while Node major upgrades require a coordinated runtime review. See [the maintainer guide](docs/maintainer-guide.md) for bot review, PR templates and release/image tags.

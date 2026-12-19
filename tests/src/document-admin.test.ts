@@ -19,7 +19,7 @@ import { VersionHistoryService } from '../../server/src/application/services/ver
 import { CURRENT_CONTRACT, contractParameters } from '../../shared/compatibility';
 import { DOCUMENT_DELETED_CLOSE_CODE, type AdminDocumentList } from '../../shared/documentAdmin';
 import { waitForSynced } from './benchmarks/runtime';
-import { seedRichDocument } from './crdt-structure';
+import { firstParagraphText, seedRichDocument } from './crdt-structure';
 
 const token = 'test-only-admin-key-' + 'x'.repeat(32);
 const authorization = { Authorization: `Bearer ${token}` };
@@ -139,6 +139,55 @@ it('deletes active state, history and images, rejects stale links and retains to
   expect(await rejectedAgain).toBe(DOCUMENT_DELETED_CLOSE_CODE);
   expect((await list(restarted.server.httpURL)).totalCreated).toBe(1);
   expect(await new FileDocumentPersistence(runtime.directory).load(id)).toBeUndefined();
+});
+
+it('isolates history by document after deleting default-doc through admin and restarting', async () => {
+  const runtime = await start();
+  const active = 'Tài liệu & bản nháp #1';
+  const query = new URLSearchParams({ doc: active });
+  const legacy = await connect(runtime.server.webSocketURL, 'default-doc');
+  const author = await connect(runtime.server.webSocketURL, active);
+  const history = async () => {
+    const response = await fetch(runtime.server.httpURL + '/api/history?' + query);
+    return await response.json() as Array<{ id: string }>;
+  };
+  await vi.waitFor(async () => expect(await history()).toHaveLength(1), { timeout: 8000 });
+  const [{ id }] = await history();
+  firstParagraphText(author.document).insert(0, 'Later edit ');
+  await vi.waitFor(async () => expect(await history()).toHaveLength(2), { timeout: 8000 });
+  legacy.disconnect();
+  author.disconnect();
+  expect((await remove(runtime.server.httpURL, 'default-doc')).status).toBe(200);
+  await runtime.server.destroy();
+
+  const restarted = await start({ dataDirectory: runtime.directory });
+  const base = restarted.server.httpURL + '/api/history';
+  const post = (path: string, body: object) => fetch(base + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  for (const path of ['', '/revision', '/preview?id=' + id, '/compare?from=' + id + '&to=live']) {
+    const separator = path.includes('?') ? '&' : '?';
+    expect((await fetch(base + path)).status, path).toBe(410);
+    expect((await fetch(base + path + separator + query)).status, path).toBe(200);
+  }
+  const preview = await fetch(base + '/preview?' + query + '&id=' + id);
+  const { precondition } = await preview.json() as { precondition: string };
+  const metadata = { id, metadataVersion: 0, pinned: true, name: 'Bản đầu' };
+  const restore = { id, contract: CURRENT_CONTRACT, precondition };
+  for (const [path, body] of [['/metadata', metadata], ['/restore', restore]] as const) {
+    const deleted = await post(path + '?' + query, { ...body, docName: 'default-doc' });
+    expect(deleted.status).toBe(410);
+    expect(await deleted.json()).toMatchObject({ error: 'document-deleted' });
+    const result = await post(path, { ...body, docName: active });
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({ applied: true });
+  }
+  const entries = await (await fetch(base + '?' + query)).json() as Array<{ id: string; kind: string }>;
+  expect(entries[0].kind).toBe('restore');
+  expect(entries.find(entry => entry.id === id)).toMatchObject({ pinned: true, name: 'Bản đầu' });
+  const current = await fetch(base + '/compare?' + query + '&from=' + id + '&to=live');
+  expect(await current.json()).toMatchObject({ hasChanges: false });
+  expect(await new FileDocumentPersistence(runtime.directory).load('default-doc')).toBeUndefined();
 });
 
 it('imports legacy hashed files without inventing original IDs or creation dates', async () => {

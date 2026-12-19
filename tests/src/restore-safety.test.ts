@@ -25,7 +25,7 @@ afterEach(async () => {
   cleanup.length = 0;
 });
 
-async function fixture() {
+async function fixture(name = 'document') {
   const directory = await mkdtemp(join(tmpdir(), 'crdt-restore-safety-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
   const runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
@@ -35,7 +35,7 @@ async function fixture() {
   const document = new Y.Doc();
   cleanup.push(() => document.destroy());
   const provider = new HocuspocusProvider({
-    url: runtime.server.webSocketURL, name: 'document', document,
+    url: runtime.server.webSocketURL, name, document,
     parameters: { ...contractParameters(CURRENT_CONTRACT), restoreGeneration: '0' },
     broadcast: false, quiet: true, preserveConnection: false,
   });
@@ -44,19 +44,34 @@ async function fixture() {
   seedRichDocument(document, [{ text: 'original' }]);
   let id = '';
   await vi.waitFor(async () => {
-    const entries = await (await fetch(`${runtime.server.httpURL}/api/history?doc=document`)).json() as Array<{ id: string }>;
+    const entries = await (await fetch(`${runtime.server.httpURL}/api/history?doc=${encodeURIComponent(name)}`)).json() as Array<{ id: string }>;
     expect(entries.length).toBeGreaterThan(0);
     id = entries[0].id;
   });
-  const preview = async () => (await (await fetch(`${runtime.server.httpURL}/api/history/preview?doc=document&id=${id}`)).json()) as {
+  const preview = async () => (await (await fetch(`${runtime.server.httpURL}/api/history/preview?doc=${encodeURIComponent(name)}&id=${id}`)).json()) as {
     found: boolean; precondition: string;
   };
   const restore = (precondition?: string) => fetch(`${runtime.server.httpURL}/api/history/restore`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ docName: 'document', id, contract: CURRENT_CONTRACT, precondition }),
+    body: JSON.stringify({ docName: name, id, contract: CURRENT_CONTRACT, precondition }),
   });
   return { ...runtime, directory, document, provider, preview, restore, id };
 }
+
+it('requires an explicit restore target even when default-doc is active', async () => {
+  const { server, preview, restore, id, directory } = await fixture('default-doc');
+  const { precondition } = await preview();
+  for (const docName of [undefined, null, 42, '', '   ']) {
+    const result = await fetch(server.httpURL + '/api/history/restore?doc=document', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ docName, id, contract: CURRENT_CONTRACT, precondition }),
+    });
+    expect(result.status).toBe(400);
+    expect(await result.json()).toMatchObject({ error: 'invalid-document-name' });
+  }
+  expect((await new FileDocumentPersistence(directory).loadRecord('default-doc'))?.restoreGeneration).toBe(0);
+  expect((await restore(precondition)).status).toBe(200);
+});
 
 it('rejects a restore based on a preview made before a collaborator edited the live document', async () => {
   const { server, document, preview, restore } = await fixture();

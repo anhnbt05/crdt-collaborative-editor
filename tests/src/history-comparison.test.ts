@@ -73,6 +73,32 @@ it('diffs one list item while preserving numbering, nested lists and unchanged h
   } finally { documents.forEach((doc) => doc.destroy()); }
 });
 
+it('compares cell contents in a single table with its header and alignment intact', () => {
+  const snapshot = (value: string) => {
+    const doc = new Y.Doc();
+    const table = new Y.XmlElement('table');
+    doc.getXmlFragment('default').insert(0, [table]);
+    for (const [type, text] of [['tableHeader', 'Tên'], ['tableCell', value]]) {
+      const row = new Y.XmlElement('tableRow');
+      const cell = new Y.XmlElement(type);
+      const paragraph = createParagraph(text);
+      paragraph.setAttribute('textAlign', 'right');
+      cell.insert(0, [paragraph]);
+      row.insert(0, [cell]);
+      table.push([row]);
+    }
+    const update = Y.encodeStateAsUpdate(doc);
+    doc.destroy();
+    return update;
+  };
+  const result = compareHistoryContent(snapshot('An'), snapshot('Bình'));
+  expect(result.hasChanges).toBe(true);
+  expect(result.html.match(/<table>/g)).toHaveLength(1);
+  expect(result.html).toContain('<th><p style="text-align:right">Tên</p></th>');
+  expect(result.html).toContain('<td><p style="text-align:right"><del data-change="removed">An</del>');
+  expect(result.html).toContain('<ins data-change="added">Bình</ins></p></td>');
+});
+
 it('compares empty sources and added or removed empty blocks without treating them as missing data', () => {
   const empty = new Y.Doc();
   const paragraph = new Y.Doc();

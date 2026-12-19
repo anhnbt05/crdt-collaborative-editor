@@ -35,7 +35,7 @@ export class DocumentContracts {
       return stored;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      // Schema 2 adds image nodes without rewriting existing schema 1 content.
+      // Legacy documents need only the new sidecar, with no Yjs rewrite.
       this.set(name, CURRENT_CONTRACT);
       return this.loaded.get(name)!;
     }

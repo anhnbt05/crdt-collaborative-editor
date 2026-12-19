@@ -73,9 +73,36 @@ The editor keeps the assistant in `client/src/features/ai/`:
 | --- | --- |
 | `components/` | Render the widget using shared UI primitives |
 | `hooks/useAssistant.ts` | Coordinate UI state and the active cancellable operation |
+| `hooks/useChatComposer.ts` | Manage unsent text, selection and cancellable image reads |
+| `model/composer.ts` | Check message limits and insert Markdown tables into the selected range |
+| `infrastructure/clipboardTable.ts` | Read table cells from HTML and tab-separated clipboard data |
+| `infrastructure/replyMarkdown.ts` | Parse assistant text and table alignment for the renderer |
 | `infrastructure/conversationSession.ts` | Restore/replace conversations and persist their opaque IDs |
 | `api/` | HTTP requests, UTF-8 decoding and SSE framing |
 | `model/` | Shared types and localized UI/error copy |
+
+### Sending an image and a table
+
+```text
+ChatComposer → useChatComposer
+  ├─ file picker or pasted image → FileReader → optional image data URL
+  └─ template or clipboardTable → insertMessageTable → Markdown in the draft
+       ↓
+useAssistant → chatApi → POST /v1/conversations/{id}/messages
+       ↓
+api/conversations.py → api/attachments.py → memory/service.py
+       ↓
+agent/streaming.py → integrations/gemini.py
+       ↓
+SSE → eventStream → StreamingText → replyMarkdown → FormattedText
+```
+
+The composer sends table cells as editable Markdown in `content`. The optional
+`image` travels separately for the current turn. Conversation history stores
+the text, including any details the model extracted. Restored assistant messages
+use the same table renderer as new replies.
+
+### Panel and reply rendering
 
 The application composes the widget into the editor's generic `floatingContent`
 slot inside the document canvas. This canvas isolates floating elements below
@@ -86,10 +113,10 @@ the panel to its host's available height; there is no document query or hard-cod
 footer offset.
 The compact round launcher reuses the existing Lucide robot icon and theme tokens.
 
-Assistant replies and restored history use `components/FormattedText.tsx`. It
-reuses the CommonMark parser exported by the installed Tiptap package and maps its
-nodes to an explicit React allowlist: paragraphs, H1/H2, strong/emphasis, bullet
-and ordered lists, and line breaks. Heading levels share the toolbar's
+Assistant replies and restored history use the same Markdown parser and
+`components/FormattedText.tsx` renderer. The renderer supports paragraphs, H1/H2, strong/emphasis, bullet
+and ordered lists, line breaks and pipe tables. A dedicated markdown-it tokenizer
+enables table parsing with raw HTML disabled. Heading levels share the toolbar's
 `shared/document/formatting.ts` profile; deeper model headings render as H2.
 Other structures retain their text where possible. Links and images do not create
 interactive elements or network requests, and raw HTML remains escaped text.
@@ -144,6 +171,12 @@ and tool call IDs across a tool loop. Tokens marked as model thoughts are not se
 to the chat UI.
 
 ## Conversation ownership and consistency
+
+`api/attachments.py` validates and decodes the optional image data URL before
+the conversation service acquires a turn lease. Only the current turn carries
+the decoded `ImageAttachment`. The Gemini adapter converts it into an inline
+image part. The conversation repository receives text and document references
+only, which can include the model's description of the image.
 
 The server assigns conversation IDs and loads history itself. Local owners are
 derived from random HttpOnly cookie sessions; backend owners come exclusively from
@@ -243,6 +276,7 @@ login, TLS and a same-origin proxy. An example proxy location is:
 
 ```nginx
 location /ai-api/ {
+    client_max_body_size 7m;
     proxy_pass http://127.0.0.1:8001/;
     proxy_http_version 1.1;
     proxy_buffering off;

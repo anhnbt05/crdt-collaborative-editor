@@ -4,11 +4,15 @@ import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import TextAlign from '@tiptap/extension-text-align';
+import TableRow from '@tiptap/extension-table-row';
+import TableHeader from '@tiptap/extension-table-header';
+import TableCell from '@tiptap/extension-table-cell';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import type * as Y from 'yjs';
 import { FontSize } from '../extensions/fontSize';
 import { PreserveTypingMarks } from '../extensions/preserveTypingMarks';
 import { DocumentImage } from '../extensions/documentImage';
+import { DocumentTable } from '../extensions/documentTable';
 import { uploadDocumentImage } from '../infrastructure/uploadImage';
 
 interface CollaborativeEditorOptions {
@@ -35,12 +39,16 @@ export function useCollaborativeEditor({ docId, ydoc, provider, userName, userCo
         }),
         FontSize,
         PreserveTypingMarks,
+        DocumentTable,
+        TableRow,
+        TableHeader,
+        TableCell,
         DocumentImage.configure({
           upload: (file, signal) => uploadDocumentImage(docId, restoreGeneration, file, signal),
           onError: onImageError,
           onUploading: onImageUploading,
         }),
-        TextAlign.configure({ types: ['paragraph', 'heading'] }),
+        TextAlign.configure({ types: ['paragraph', 'heading', 'image'] }),
         ...(ydoc
           ? [
               Collaboration.configure({

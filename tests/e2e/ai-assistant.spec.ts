@@ -195,6 +195,50 @@ test('closing during initialization allows a fresh request when the panel reopen
   expect(await page.evaluate(() => localStorage.getItem('syncwrite:ai:conversation'))).toBe('current');
 });
 
+test('assistant accepts images and pasted spreadsheets and renders aligned reply tables', async ({ page }) => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHHsAAAAASUVORK5CYII=';
+  const text = 'Kết quả\n\n| Tên | Điểm |\n| :---: | ---: |\n| **An** | 9 |';
+  let sent;
+  await page.route('**/ai-api/v1/**', route => {
+    if (route.request().url().endsWith('/session')) return route.fulfill({ json: localSession });
+    if (route.request().url().endsWith('/messages')) {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ contentType: 'text/event-stream', body:
+        'event: done\ndata: ' + JSON.stringify({ text, status: 'completed', message_code: null }) + '\n\n' });
+    }
+    return route.fulfill({ json: { id: 'with-images', messages: [] } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mở trợ lý', exact: true }).click();
+  const composer = page.getByRole('textbox', { name: 'Nhắn tin cho trợ lý' });
+  await page.getByRole('button', { name: 'Chèn bảng vào tin nhắn' }).click();
+  await expect(composer).toHaveValue(/\| Cột 1 \| Cột 2 \|/);
+  await composer.fill('');
+  const file = page.locator('.ai-composer input[type=file]');
+  await file.setInputFiles({ name: 'large.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
+  await expect(page.locator('.ai-composer [role=alert]')).toContainText('5 MiB');
+  await file.setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(page.getByAltText('Ảnh đính kèm')).toBeVisible();
+  await page.getByRole('button', { name: 'Gỡ ảnh' }).click();
+  await expect(page.getByRole('button', { name: 'Gửi', exact: true })).toBeDisabled();
+  await composer.evaluate((element, png) => {
+    const clipboardData = new DataTransfer();
+    const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+    clipboardData.items.add(new File([bytes], 'paste.png', { type: 'image/png' }));
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+    const grid = new DataTransfer();
+    grid.setData('text/plain', 'Tên\tĐiểm\nAn\t9');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: grid, bubbles: true }));
+  }, png);
+  await page.getByRole('button', { name: 'Gửi', exact: true }).click();
+  const cells = page.locator('.ai-message--assistant td');
+  await expect(cells.first().locator('strong')).toHaveText('An');
+  await expect(cells.first()).toHaveCSS('text-align', 'center');
+  await expect(cells.last()).toHaveCSS('text-align', 'right');
+  await expect(cells.last()).toHaveCSS('vertical-align', 'middle');
+  expect(sent).toEqual({ image: 'data:image/png;base64,' + png, content: '| Tên | Điểm |\n| --- | --- |\n| An | 9 |' });
+});
+
 test('assistant renders toolbar formatting during replies and history, with user input kept literal', async ({ page }) => {
   const text = '# Case file\n\n## Evidence\n\n### Older subsection\n\n'
     + 'A **bold clue**, an *italic note*, and ***both together***.\n\n'

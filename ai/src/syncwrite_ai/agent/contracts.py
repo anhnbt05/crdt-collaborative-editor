@@ -6,9 +6,16 @@ from typing import Protocol
 
 
 @dataclass(frozen=True)
+class ImageAttachment:
+    mime_type: str
+    data: bytes = field(repr=False)
+
+
+@dataclass(frozen=True)
 class UserMessage:
     text: str
     context: dict = field(default_factory=dict)
+    image: ImageAttachment | None = None
 
 
 @dataclass(frozen=True)

@@ -1,4 +1,5 @@
 import ListboxOption from '../../../shared/ui/ListboxOption';
+import PickerPopover from '../../../shared/ui/PickerPopover';
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Check, ChevronDown } from 'lucide-react';
 import ToolbarButton from '../../../shared/ui/ToolbarButton';
 import { useDismissiblePopover } from '../../../shared/hooks/useDismissiblePopover';
@@ -10,19 +11,24 @@ const OPTIONS = [
   { value: 'justify', label: 'Căn đều hai bên', icon: AlignJustify },
 ] as const;
 
+const IMAGE_OPTIONS = OPTIONS.filter(item => item.value !== 'justify');
+
 interface AlignmentControlProps {
+  imageSelected: boolean;
   value: (typeof OPTIONS)[number]['value'] | null;
   onChange: (value: (typeof OPTIONS)[number]['value']) => void;
 }
 
-export default function AlignmentControl({ value, onChange }: AlignmentControlProps) {
+export default function AlignmentControl({ value, onChange, imageSelected }: AlignmentControlProps) {
   const { open, setOpen, closePopover, containerRef, popoverRef } = useDismissiblePopover();
-  const selected = OPTIONS.find((item) => item.value === value);
+  const options = imageSelected ? IMAGE_OPTIONS : OPTIONS;
+  const label = imageSelected ? 'Căn lề ảnh' : 'Căn lề đoạn văn';
+  const selected = options.find((item) => item.value === value);
   const ActiveIcon = selected?.icon ?? AlignLeft;
   return (
     <div className="alignment-control">
-      <div className="alignment-buttons" role="group" aria-label="Căn lề đoạn văn">
-        {OPTIONS.map(({ value: alignment, label, icon: Icon }) => (
+      <div className="alignment-buttons" role="group" aria-label={label}>
+        {options.map(({ value: alignment, label, icon: Icon }) => (
           <ToolbarButton
             key={alignment}
             label={label}
@@ -38,7 +44,7 @@ export default function AlignmentControl({ value, onChange }: AlignmentControlPr
         <ToolbarButton
           className="alignment-picker-trigger"
           onClick={() => setOpen((current) => !current)}
-          label="Chọn căn lề đoạn văn"
+          label={imageSelected ? 'Chọn căn lề ảnh' : 'Chọn căn lề đoạn văn'}
           title={selected?.label ?? 'Căn lề hỗn hợp'}
           aria-haspopup="listbox"
           aria-expanded={open}
@@ -47,13 +53,13 @@ export default function AlignmentControl({ value, onChange }: AlignmentControlPr
           <ChevronDown size={12} aria-hidden="true" />
         </ToolbarButton>
         {open && (
-          <div className="alignment-popover" ref={popoverRef} role="listbox" aria-label="Căn lề đoạn văn">
-            {OPTIONS.map(({ value: alignment, label, icon: Icon }, index) => (
+          <PickerPopover className="alignment-popover" ref={popoverRef} role="listbox" label={label}>
+            {options.map(({ value: alignment, label, icon: Icon }, index) => (
               <ListboxOption
                 key={alignment}
                 selected={value === alignment}
                 tabIndex={value === alignment || (value === null && index === 0) ? 0 : -1}
-                className="font-option"
+                className="editor-option"
                 onClick={() => {
                   onChange(alignment);
                   closePopover();
@@ -66,7 +72,7 @@ export default function AlignmentControl({ value, onChange }: AlignmentControlPr
                 {value === alignment && <Check size={14} aria-hidden="true" />}
               </ListboxOption>
             ))}
-          </div>
+          </PickerPopover>
         )}
       </div>
     </div>

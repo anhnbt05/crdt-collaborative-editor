@@ -6,6 +6,7 @@ from contextlib import aclosing, suppress
 from dataclasses import dataclass
 
 from ..actions.store import ActionStore
+from ..agent.contracts import ImageAttachment
 from ..agent.schemas import ChatRequest, Message
 from ..agent.streaming import AgentEvent, StreamingAgent
 from ..core.budget import RequestBudget
@@ -14,7 +15,7 @@ from ..core.documents import Session
 from ..core.errors import ServiceError
 from ..core.ports import DocumentGateway
 from ..tools.executor import ToolExecutor
-from .models import Conversation, ConversationLease, SendMessage
+from .models import Conversation, ConversationLease
 from .repository import ConversationRepository
 
 
@@ -23,8 +24,8 @@ class PreparedTurn:
     session: Session
     lease: ConversationLease
     request: ChatRequest
-    body: SendMessage
     executor: ToolExecutor | None
+    image: ImageAttachment | None
 
 
 def context_messages(conversation: Conversation, content: str) -> list[Message]:
@@ -83,20 +84,23 @@ class ConversationService:
         self,
         session: Session,
         conversation_id: str,
-        body: SendMessage,
         backend: DocumentGateway | None,
+        *,
+        content: str,
+        document_id: str | None = None,
+        image: ImageAttachment | None = None,
     ) -> PreparedTurn:
-        if body.document_id and backend is None:
+        if document_id and backend is None:
             raise ServiceError("document_tools_require_backend_auth", 403)
         lease = await self.repository.acquire(session.user_id, conversation_id)
         try:
             await self.check_access(lease.conversation, backend)
             request = ChatRequest(
-                messages=context_messages(lease.conversation, body.content),
-                document_id=body.document_id,
+                messages=context_messages(lease.conversation, content),
+                document_id=document_id,
             )
             executor = ToolExecutor(backend, session, self.actions) if backend else None
-            return PreparedTurn(session, lease, request, body, executor)
+            return PreparedTurn(session, lease, request, executor, image)
         except BaseException:
             await self.repository.release(lease)
             raise
@@ -108,7 +112,7 @@ class ConversationService:
                 async with asyncio.timeout(self.settings.turn_timeout_seconds):
                     yield AgentEvent("start", {"conversation_id": lease.conversation.id})
                     async with aclosing(
-                        self.agent.run(prepared.request, prepared.executor)
+                        self.agent.run(prepared.request, prepared.executor, image=prepared.image)
                     ) as events:
                         async for item in events:
                             if item.kind != "result":
@@ -120,13 +124,13 @@ class ConversationService:
                                 for doc_id in message.document_ids
                             }
                             refs.update(references_from_result(item.data))
-                            if prepared.body.document_id:
-                                refs.add(prepared.body.document_id)
+                            if prepared.request.document_id:
+                                refs.add(prepared.request.document_id)
                             if len(refs) > 128:
                                 raise ServiceError("conversation_reference_limit", 409)
                             await self.repository.commit(
                                 lease,
-                                prepared.body.content,
+                                prepared.request.messages[-1].content,
                                 item.data["text"] or f"[{item.data['message_code']}]",
                                 sorted(refs),
                             )

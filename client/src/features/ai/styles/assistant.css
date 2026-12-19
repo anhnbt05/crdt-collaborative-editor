@@ -62,6 +62,19 @@
 .ai-message--user .ai-message-text { padding: 10px 12px; background: var(--bg-subtle); border-radius: 10px 10px 2px 10px; }
 .ai-message--assistant .ai-message-text { padding: 2px 3px; }
 .ai-formatted-text { white-space: normal; }
+.ai-table { overflow-x: auto; margin: 0.6em 0; }
+.ai-table table { border-collapse: collapse; width: 100%; }
+.ai-table th, .ai-table td {
+  vertical-align: middle;
+  min-width: 76px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+}
+.ai-table th { background: var(--bg-subtle); }
+.ai-attachment { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ai-attachment img { width: 48px; height: 48px; object-fit: contain; border-radius: 6px; }
+.ai-attachment button { margin-left: auto; color: inherit; }
+.ai-sent-image { display: block; max-width: 100%; max-height: 160px; margin-bottom: 5px; border-radius: 6px; }
 .ai-formatted-text p { margin: 0.5em 0; white-space: pre-wrap; }
 .ai-formatted-text h1, .ai-formatted-text h2 { margin: 0.9em 0 0.4em; font-family: inherit; line-height: 1.4; font-weight: 700; }
 .ai-formatted-text h1 { font-size: 1.3em; }
@@ -77,11 +90,12 @@
 .ai-caret { display: inline-block; height: 13px; width: 3px; background: var(--accent); margin-left: 3px; vertical-align: -2px; animation: ai-blink 1s steps(2) infinite; }
 .ai-error { color: var(--status-offline); font-size: 12px; padding: 5px 15px; }
 .ai-error p { margin: 4px 0; }
-.ai-composer { flex-shrink: 0; padding: 12px; border-top: 1px solid var(--border-subtle); }
+.ai-composer { flex-shrink: 0; max-height: 65%; overflow: auto; padding: 12px; border-top: 1px solid var(--border-subtle); }
 .ai-composer textarea { display: block; resize: vertical; min-height: 62px; max-height: 140px; width: 100%; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-paper); color: var(--text-primary); padding: 10px; font: 13px/1.5 var(--font-sans); }
 .ai-composer textarea:focus { outline: 2px solid var(--accent-border); outline-offset: 1px; }
 .ai-composer-actions { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding-top: 9px; }
-.ai-composer-actions button { display: flex; align-items: center; gap: 6px; }
+.ai-composer-actions button { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ai-composer-actions small { flex: 1; line-height: 1.35; }
 @keyframes ai-blink { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ai-caret { animation: none; } }
 @media (max-width: 480px) {

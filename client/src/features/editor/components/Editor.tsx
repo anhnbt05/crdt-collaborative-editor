@@ -1,6 +1,6 @@
 import '../../history/styles/history.css';
 import '../styles/editor.css';
-import PanelActionButton from '../../../shared/ui/PanelActionButton';
+import DraftRecovery from './DraftRecovery';
 import ToolbarButton from '../../../shared/ui/ToolbarButton';
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { EditorContent } from '@tiptap/react';
@@ -9,13 +9,13 @@ import { useConnectionStatus } from '../hooks/useConnectionStatus';
 import { useDocumentOutline } from '../hooks/useDocumentOutline';
 import { useEditorStats } from '../hooks/useEditorStats';
 import Toolbar from './Toolbar';
+import TableInsertLayer from './TableInsertLayer';
 import OutlinePanel from './OutlinePanel';
 import StatusBar from './StatusBar';
-import { downloadMarkdown } from '../../../shared/utils/markdown';
+import { downloadMarkdown } from '../../../shared/utils/download';
 import { useDocumentFont } from '../hooks/useDocumentFont';
 import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../../../shared/document/fonts';
-import { downloadDraftBackup } from '../infrastructure/localDraft';
 import type { ApplicationUpdate } from '../../../shared/model/applicationUpdate';
 import { X } from 'lucide-react';
 import { useDialogFocus } from '../../../shared/hooks/useDialogFocus';
@@ -24,7 +24,6 @@ import LoadingStatus from '../../../shared/components/LoadingStatus';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useCollaborativeEditor } from '../hooks/useCollaborativeEditor';
 import { useCursorLabels } from '../hooks/useCursorLabels';
-import { recoveryMessage } from '../model/recoveryMessages';
 
 const HistoryPanel = lazy(() => import('../../history/components/HistoryPanel'));
 
@@ -82,27 +81,14 @@ export default function Editor({
   floatingContent,
 }: EditorProps) {
   const collaboration = useCollaboration({ docName, userId, userName });
-  const { prepareForReload, compatibility, backups, problem, error } = collaboration;
-  const recovery = recoveryMessage(problem, compatibility === 'blocked');
+  const { prepareForReload, compatibility, backups } = collaboration;
   useDocumentTitle(compatibility === 'allowed' ? collaboration.ydoc : null, docName, initialTitle, onTitleChange);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [showBackups, setShowBackups] = useState(false);
   const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
   useEffect(() => {
     onReloadGuardChange(prepareForReload);
     return () => onReloadGuardChange(null);
   }, [onReloadGuardChange, prepareForReload]);
-  const run = async (action: () => Promise<unknown>) => {
-    setBusy(true);
-    setActionError(null);
-    try {
-      await action();
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'Không thực hiện được. Hãy thử lại.');
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <div className="editor-session">
       {restoreNotice && (
@@ -111,49 +97,14 @@ export default function Editor({
         </p>
       )}
       {(compatibility === 'blocked' || backups.length > 0) && (
-        <section className="draft-recovery" aria-label="Bảo vệ bản nháp">
-          <h2>{recovery.title}</h2>
-          <p>{recovery.body}</p>
-          <div className="draft-recovery-actions">
-            {backups.map((backup, index) => (
-              <PanelActionButton
-                key={backup.database}
-                disabled={busy}
-                onClick={() =>
-                  void run(() =>
-                    downloadDraftBackup(
-                      docName,
-                      backup,
-                      backup.database === collaboration.activeDraft?.database
-                        ? (collaboration.ydoc ?? undefined)
-                        : undefined,
-                    ),
-                  )
-                }
-              >
-                Tải bản sao lưu {index + 1}
-              </PanelActionButton>
-            ))}
-            {compatibility === 'blocked' && problem !== 'storage' && problem !== 'deleted' && (
-              <PanelActionButton
-                disabled={busy || appUpdate.updating}
-                onClick={() => void run(collaboration.openServerCopy)}
-              >
-                Mở bản trên máy chủ
-              </PanelActionButton>
-            )}
-            {compatibility === 'blocked' && problem !== 'deleted' && (
-              <PanelActionButton
-                primary
-                disabled={busy || appUpdate.updating}
-                onClick={() => void appUpdate.update()}
-              >
-                {appUpdate.updating ? 'Đang lưu và cập nhật…' : 'Cập nhật ứng dụng'}
-              </PanelActionButton>
-            )}
-          </div>
-          {(error || actionError || appUpdate.error) && <p role="alert">{actionError || error || appUpdate.error}</p>}
-        </section>
+        <DraftRecovery
+          docName={docName}
+          docTitle={docTitle}
+          session={collaboration}
+          appUpdate={appUpdate}
+          open={showBackups}
+          onClose={() => setShowBackups(false)}
+        />
       )}
       {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider ? (
         <EditorWorkspace
@@ -162,6 +113,8 @@ export default function Editor({
           docName={docName}
           docTitle={docTitle}
           collaboration={collaboration}
+          backupsOpen={showBackups}
+          onToggleBackups={() => setShowBackups(value => !value)}
           onRestoreNotice={setRestoreNotice}
           floatingContent={floatingContent}
         />
@@ -180,10 +133,14 @@ function EditorWorkspace({
   docName,
   docTitle,
   collaboration,
+  backupsOpen,
+  onToggleBackups,
   onRestoreNotice,
   floatingContent,
 }: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'docTitle' | 'floatingContent'> & {
   collaboration: ReturnType<typeof useCollaboration>;
+  backupsOpen: boolean;
+  onToggleBackups: () => void;
   onRestoreNotice: (message: string) => void;
 }) {
   const { outlineOpen, historyOpen, isCompact, toggleDrawer, closeDrawer, closeDrawers } = useEditorDrawers();
@@ -237,6 +194,9 @@ function EditorWorkspace({
         historyOpen={historyOpen}
         onToggleHistory={() => toggleDrawer('history')}
         onExportMarkdown={() => editor && downloadMarkdown(editor.getJSON(), docTitle)}
+        backupCount={collaboration.backups.length}
+        backupsOpen={backupsOpen}
+        onToggleBackups={onToggleBackups}
       />
 
       {uploadingImage && (
@@ -269,16 +229,16 @@ function EditorWorkspace({
         <div className="editor-canvas">
           <div className="editor-viewport">
             <article className="editor-paper">
-              <div className="editor-content-wrapper">
+              <TableInsertLayer editor={editor}>
                 <EditorContent editor={editor} />
-                {editor?.isEmpty && (
+                {editor?.isEmpty && editor.state.doc.childCount === 1 && editor.state.doc.firstChild?.isTextblock && (
                   <div className="editor-empty-hint" aria-hidden="true">
                     <p>Bắt đầu viết nội dung của bạn…</p>
                     <span>Dùng H1 hoặc H2 để tạo mục lục cho tài liệu.</span>
                     <span>{`Dán ảnh bằng ${isMac ? '⌘V' : 'Ctrl+V'}, tối đa 5 MiB mỗi ảnh.`}</span>
                   </div>
                 )}
-              </div>
+              </TableInsertLayer>
             </article>
           </div>
           {floatingContent}
@@ -292,6 +252,10 @@ function EditorWorkspace({
               ydoc={ydoc}
               isCompact={isCompact}
               onClose={() => closeDrawer('history')}
+              onReview={() => {
+                closeDrawer('history');
+                editor?.commands.focus();
+              }}
               onRestoreNotice={onRestoreNotice}
             />
           </Suspense>

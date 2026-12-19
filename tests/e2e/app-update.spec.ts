@@ -121,20 +121,20 @@ test('production homepage defers editor scripts and keeps document titles out of
   await page.getByRole('textbox', { name: 'Tên tài liệu mới' }).fill('Tài liệu thử SEO');
   await page.getByRole('button', { name: 'Tạo tài liệu', exact: true }).click();
   await expect(page.locator('.tiptap-editor')).toBeVisible();
-  await expect(page).toHaveTitle('Tài liệu thử SEO · SyncWrite');
+  await expect(page).toHaveTitle('Tài liệu thử SEO - SyncWrite');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
-  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'SyncWrite · Cùng viết, cùng hoàn thành');
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'SyncWrite - Cùng viết, cùng hoàn thành');
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${publicSite}/`);
   await page.getByRole('button', { name: 'Trang bắt đầu SyncWrite', exact: true }).click();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow');
-  await expect(page).toHaveTitle('SyncWrite · Cùng viết, cùng hoàn thành');
+  await expect(page).toHaveTitle('SyncWrite - Cùng viết, cùng hoàn thành');
 });
 
 test('missing release metadata stays readable and can be copied at 320px', async ({ page }) => {
   activeBuild = builds[2];
   await page.setViewportSize({ width: 320, height: 640 });
   await openDocument(page, `missing-metadata-${Date.now()}`);
-  await expect(page).toHaveTitle(/ · SyncWrite$/);
+  await expect(page).toHaveTitle(/ - SyncWrite$/);
   const manifestUrl = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = await (await page.request.get(new URL(manifestUrl!, page.url()).href)).json();
   expect(manifest.name).toBe('SyncWrite');
@@ -230,12 +230,11 @@ test('an incompatible offline draft stays quarantined across a real service-work
   await expect(page.locator('.tiptap-editor')).toHaveCount(0);
   await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
   const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
-  const backup = JSON.parse(await readFile((await (await downloaded).path())!, 'utf8'));
-  const recovered = new Y.Doc();
-  Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
-  expect(recovered.getXmlFragment('default').toString()).toContain('Offline draft before schema upgrade');
-  recovered.destroy();
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toMatch(/\.md$/);
+  const backup = await readFile(await file.path(), 'utf8');
+  expect(backup).toContain('Offline draft before schema upgrade');
   expect(current.getXmlFragment('default').toString()).toBe(serverState);
 });
 
@@ -267,16 +266,15 @@ test('a pre-restore offline draft stays separate across a real service-worker up
   await expect(page.locator('.tiptap-editor')).toHaveCount(0);
   await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
-  const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
-  expect(backup.restoreGeneration).toBe(0);
-  const recovered = new Y.Doc();
-  Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
-  expect(recovered.getXmlFragment('default').toString()).toContain('draft before restore');
-  recovered.destroy();
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.md$/);
+  const backup = await readFile(await file.path(), 'utf8');
+  expect(backup).toContain('draft before restore');
   await page.getByRole('button', { name: 'Mở bản trên máy chủ', exact: true }).click();
   await expect(page.locator('.tiptap-editor')).toHaveText('Server original');
-  await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Bản sao lưu/ }).click();
+  await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true })).toBeVisible();
 });
 
 test('failed local save prevents reload; updating one tab leaves the other tab editing its old build', async ({ browser }) => {

@@ -7,7 +7,7 @@ SyncWrite is one collaboration context with a browser-local replica per open edi
 | Layer | Existing modules | Responsibility |
 | --- | --- | --- |
 | App composition | `client/src/app` | Route selection, lazy feature entry points, release updates, app header |
-| Client features | `client/src/features/{editor,history,admin,home}` | Feature components, hooks, API adapters, models and styles kept together |
+| Client features | `client/src/features/{editor,history,admin,home,ai}` | Feature components, hooks, API adapters, models and styles kept together |
 | Shared browser code | `client/src/shared/{ui,hooks,theme,document,model,utils,styles}` | Reusable controls, focus/popover behavior, themes, font definitions and display contracts |
 | Shared contracts | `shared/` | Protocol/schema validation and history metadata/comparison shapes |
 | Domain | `server/src/domain` | History/catalog models, storage-key validation and transport-independent error reasons |
@@ -27,13 +27,34 @@ All JSX action buttons compose `shared/ui/Button`. General variants share stylin
 
 The theme picker owns its styles in `shared/theme/theme-picker.css`; picker surfaces/headings and toolbar buttons own their shared styles under `shared/ui`. Homepage and admin rendering therefore do not require editor CSS. Editor/history styles load with the editor; the history panel layout is also available to its loading fallback. Font definitions and sandboxed preview font CSS remain shared.
 
+`PickerPopover` provides the common surface, accessible label and optional heading. Font, theme and alignment pickers use a listbox with selectable options. Table operations use a group of action buttons so commands like deleting a row have no selection state.
+
+`useToolbarState` reads the current Tiptap selection. Selecting an image limits `AlignmentControl` to left, center and right. The same TextAlign extension writes `textAlign` on images, paragraphs and headings. The editor owns the selection and document state throughout.
+
+`DocumentTable` uses Tiptap's `TableView` to refresh the column definitions when local or remote edits change the table. `TableInsertLayer` delegates pointer events across the editor. The `tableEdge` helper identifies the boundary and positions one temporary guide outside the editable content. Only a click resolves the cell to a document position and runs Tiptap's insertion command. The `TableControl` menu uses the same commands on the selected cell for touch and keyboard users.
+
+`imageView` renders the image node as a figure. Pointer movement previews the new width locally. Releasing the handle commits the width once through the editor so collaborators and history see the same result. Both the live view and the server's history renderer use `shared/images.ts` to constrain width and alignment. Markdown exports keep the image link and alt text.
+
 `ListboxOption` owns option roles, selection classes and default tab stops for the theme, font and alignment pickers. `useDismissiblePopover` owns keyboard navigation, dismissal and positioning. `Dialog` owns the modal portal, backdrop and dialog semantics; callers compose `useDialogFocus` and supply their dismissal policy. This preserves the distinction between cancelling a restore confirmation with Escape and closing its preview, and allows deletion to remain blocked while its request is running.
 
-History views compose `useVersionHistory`, `useHistoryMetadata` and `useHistoryComparison`. These feature controllers own request cancellation, polling, stale-result protection, metadata drafts and guarded restore state. `features/history/api/historyApi.ts` owns typed HTTP calls and response/error translation. `features/history/model/historyModel.ts` contains view-independent history types and display helpers. Generic UI primitives accept props and callbacks; feature controllers and API adapters depend on models rather than view components. `tests/src/architecture.test.ts` checks these dependency rules and keeps native buttons, modal portals and HTTP calls in their intended layers.
+The history feature under `client/src/features/history` separates the lifetime of the panel from the lifetime of one selected snapshot.
+
+| Responsibility | Owner |
+| --- | --- |
+| List and selection | `useVersionHistory` refreshes the list while the panel is open. `HistoryVersionList` keeps the pin filter and expanded time group across refreshes. |
+| Snapshot and restore | `HistoryPanel` keys `HistoryPreview` by document and snapshot ID. Changing either unmounts the previous preview and cancels its read. `useHistoryPreview` submits the selected snapshot's precondition and requires review after a conflict. |
+| Presentation | `HistoryPreview` shares the restore action and feedback between the panel and `HistoryPreviewModal`. The editor supplies the callback that returns focus to the live document. |
+| Metadata and comparison | `useHistoryMetadata` owns the draft being edited. `useHistoryComparison` owns comparison requests and results. |
+| Data rules | `model/historyModel.ts` groups snapshots and reconciles metadata by version. A refresh can update author names while preserving a newer pin or title. |
+| HTTP | `api/historyApi.ts` translates server responses and error codes into typed results and user messages. |
+
+`tests/src/architecture.test.ts` checks dependency direction and keeps native buttons, modal portals and HTTP calls in their intended layers.
 
 The editor component composes `useCollaborativeEditor`, `useCursorLabels`, and `useDocumentTitle` rather than owning their side effects. `useDocumentSetting` adapts Yjs observers to React's `useSyncExternalStore`; font and title consumers subscribe only to their own setting. `LoadingStatus` is shared by the lazy editor boundary and editor initialization states. Existing `DocumentActions` and `ToolbarButton` remain the shared entry points for document forms and formatting actions.
 
 `useCollaboration` owns one session's lifetime from React and subscribes to its state. `features/editor/infrastructure/collaborationSession.ts` coordinates provider connections, the IndexedDB replica, contract/generation acceptance, quarantine saves and disposal together. A disposed session cannot publish state into a newly opened editor. React hooks do not construct providers or open databases directly. Reuse targets stable behavior and explicit boundaries; session coordination remains one unit.
+
+`DraftRecovery` displays the actions supplied by `useDraftRecovery`. The hook chooses the live document only for the active draft. For archived drafts, `readDraft` opens the correct database and releases it after serialization. The `draftBackup` adapter reads the Yjs fragment for Markdown or encodes the full state for advanced recovery. Both formats use the same browser download helper. Document exports and chat composition share the Markdown table formatter.
 
 Image support uses small adapters with explicit responsibilities: `DocumentImage` defines the Tiptap schema/rendering, `createImagePastePlugin` owns clipboard/upload cancellation and CRDT-relative insertion, and `uploadDocumentImage` owns the browser HTTP call. The server's image route factory receives the application `ImageStore` interface; `FileImageStore` implements filesystem persistence without HTTP types or status codes. Storage errors become HTTP responses at `presentation/http/imageHttp.ts`. These are the adapter, observer and dependency injection patterns at actual integration boundaries; additional service classes or generic component frameworks are unnecessary here.
 

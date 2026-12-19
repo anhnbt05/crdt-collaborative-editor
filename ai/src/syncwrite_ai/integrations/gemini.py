@@ -35,6 +35,10 @@ def _serialize_message(message: ConversationMessage) -> types.Content:
                     + json.dumps(message.context, ensure_ascii=False)
                 )
             )
+        if message.image:
+            parts.append(
+                types.Part.from_bytes(data=message.image.data, mime_type=message.image.mime_type)
+            )
         parts.append(types.Part.from_text(text=message.text))
         return types.Content(role="user", parts=parts)
     if isinstance(message, ToolMessage):

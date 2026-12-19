@@ -7,7 +7,6 @@ from syncwrite_ai.core.config import Settings
 from syncwrite_ai.core.documents import Session
 from syncwrite_ai.core.errors import ServiceError
 from syncwrite_ai.integrations.backend import BackendClient
-from syncwrite_ai.memory.models import SendMessage
 
 
 async def test_closing_a_partial_stream_releases_the_lease_without_saving():
@@ -27,7 +26,7 @@ async def test_closing_a_partial_stream_releases_the_lease_without_saving():
         services = app.state.services
         conversation = await services.history.create("local:test")
         prepared = await services.conversations.prepare(
-            Session(user_id="local:test"), conversation.id, SendMessage(content="Hi"), None
+            Session(user_id="local:test"), conversation.id, None, content="Hi"
         )
         stream = services.conversations.run(prepared)
         assert (await anext(stream)).kind == "start"

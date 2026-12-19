@@ -62,6 +62,16 @@ Linux/macOS users can use `.venv/bin/python` for the Python commands.
 The chat controls and status/error messages are localized in Vietnamese (`Mở trợ lý`,
 `Trợ lý soạn thảo`). Model replies still follow the user's request language.
 
+Paste an image or use **Đính kèm ảnh** for one PNG, JPEG or WebP up to 5 MiB
+per message. Only the current turn sends the image to Gemini. Stored conversation
+history retains the text, including any details the assistant extracted from the image.
+Paste spreadsheet cells or use **Chèn bảng vào tin nhắn** for a Markdown template.
+Replies support Markdown pipe tables and column alignment.
+
+The streaming messages endpoint accepts an optional `image` data URL alongside
+`content`. Allow 7 MiB in the reverse proxy to cover base64 encoding and the text.
+Other endpoints retain the 64 KiB application limit.
+
 The source checkout loads `ai/.env` independently of the working directory.
 An installed wheel reads `.env` from its working directory. Environment variables
 take precedence. `/health` checks the process, not Gemini quota or backend access.

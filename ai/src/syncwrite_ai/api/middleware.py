@@ -1,5 +1,9 @@
+import re
+
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from .attachments import MAX_BASE64_BYTES
 
 
 class BodyLimit:
@@ -10,13 +14,18 @@ class BodyLimit:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         parts: list[Message] = []
+        limit = 65536
+        if scope["method"] == "POST" and re.fullmatch(
+            r"/v1/conversations/[^/]+/messages/?", scope["path"]
+        ):
+            limit += MAX_BASE64_BYTES
         size = 0
         while True:
             part = await receive()
             if part["type"] == "http.disconnect":
                 return
             size += len(part.get("body", b""))
-            if size > 65536:
+            if size > limit:
                 response = JSONResponse({"error": "body_too_large"}, status_code=413)
                 return await response(scope, receive, send)
             parts.append(part)

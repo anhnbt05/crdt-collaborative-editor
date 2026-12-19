@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { CollaborationContract, CURRENT_CONTRACT, PREVIOUS_CONTRACT, readContract, sameContract, readRestoreGeneration } from '../../../../../shared/compatibility';
+import { CollaborationContract, CURRENT_CONTRACT, upgradeStoredContract, readContract, sameContract, readRestoreGeneration } from '../../../../../shared/compatibility';
 
 export interface DraftReference {
   database: string;
@@ -90,9 +90,11 @@ async function hydrate(database: string) {
 export async function openLocalDraft(name: string, contract: CollaborationContract, fresh = false) {
   const registry = await updateRegistry(name, (current) => {
     if (current && !fresh) {
-      // Additive 2/1 -> 2/2 migration: keep raw Yjs, verification and restore fencing intact.
+      // Additive migration keeps raw Yjs, verification and restore fencing intact.
       // Do not promote unversioned, pre-restore-protocol or quarantined drafts.
-      if (!current.active.quarantined && sameContract(current.active.contract!, PREVIOUS_CONTRACT) && sameContract(contract, CURRENT_CONTRACT)) {
+      const previous = current.active.contract;
+      if (!current.active.quarantined && previous?.protocolVersion === 2 &&
+        sameContract(upgradeStoredContract(previous), CURRENT_CONTRACT) && sameContract(contract, CURRENT_CONTRACT)) {
         return { ...current, active: { ...current.active, contract } };
       }
       return current;
@@ -143,29 +145,13 @@ export async function openLocalDraft(name: string, contract: CollaborationContra
 
 export type LocalDraft = Awaited<ReturnType<typeof openLocalDraft>>;
 
-export async function encodeDraftBackup(docName: string, reference: DraftReference, liveDocument?: Y.Doc): Promise<string> {
-  const stored = liveDocument ? null : await hydrate(reference.database);
+export async function readDraft<T>(reference: DraftReference, liveDocument: Y.Doc | undefined, read: (doc: Y.Doc) => T): Promise<T> {
+  if (liveDocument) return read(liveDocument);
+  const stored = await hydrate(reference.database);
   try {
-    let binary = '';
-    const document = liveDocument ?? stored!.document;
-    for (const byte of Y.encodeStateAsUpdate(document)) binary += String.fromCharCode(byte);
-    return JSON.stringify({ format: 'crdt-editor-backup-v1', docName, contract: reference.contract,
-      restoreGeneration: reference.restoreGeneration ?? null, update: btoa(binary) });
+    return read(stored.document);
   } finally {
-    if (stored) {
-      await stored.persistence.destroy();
-      stored.document.destroy();
-    }
+    await stored.persistence.destroy();
+    stored.document.destroy();
   }
 }
-
-export async function downloadDraftBackup(docName: string, reference: DraftReference, liveDocument?: Y.Doc): Promise<void> {
-  const data = await encodeDraftBackup(docName, reference, liveDocument);
-  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'crdt-editor-draft-backup.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-

@@ -3,7 +3,7 @@ export default function DemoNotice() {
   return (
     <aside className="demo-notice" aria-label="Lưu ý về dữ liệu thử nghiệm">
       <details>
-        <summary>Demo công khai · Chỉ dùng dữ liệu mẫu
+        <summary>Demo công khai. Chỉ dùng dữ liệu mẫu
           <span className="demo-notice-toggle" aria-hidden="true">
             <span className="demo-notice-expand">Chi tiết</span>
             <span className="demo-notice-collapse">Thu gọn</span>

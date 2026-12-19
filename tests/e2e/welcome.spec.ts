@@ -19,7 +19,7 @@ for (const width of [320, 375, 768, 1440]) {
     await create.click();
     await expect(page.locator('.tiptap-editor')).toBeVisible();
     await expect(page.locator('.doc-switcher-trigger')).toHaveText(title);
-    await expect(page).toHaveTitle(title + ' · SyncWrite');
+    await expect(page).toHaveTitle(title + ' - SyncWrite');
     expect(new URL(page.url()).searchParams.get('doc')).toMatch(/^[0-9a-f-]{36}$/);
     expect(new URL(page.url()).searchParams.has('user')).toBe(false);
     await expect(page.getByRole('button', { name: 'Sao chép liên kết cộng tác', exact: true })).toBeVisible();
@@ -68,6 +68,35 @@ test('named documents have unique links and remain accessible through sharing an
   await expect(peer.locator('.tiptap-editor')).toHaveText('Nội dung được giữ lại');
   await peer.reload();
   await expect(peer.locator('.tiptap-editor')).toHaveText('Nội dung được giữ lại');
+});
+
+test('opening a previously unused ID starts an editable document that another browser can reopen', async ({ page, browser }) => {
+  const id = 'new-' + crypto.randomUUID();
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mở tài liệu', exact: true }).click();
+  const input = page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu' });
+  await input.fill(id);
+  await input.press('Enter');
+  const editor = page.locator('.tiptap-editor');
+  await expect(editor).toBeEditable();
+  await expect(editor).toHaveText('');
+  await editor.fill('Nội dung đầu tiên');
+  await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ');
+
+  const peer = await browser.newPage();
+  try {
+    peer.on('pageerror', error => errors.push(error.message));
+    await peer.goto('/?doc=' + id);
+    // While the author is present, the peer also renders a cursor label inside the editor.
+    await expect(peer.locator('.tiptap-editor')).toContainText('Nội dung đầu tiên');
+  } finally {
+    await peer.close();
+  }
+  await page.reload();
+  await expect(editor).toHaveText('Nội dung đầu tiên');
+  expect(errors).toEqual([]);
 });
 
 test('opening accepts legacy names and collaboration links and reports invalid links inline', async ({ page }) => {
