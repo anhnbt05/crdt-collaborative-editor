@@ -15,7 +15,7 @@ export const assistantMessages = {
   retry: 'Kết nối lại',
   notConfigured: 'Dịch vụ AI chưa được cấu hình.',
   inputLabel: 'Nhắn tin cho trợ lý',
-  placeholder: 'Nhập câu hỏi hoặc nội dung…',
+  placeholder: 'Nhập câu hỏi, dán ảnh hoặc bảng…',
   temporaryHistory: 'Lịch sử tạm thời',
   notConnected: 'chưa kết nối',
   retention: (hours: number) => `lưu ${hours} giờ`,
@@ -25,6 +25,8 @@ export const assistantMessages = {
 } as const;
 
 const errorMessages: Record<string, string> = {
+  invalid_image: 'Ảnh không hợp lệ. Hãy chọn ảnh PNG, JPEG hoặc WebP.',
+  body_too_large: 'Ảnh quá lớn. Hãy chọn ảnh tối đa 5 MiB.',
   authentication_required: 'Vui lòng đăng nhập.',
   local_session_expired: 'Phiên đã hết hạn. Hãy mở lại trợ lý.',
   conversation_not_found: 'Hội thoại đã hết hạn hoặc bị xóa.',

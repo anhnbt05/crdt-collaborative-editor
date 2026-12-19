@@ -1,6 +1,7 @@
 import '../../history/styles/history.css';
 import '../styles/editor.css';
 import PanelActionButton from '../../../shared/ui/PanelActionButton';
+import Button from '../../../shared/ui/Button';
 import ToolbarButton from '../../../shared/ui/ToolbarButton';
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { EditorContent } from '@tiptap/react';
@@ -15,7 +16,7 @@ import { downloadMarkdown } from '../../../shared/utils/markdown';
 import { useDocumentFont } from '../hooks/useDocumentFont';
 import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../../../shared/document/fonts';
-import { downloadDraftBackup } from '../infrastructure/localDraft';
+import { downloadDraftBackup, downloadRecoveryData, type DraftReference } from '../infrastructure/localDraft';
 import type { ApplicationUpdate } from '../../../shared/model/applicationUpdate';
 import { X } from 'lucide-react';
 import { useDialogFocus } from '../../../shared/hooks/useDialogFocus';
@@ -87,6 +88,11 @@ export default function Editor({
   useDocumentTitle(compatibility === 'allowed' ? collaboration.ydoc : null, docName, initialTitle, onTitleChange);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showBackups, setShowBackups] = useState(false);
+  const blocked = compatibility === 'blocked';
+  const open = blocked || showBackups;
+  const liveDraft = (backup: DraftReference) => backup.database === collaboration.activeDraft?.database
+    ? collaboration.ydoc ?? undefined : undefined;
   const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
   useEffect(() => {
     onReloadGuardChange(prepareForReload);
@@ -110,49 +116,59 @@ export default function Editor({
           {restoreNotice}
         </p>
       )}
-      {(compatibility === 'blocked' || backups.length > 0) && (
-        <section className="draft-recovery" aria-label="Bảo vệ bản nháp">
-          <h2>{recovery.title}</h2>
-          <p>{recovery.body}</p>
-          <div className="draft-recovery-actions">
-            {backups.map((backup, index) => (
-              <PanelActionButton
-                key={backup.database}
-                disabled={busy}
-                onClick={() =>
-                  void run(() =>
-                    downloadDraftBackup(
-                      docName,
-                      backup,
-                      backup.database === collaboration.activeDraft?.database
-                        ? (collaboration.ydoc ?? undefined)
-                        : undefined,
-                    ),
-                  )
-                }
-              >
-                Tải bản sao lưu {index + 1}
-              </PanelActionButton>
-            ))}
-            {compatibility === 'blocked' && problem !== 'storage' && problem !== 'deleted' && (
-              <PanelActionButton
-                disabled={busy || appUpdate.updating}
-                onClick={() => void run(collaboration.openServerCopy)}
-              >
-                Mở bản trên máy chủ
-              </PanelActionButton>
+      {(blocked || backups.length > 0) && (
+        <section id="draft-backups" hidden={!open} className={blocked ? 'draft-recovery' : 'draft-recovery compact'} aria-label="Bảo vệ bản nháp">
+          {blocked ? <h2>{recovery.title}</h2> : (
+            <Button variant="unstyled" className="draft-toggle" onClick={() => setShowBackups(false)}>
+              Bản sao lưu ({backups.length}) · Thu gọn
+            </Button>
+          )}
+          <div>
+            <p>{recovery.body}</p>
+            <div className="draft-recovery-actions">
+              {backups.map((backup, index) => (
+                <PanelActionButton
+                  key={backup.database}
+                  disabled={busy}
+                  onClick={() => void run(() => downloadDraftBackup(`${docTitle}-ban-sao-${index + 1}`, backup, liveDraft(backup)))}
+                >
+                  Tải bản sao lưu {index + 1} (.md)
+                </PanelActionButton>
+              ))}
+              {blocked && problem !== 'storage' && problem !== 'deleted' && (
+                <PanelActionButton
+                  disabled={busy || appUpdate.updating}
+                  onClick={() => void run(collaboration.openServerCopy)}
+                >
+                  Mở bản trên máy chủ
+                </PanelActionButton>
+              )}
+              {blocked && problem !== 'deleted' && (
+                <PanelActionButton
+                  primary
+                  disabled={busy || appUpdate.updating}
+                  onClick={() => void appUpdate.update()}
+                >
+                  {appUpdate.updating ? 'Đang lưu và cập nhật…' : 'Cập nhật ứng dụng'}
+                </PanelActionButton>
+              )}
+            </div>
+            {backups.length > 0 && (
+              <details className="draft-advanced">
+                <summary>Dữ liệu khôi phục nâng cao</summary>
+                <p>Tệp Yjs giữ cả nội dung mà Markdown không hỗ trợ. Dùng khi cần khôi phục kỹ thuật.</p>
+                <div className="draft-recovery-actions">
+                  {backups.map((backup, index) => (
+                    <PanelActionButton key={backup.database} disabled={busy}
+                      onClick={() => void run(() => downloadRecoveryData(docName, backup, liveDraft(backup)))}>
+                      Tải dữ liệu Yjs {index + 1} (.json)
+                    </PanelActionButton>
+                  ))}
+                </div>
+              </details>
             )}
-            {compatibility === 'blocked' && problem !== 'deleted' && (
-              <PanelActionButton
-                primary
-                disabled={busy || appUpdate.updating}
-                onClick={() => void appUpdate.update()}
-              >
-                {appUpdate.updating ? 'Đang lưu và cập nhật…' : 'Cập nhật ứng dụng'}
-              </PanelActionButton>
-            )}
+            {(error || actionError || appUpdate.error) && <p role="alert">{actionError || error || appUpdate.error}</p>}
           </div>
-          {(error || actionError || appUpdate.error) && <p role="alert">{actionError || error || appUpdate.error}</p>}
         </section>
       )}
       {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider ? (
@@ -162,6 +178,8 @@ export default function Editor({
           docName={docName}
           docTitle={docTitle}
           collaboration={collaboration}
+          backupsOpen={showBackups}
+          onToggleBackups={() => setShowBackups(value => !value)}
           onRestoreNotice={setRestoreNotice}
           floatingContent={floatingContent}
         />
@@ -180,10 +198,14 @@ function EditorWorkspace({
   docName,
   docTitle,
   collaboration,
+  backupsOpen,
+  onToggleBackups,
   onRestoreNotice,
   floatingContent,
 }: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'docTitle' | 'floatingContent'> & {
   collaboration: ReturnType<typeof useCollaboration>;
+  backupsOpen: boolean;
+  onToggleBackups: () => void;
   onRestoreNotice: (message: string) => void;
 }) {
   const { outlineOpen, historyOpen, isCompact, toggleDrawer, closeDrawer, closeDrawers } = useEditorDrawers();
@@ -237,6 +259,9 @@ function EditorWorkspace({
         historyOpen={historyOpen}
         onToggleHistory={() => toggleDrawer('history')}
         onExportMarkdown={() => editor && downloadMarkdown(editor.getJSON(), docTitle)}
+        backupCount={collaboration.backups.length}
+        backupsOpen={backupsOpen}
+        onToggleBackups={onToggleBackups}
       />
 
       {uploadingImage && (
@@ -271,7 +296,7 @@ function EditorWorkspace({
             <article className="editor-paper">
               <div className="editor-content-wrapper">
                 <EditorContent editor={editor} />
-                {editor?.isEmpty && (
+                {editor?.isEmpty && editor.state.doc.childCount === 1 && editor.state.doc.firstChild?.isTextblock && (
                   <div className="editor-empty-hint" aria-hidden="true">
                     <p>Bắt đầu viết nội dung của bạn…</p>
                     <span>Dùng H1 hoặc H2 để tạo mục lục cho tài liệu.</span>

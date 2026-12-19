@@ -19,12 +19,23 @@ The toolbar provides bold and italic text, headings, lists, alignment, document 
 
 Paste clipboard images with **Ctrl+V** (macOS: **Command+V**). PNG, JPEG, GIF and WebP are supported up to **5 MiB per image**. Uploads require a connection and keep their original paste position through concurrent edits. Images synchronize and remain available in history, comparison and restore. Each document retains at most 100 distinct files or 50 MiB; removing a visible image leaves the file available to old snapshots. Markdown exports image URLs, not image bytes.
 
+Select a pasted image and drag its lower-right handle to resize it proportionally.
+With the handle focused, use the left and right arrow keys to adjust the width.
+
+**Chèn bảng** inserts a three-by-three table with a header row. Click a cell and
+use **Chỉnh sửa bảng** to insert or remove rows and columns or delete the table.
+Cells center text vertically. Use the paragraph alignment buttons for horizontal
+alignment. Markdown tables use the first row for headings and column alignment.
+
+When a draft is kept separately, find **Bản sao lưu** beside Markdown on the
+toolbar, or under **Công cụ khác** on narrow screens.
+
 ## Where content, formatting and images are stored
 
 - **Browser:** IndexedDB registry `crdt-editor-draft-registry` points to `crdt-editor-document:<UUID>` databases containing raw Yjs drafts. Text, bold/italic and font-size marks live in the `default` tree; alignment is a paragraph/heading attribute. Shared title and font choice use `documentSettings.title` and `documentSettings.fontFamily`.
 - **Server:** `<CRDT_DATA_DIR>/<sha256(document-ID)>.yjs` stores Yjs state and `history/` stores snapshots. The local-development default is `server/data/`. The file is binary Yjs or an envelope containing base64 Yjs, not separate text or formatting files.
 - **Fonts:** font assets ship with the app. Documents store a font identifier; bold/italic are content marks, not separate font files per document.
-- **Images:** original bytes live under `<CRDT_DATA_DIR>/images/<sha256(document-ID)>/<sha256(file)>.<extension>`. The document stores the URL and description. Yjs and Markdown exports alone do not include the image bytes; server backups must include `images/`.
+- **Images:** original bytes live under `<CRDT_DATA_DIR>/images/<sha256(document-ID)>/<sha256(file)>.<extension>`. The document stores the URL, description and optional display width. Include `images/` in server backups because Yjs and Markdown only reference the image files.
 
 ## Save indicators
 
@@ -37,7 +48,7 @@ Read the connection, local-save and synchronization indicators at the bottom of 
 | Synchronized | The synchronization mechanism has confirmed the current edits. This does not promise a durable backup for every keystroke |
 | Waiting to sync to server | Some local changes have not been confirmed by the server |
 
-Keep website data while you still need local drafts. Local data belongs to each browser and hostname. Changing devices, browsers or hostnames does not transfer drafts automatically. Markdown exports the content. The Yjs backup offered when the application quarantines a draft contains the CRDT state for deliberate recovery.
+Keep website data while you still need local drafts. Local data belongs to each browser and hostname. Changing devices, browsers or hostnames does not transfer drafts automatically. Open **Bản sao lưu** to download a readable Markdown copy of a quarantined draft. **Thu gọn** hides the details while editing. **Dữ liệu khôi phục nâng cao** provides a separate Yjs file for full recovery.
 
 ## Work offline
 

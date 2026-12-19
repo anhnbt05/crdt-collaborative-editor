@@ -6,6 +6,7 @@ from contextlib import aclosing, suppress
 from dataclasses import dataclass
 
 from ..actions.store import ActionStore
+from ..agent.contracts import ImageAttachment
 from ..agent.schemas import ChatRequest, Message
 from ..agent.streaming import AgentEvent, StreamingAgent
 from ..core.budget import RequestBudget
@@ -25,6 +26,7 @@ class PreparedTurn:
     request: ChatRequest
     body: SendMessage
     executor: ToolExecutor | None
+    image: ImageAttachment | None
 
 
 def context_messages(conversation: Conversation, content: str) -> list[Message]:
@@ -96,7 +98,7 @@ class ConversationService:
                 document_id=body.document_id,
             )
             executor = ToolExecutor(backend, session, self.actions) if backend else None
-            return PreparedTurn(session, lease, request, body, executor)
+            return PreparedTurn(session, lease, request, body, executor, body.attachment())
         except BaseException:
             await self.repository.release(lease)
             raise
@@ -108,7 +110,7 @@ class ConversationService:
                 async with asyncio.timeout(self.settings.turn_timeout_seconds):
                     yield AgentEvent("start", {"conversation_id": lease.conversation.id})
                     async with aclosing(
-                        self.agent.run(prepared.request, prepared.executor)
+                        self.agent.run(prepared.request, prepared.executor, image=prepared.image)
                     ) as events:
                         async for item in events:
                             if item.kind != "result":

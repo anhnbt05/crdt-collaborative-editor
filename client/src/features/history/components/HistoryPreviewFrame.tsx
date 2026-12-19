@@ -49,6 +49,9 @@ body {
 body:empty::before { content: 'Tài liệu trống'; color: var(--text-muted); font-style: italic; }
 p { margin: 0 0 0.7em; }
 img { display: block; max-width: 100%; height: auto; margin: 0.7em 0; }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+th, td { vertical-align: middle; text-align: left; border: 1px solid #aaa; padding: 6px; overflow-wrap: anywhere; }
+th > p, td > p { margin: 0; }
 p:last-child { margin-bottom: 0; }
 h1, h2, h3, h4, h5, h6 { color: var(--text-primary); font-weight: 700; }
 h1 { font-size: 1.55em; line-height: 1.25; letter-spacing: -0.02em; margin: 0.9em 0 0.4em; }

@@ -9,6 +9,7 @@ from ..prompts.local import LOCAL_V1
 from ..tools.executor import ToolExecutor
 from .contracts import (
     ConversationMessage,
+    ImageAttachment,
     LanguageModel,
     ModelTurn,
     ToolMessage,
@@ -29,7 +30,11 @@ class StreamingAgent:
         self.model, self.settings = model, settings
 
     async def run(
-        self, request: ChatRequest, executor: ToolExecutor | None
+        self,
+        request: ChatRequest,
+        executor: ToolExecutor | None,
+        *,
+        image: ImageAttachment | None = None,
     ) -> AsyncIterator[AgentEvent]:
         if request.document_id and executor is None:
             raise ServiceError("document_tools_require_backend_auth", 403)
@@ -37,13 +42,13 @@ class StreamingAgent:
             UserMessage(message.content)
             if message.role == "user"
             else ModelTurn(text=message.content)
-            for message in request.messages
+            for message in request.messages[:-1]
         ]
+        context = {}
         if request.document_id:
             await executor.backend.get_document(request.document_id)
-            contents[-1] = UserMessage(
-                request.messages[-1].content, context={"document_id": request.document_id}
-            )
+            context["document_id"] = request.document_id
+        contents.append(UserMessage(request.messages[-1].content, context=context, image=image))
         result = ChatResult()
         for _ in range(self.settings.max_model_calls):
             turn = None

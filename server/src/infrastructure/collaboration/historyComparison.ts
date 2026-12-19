@@ -21,6 +21,10 @@ function blockContent(node: HistoryNode): unknown {
     !(node instanceof Y.XmlElement) ||
     ![
       'paragraph',
+      'table',
+      'tableRow',
+      'tableHeader',
+      'tableCell',
       'heading',
       'bulletList',
       'orderedList',
@@ -37,7 +41,8 @@ function blockContent(node: HistoryNode): unknown {
 
 function isContainer(node: HistoryNode): node is Y.XmlElement {
   return (
-    node instanceof Y.XmlElement && ['bulletList', 'orderedList', 'listItem', 'blockquote'].includes(node.nodeName)
+    node instanceof Y.XmlElement && ['bulletList', 'orderedList', 'listItem', 'blockquote',
+      'table', 'tableRow', 'tableHeader', 'tableCell'].includes(node.nodeName)
   );
 }
 

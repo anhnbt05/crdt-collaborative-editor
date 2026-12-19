@@ -89,7 +89,8 @@ The compact round launcher reuses the existing Lucide robot icon and theme token
 Assistant replies and restored history use `components/FormattedText.tsx`. It
 reuses the CommonMark parser exported by the installed Tiptap package and maps its
 nodes to an explicit React allowlist: paragraphs, H1/H2, strong/emphasis, bullet
-and ordered lists, and line breaks. Heading levels share the toolbar's
+and ordered lists, line breaks and pipe tables. A dedicated markdown-it tokenizer
+enables table parsing with raw HTML disabled. Heading levels share the toolbar's
 `shared/document/formatting.ts` profile; deeper model headings render as H2.
 Other structures retain their text where possible. Links and images do not create
 interactive elements or network requests, and raw HTML remains escaped text.
@@ -243,6 +244,7 @@ login, TLS and a same-origin proxy. An example proxy location is:
 
 ```nginx
 location /ai-api/ {
+    client_max_body_size 7m;
     proxy_pass http://127.0.0.1:8001/;
     proxy_http_version 1.1;
     proxy_buffering off;

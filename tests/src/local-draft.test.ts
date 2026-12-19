@@ -7,9 +7,10 @@ import { persistBeforeReload } from '../../client/src/features/editor/infrastruc
 import { CURRENT_CONTRACT, PREVIOUS_CONTRACT } from '../../shared/compatibility';
 
 describe('local drafts across app contracts', () => {
-  it('upgrades schema 1 drafts additively without changing content, verification or the restore generation', async () => {
+  it.each([{ protocolVersion: 2, schemaVersion: 1 }, PREVIOUS_CONTRACT])(
+    'upgrades schema $schemaVersion drafts without changing content, verification or the restore generation', async contract => {
     const name = `additive-upgrade-${crypto.randomUUID()}`;
-    const original = await openLocalDraft(name, PREVIOUS_CONTRACT);
+    const original = await openLocalDraft(name, contract);
     await original.bindGeneration(7);
     original.document.getText('content').insert(0, 'offline text');
     original.document.getMap('documentSettings').set('fontFamily', 'spectral');
@@ -22,7 +23,7 @@ describe('local drafts across app contracts', () => {
     expect(upgraded.document.getText('content').toString()).toBe('offline text');
     expect(upgraded.document.getMap('documentSettings').get('fontFamily')).toBe('spectral');
     await upgraded.close();
-    const olderApp = await openLocalDraft(name, PREVIOUS_CONTRACT);
+    const olderApp = await openLocalDraft(name, contract);
     expect(olderApp.blocked).toBe(true);
     await olderApp.close();
   });

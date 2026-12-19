@@ -1,0 +1,37 @@
+import { readFile } from 'node:fs/promises';
+import { test, expect } from '@playwright/test';
+
+test('tables sync, align by paragraph, export and retain edits', async ({ page, context }) => {
+  await page.goto('/?doc=table-' + crypto.randomUUID());
+  const peer = await context.newPage();
+  await peer.goto(page.url());
+  await expect(peer.locator('.tiptap-editor')).toBeVisible();
+  await page.getByRole('button', { name: 'Chèn bảng' }).click();
+  const table = page.locator('.tiptap-editor table');
+  await expect(table.locator('th')).toHaveCount(3);
+  await expect(page.locator('.editor-empty-hint')).toBeHidden();
+  await table.locator('th').first().click();
+  await page.keyboard.insertText('Tên');
+  await page.getByRole('button', { name: 'Căn giữa', exact: true }).click();
+  const cell = table.locator('td').first();
+  await cell.click();
+  await page.keyboard.insertText('A | B');
+  await page.getByRole('button', { name: 'Căn phải', exact: true }).click();
+  await expect(cell).toHaveCSS('vertical-align', 'middle');
+  await expect(cell.locator('p')).toHaveCSS('text-align', 'right');
+  await page.getByRole('button', { name: 'Chỉnh sửa bảng' }).click();
+  await page.getByRole('button', { name: 'Thêm hàng phía dưới' }).click();
+  await expect(peer.locator('.tiptap-editor tr')).toHaveCount(4);
+  await expect(peer.locator('td p').first()).toHaveCSS('text-align', 'right');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Tải Markdown' }).click();
+  const markdown = await readFile(await (await download).path(), 'utf8');
+  expect(markdown).toContain('| Tên |  |  |\n| :---: | --- | --- |\n| A \\| B |');
+  await page.reload();
+  await expect(cell).toHaveText('A | B');
+  await cell.click();
+  await page.getByRole('button', { name: 'Chỉnh sửa bảng' }).click();
+  await page.getByRole('button', { name: 'Xóa bảng' }).click();
+  await expect(peer.locator('table')).toHaveCount(0);
+  await expect(page.locator('.editor-empty-hint')).toBeVisible();
+});

@@ -1,4 +1,5 @@
 import json
+from base64 import b64encode
 
 import httpx
 from conftest import FakeModel, text_turn
@@ -81,6 +82,38 @@ async def test_local_streaming_remembers_history_and_never_enables_tools():
             ) as other:
                 await other.post("/v1/session")
                 assert (await other.get(path)).status_code == 404
+
+
+async def test_image_only_reaches_current_turn_and_invalid_images_are_rejected():
+    model = FakeModel(text_turn("A table"), text_turn("OK"))
+    app = create_app(Settings(_env_file=None, access_mode="local"), model=model)
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            base_url="http://127.0.0.1:8001",
+            transport=httpx.ASGITransport(app=app),
+            headers=HEADERS,
+        ) as client:
+            await client.post("/v1/session")
+            path = "/v1/conversations/" + (await client.post("/v1/conversations")).json()["id"]
+            data = b"\x89PNG\r\n\x1a\n" + bytes(70000)
+            payload = b64encode(data).decode()
+            for image in ["https://example.org", "data:image/jpeg;base64," + payload, "bad,%%%"]:
+                invalid = await client.post(
+                    path + "/messages", json={"content": "hello", "image": image}
+                )
+                assert invalid.status_code == 422
+                assert invalid.json() == {"error": "invalid_image"}
+            assert not model.calls
+            response = await client.post(
+                path + "/messages",
+                json={"content": "Make a table", "image": "data:image/png;base64," + payload},
+            )
+            assert events(response.text)[-1][0] == "done"
+            image = model.calls[0][0][-1].image
+            assert image.data == data and image.mime_type == "image/png"
+            assert payload not in (await client.get(path)).text
+            await client.post(path + "/messages", json={"content": "Thanks"})
+            assert model.calls[1][0][0].image is None
 
 
 async def test_local_mode_rejects_cross_origin_requests_without_model_calls():

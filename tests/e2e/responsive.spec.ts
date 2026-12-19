@@ -305,7 +305,7 @@ test.describe('Responsive editor', () => {
 
   test('app version identifies development and reports clipboard errors without hiding metadata', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    await expect(page).toHaveTitle(/ · SyncWrite$/);
+    await expect(page).toHaveTitle(/ - SyncWrite$/);
     await expect(page.locator('.brand-title')).toHaveText('SyncWrite');
     await expect(page.locator('.brand-logo-img')).toHaveJSProperty('naturalWidth', 128);
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.png');

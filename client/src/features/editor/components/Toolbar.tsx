@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/react';
 import {
+  Archive,
   Bold,
   Download,
   Heading1,
@@ -22,6 +23,7 @@ import type { EditorFontId } from '../../../shared/document/fonts';
 import { useToolbarState } from '../hooks/useToolbarState';
 import { useDismissiblePopover } from '../../../shared/hooks/useDismissiblePopover';
 import AlignmentControl from './AlignmentControl';
+import TableControl from './TableControl';
 import { TOOLBAR_HEADING_LEVELS } from '../../../shared/document/formatting';
 
 interface ToolbarProps {
@@ -33,6 +35,9 @@ interface ToolbarProps {
   historyOpen?: boolean;
   onToggleHistory?: () => void;
   onExportMarkdown?: () => void;
+  backupCount: number;
+  backupsOpen: boolean;
+  onToggleBackups: () => void;
 }
 
 export default function Toolbar({
@@ -44,6 +49,9 @@ export default function Toolbar({
   historyOpen = false,
   onToggleHistory,
   onExportMarkdown,
+  backupCount,
+  backupsOpen,
+  onToggleBackups,
 }: ToolbarProps) {
   const state = useToolbarState(editor);
   const { open, setOpen, containerRef, popoverRef } = useDismissiblePopover();
@@ -154,6 +162,7 @@ export default function Toolbar({
             >
               <ListOrdered size={15} strokeWidth={1.9} />
             </ToolbarButton>
+            <TableControl editor={editor} inTable={state.inTable} />
           </div>
         </div>
       </div>
@@ -176,6 +185,14 @@ export default function Toolbar({
                 <Download size={15} strokeWidth={1.9} />
                 <span className="toolbar-label">Markdown</span>
               </ToolbarButton>
+              {backupCount > 0 && (
+                <ToolbarButton label={`Bản sao lưu (${backupCount})`} aria-controls="draft-backups"
+                  aria-expanded={backupsOpen} active={backupsOpen}
+                  onClick={() => { onToggleBackups(); setOpen(false); }}>
+                  <Archive size={15} />
+                  <span className="toolbar-label">Bản sao lưu ({backupCount})</span>
+                </ToolbarButton>
+              )}
               <ToolbarButton
                 onClick={() => { onToggleOutline?.(); setOpen(false); }}
                 label="Mục lục tài liệu"

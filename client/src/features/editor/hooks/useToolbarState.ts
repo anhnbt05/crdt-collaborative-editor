@@ -44,6 +44,7 @@ export function useToolbarState(editor: Editor | null) {
         heading2: editor.isActive('heading', { level: 2 }),
         bulletList: editor.isActive('bulletList'),
         orderedList: editor.isActive('orderedList'),
+        inTable: editor.isActive('table'),
       };
     },
   });

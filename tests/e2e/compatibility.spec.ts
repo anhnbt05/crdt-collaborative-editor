@@ -46,12 +46,11 @@ test('offline edits are quarantined after the server schema changes and survive 
   await expect(page.getByRole('heading', { name: 'Bản nháp cần được giữ riêng' })).toBeVisible();
   await expect(page.locator('.tiptap-editor')).toHaveCount(0);
   const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
-  const backup = JSON.parse(await readFile((await (await downloaded).path())!, 'utf8'));
-  const recovered = new Y.Doc();
-  Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
-  expect(recovered.getXmlFragment('default').toString()).toContain('Bản nháp chỉ có trên máy Alice');
-  recovered.destroy();
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toMatch(/\.md$/);
+  const backup = await readFile(await file.path(), 'utf8');
+  expect(backup).toContain('Bản nháp chỉ có trên máy Alice');
   expect(serverDocument.getXmlFragment('default').toString()).toBe(serverContent);
 });
 
@@ -101,8 +100,9 @@ test('unversioned local content stays outside the editor and can be backed up on
   await page.goto(`/?user=Alice&doc=${name}`);
   await expect(page.getByRole('heading', { name: 'Bản nháp cần được giữ riêng' })).toBeVisible();
   await expect(page.locator('.tiptap-editor')).toHaveCount(0);
+  await page.getByText('Dữ liệu khôi phục nâng cao').click();
   const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Tải dữ liệu Yjs 1 (.json)' }).click();
   const file = await downloaded;
   const backup = JSON.parse(await readFile((await file.path())!, 'utf8'));
   const recovered = new Y.Doc();
@@ -116,5 +116,7 @@ test('unversioned local content stays outside the editor and can be backed up on
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.reload();
   await expect(page.locator('.tiptap-editor')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Công cụ khác' }).click();
+  await page.getByRole('button', { name: /^Bản sao lưu/ }).click();
+  await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true })).toBeVisible();
 });

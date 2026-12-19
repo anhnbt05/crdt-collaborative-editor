@@ -39,9 +39,10 @@ export async function deleteConversation(id: string, signal?: AbortSignal): Prom
 
 export async function streamMessage(
   id: string, content: string, signal: AbortSignal, onEvent: (event: StreamEvent) => void,
+  image?: string,
 ): Promise<void> {
   const response = await request(`/conversations/${encodeURIComponent(id)}/messages`, {
-    method: 'POST', body: JSON.stringify({ content }), signal,
+    method: 'POST', body: JSON.stringify({ content, image }), signal,
   });
   if (!response.body || !response.headers.get('Content-Type')?.includes('text/event-stream')) throw new Error('stream_failed');
   const reader = response.body.getReader();

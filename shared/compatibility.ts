@@ -4,14 +4,16 @@ export interface CollaborationContract {
 }
 
 export const BASELINE_CONTRACT: Readonly<CollaborationContract> = { protocolVersion: 1, schemaVersion: 1 };
-export const PREVIOUS_CONTRACT: Readonly<CollaborationContract> = { protocolVersion: 2, schemaVersion: 1 };
-export const CURRENT_CONTRACT: Readonly<CollaborationContract> = { protocolVersion: 2, schemaVersion: 2 };
+export const PREVIOUS_CONTRACT: Readonly<CollaborationContract> = { protocolVersion: 2, schemaVersion: 2 };
+export const CURRENT_CONTRACT: Readonly<CollaborationContract> = { protocolVersion: 2, schemaVersion: 3 };
 export const COMPATIBILITY_CLOSE_CODE = 4409;
 export const RESTORE_CLOSE_CODE = 4410;
 
 export function upgradeStoredContract(contract: CollaborationContract): CollaborationContract {
-  // Schema 2 adds image nodes; every schema 1 tree is already a valid schema 2 tree.
-  return sameContract(contract, BASELINE_CONTRACT) || sameContract(contract, PREVIOUS_CONTRACT) ? CURRENT_CONTRACT : contract;
+  // Images (2), optional image widths and tables (3) are additive.
+  if (sameContract(contract, BASELINE_CONTRACT) ||
+    (contract.protocolVersion === 2 && [1, 2].includes(contract.schemaVersion))) return CURRENT_CONTRACT;
+  return contract;
 }
 
 export function readRestoreGeneration(value: unknown): number | null {

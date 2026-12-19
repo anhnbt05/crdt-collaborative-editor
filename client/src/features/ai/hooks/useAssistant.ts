@@ -64,14 +64,14 @@ export function useAssistant() {
     };
   }, [initialize]);
 
-  const send = useCallback(async (content: string) => {
+  const send = useCallback(async (content: string, image?: string) => {
     const id = conversation.current;
     if (!id || !content.trim()) return;
     const abort = begin('streaming');
     if (!abort) return;
     const assistantId = crypto.randomUUID();
     setMessages(previous => [...previous,
-      { id: crypto.randomUUID(), role: 'user', content },
+      { id: crypto.randomUUID(), role: 'user', content, image },
       { id: assistantId, role: 'assistant', content: '', state: 'streaming' }]);
     const update = (change: Partial<ChatMessage>) => {
       if (operation.current !== abort) return;
@@ -86,7 +86,7 @@ export function useAssistant() {
           update({ content: answer });
         }
         if (event.event === 'done') update({ content: event.data.text, state: 'complete' });
-      });
+      }, image);
     } catch (cause) {
       update({ state: abort.signal.aborted ? 'stopped' : 'failed' });
       reportError(cause, abort);

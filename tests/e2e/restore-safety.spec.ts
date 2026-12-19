@@ -179,14 +179,11 @@ for (const resume of ['reconnect', 'reload'] as const) {
       await expect(page.getByRole('heading', { name: 'Bản nháp cần được giữ riêng' })).toBeVisible();
       await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
       const download = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
-      const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
-      expect(backup.docName).toBe(name);
-      expect(backup.restoreGeneration).toBe(0);
-      const recovered = new Y.Doc();
-      Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
-      expect(recovered.getXmlFragment('default').toString()).toContain('Live before restore offline Alice');
-      recovered.destroy();
+      await page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true }).click();
+      const file = await download;
+      expect(file.suggestedFilename()).toMatch(/\.md$/);
+      const backup = await readFile(await file.path(), 'utf8');
+      expect(backup).toContain('Live before restore offline Alice');
       await bob.locator('.tiptap-editor').press('End');
       await bob.keyboard.insertText(' Bob continues');
       await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
@@ -196,12 +193,17 @@ for (const resume of ['reconnect', 'reload'] as const) {
       await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
       await page.reload();
       await expect.poll(() => content(page)).toBe('Original Bob continues');
-      await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true })).toBeVisible();
+      await expect(page.locator('#draft-backups')).toBeHidden();
+      await page.getByRole('button', { name: 'Công cụ khác' }).click();
+      await page.getByRole('button', { name: /^Bản sao lưu/ }).click();
+      await expect(page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true })).toBeVisible();
       await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
       const retainedDownload = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
-      const retainedBackup = JSON.parse(await readFile((await (await retainedDownload).path())!, 'utf8'));
+      await page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true }).click();
+      const retainedBackup = await readFile(await (await retainedDownload).path(), 'utf8');
       expect(retainedBackup).toEqual(backup);
+      await page.getByRole('button', { name: /Bản sao lưu .*Thu gọn/ }).click();
+      await expect(page.locator('#draft-backups')).toBeHidden();
       const serverCopy = new Y.Doc();
       try {
         Y.applyUpdate(serverCopy, (await new FileDocumentPersistence(directory).load(name))!);
@@ -227,12 +229,11 @@ test('an unacknowledged online edit is kept separately at the restore boundary',
   expect((await restore(name, (await versions(name))[0].id)).ok).toBe(true);
   await expect(page.getByRole('heading', { name: 'Tài liệu đã được khôi phục' })).toBeVisible();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
-  const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
-  const recovered = new Y.Doc();
-  Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
-  expect(recovered.getXmlFragment('default').toString()).toContain('pending online edit');
-  recovered.destroy();
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.md$/);
+  const backup = await readFile(await file.path(), 'utf8');
+  expect(backup).toContain('pending online edit');
   const serverCopy = new Y.Doc();
   Y.applyUpdate(serverCopy, (await new FileDocumentPersistence(directory).load(name))!);
   expect(serverCopy.getXmlFragment('default').toString()).not.toContain('pending online edit');
@@ -276,13 +277,11 @@ test('acknowledging an earlier edit does not mark a later unsent edit as synced 
   await expect(page.getByRole('heading', { name: 'Tài liệu đã được khôi phục' })).toBeVisible();
   await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Tải bản sao lưu 1', exact: true }).click();
-  const backup = JSON.parse(await readFile((await (await download).path())!, 'utf8'));
-  const recovered = new Y.Doc();
-  try {
-    Y.applyUpdate(recovered, Buffer.from(backup.update, 'base64'));
-    expect(recovered.getXmlFragment('default').toString()).toContain('Original accepted first pending second');
-  } finally { recovered.destroy(); }
+  await page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.md$/);
+  const backup = await readFile(await file.path(), 'utf8');
+  expect(backup).toContain('Original accepted first pending second');
 });
 
 test('a partial-save warning survives the editor switching to the restored document', async ({ page }) => {
