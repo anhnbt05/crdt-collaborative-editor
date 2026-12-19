@@ -35,7 +35,8 @@ export default defineConfig({
     {
       command: `node node_modules/vite/bin/vite.js --port ${clientPort} --strictPort`,
       cwd: '../client',
-      env: { CRDT_PORT: String(serverPort) },
+      // A second Vite server must not replace the running editor's optimized chunks.
+      env: { CRDT_PORT: String(serverPort), E2E_CLIENT_PORT: String(clientPort) },
       url: `http://127.0.0.1:${clientPort}`,
       timeout: 20000,
       reuseExistingServer: !process.env.CI,
