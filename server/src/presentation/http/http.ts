@@ -56,8 +56,8 @@ export function createHttpHandler({
 
       if (url.pathname === '/healthz' && request.method === 'GET') replyJson(response, { status: 'ok' });
       await handleAdmin(data, url);
-      if (url.searchParams.has('doc')) catalog.requireActive(url.searchParams.get('doc')!);
-      if (url.pathname.startsWith('/api/history')) catalog.requireActive(url.searchParams.get('doc') || 'default-doc');
+      const queryDoc = url.searchParams.get('doc');
+      if (url.pathname === '/api/images' && queryDoc) catalog.requireActive(queryDoc);
       if (url.pathname.startsWith('/api/images/')) catalog.requireStorageActive(url.pathname.split('/')[3]);
 
       await handleImages(data, url);
@@ -73,7 +73,11 @@ export function createHttpHandler({
       };
       if (!routes[url.pathname]) replyJson(response, { error: 'not-found' }, 404);
       requireHttpMethod(request, response, routes[url.pathname]);
-      if (url.searchParams.has('doc')) requireDocumentName(url.searchParams.get('doc')!);
+      const historyDoc = queryDoc ?? 'default-doc';
+      if (request.method === 'GET' && url.pathname.startsWith('/api/history')) {
+        requireDocumentName(historyDoc);
+        catalog.requireActive(historyDoc);
+      }
 
       if (url.pathname === '/api/metrics' && request.method === 'GET') {
         if (security.publicDemo) replyJson(response, { error: 'not-found' }, 404);
@@ -81,14 +85,12 @@ export function createHttpHandler({
       }
 
       if (url.pathname === '/api/history' && request.method === 'GET') {
-        const docName = url.searchParams.get('doc') || 'default-doc';
-        replyJson(response, await versions.list(docName, instance.documents.get(docName)));
+        replyJson(response, await versions.list(historyDoc, instance.documents.get(historyDoc)));
       }
 
       if (url.pathname === '/api/history/preview' && request.method === 'GET') {
-        const docName = url.searchParams.get('doc') || 'default-doc';
         const id = url.searchParams.get('id') || '';
-        replyJson(response, await versions.preview(docName, id, instance.documents.get(docName)));
+        replyJson(response, await versions.preview(historyDoc, id, instance.documents.get(historyDoc)));
       }
 
       if (url.pathname === '/api/history/metadata' && request.method === 'POST') {
@@ -115,18 +117,17 @@ export function createHttpHandler({
         (url.pathname === '/api/history/compare' || url.pathname === '/api/history/revision') &&
         request.method === 'GET'
       ) {
-        const docName = url.searchParams.get('doc') || 'default-doc';
         let result: unknown;
         try {
           const getDocument = () => {
-            const document = instance.documents.get(docName);
+            const document = instance.documents.get(historyDoc);
             // Hocuspocus registers documents before their persisted state has loaded.
             return document?.isLoading ? undefined : document;
           };
           result = url.pathname.endsWith('/revision')
-            ? await versions.revision(docName, getDocument)
+            ? await versions.revision(historyDoc, getDocument)
             : await versions.compare(
-                docName,
+                historyDoc,
                 url.searchParams.get('from') || '',
                 url.searchParams.get('to') || '',
                 getDocument,

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { createServer, type ServerRuntime } from '../../server/src/bootstrap/createServer';
 import { CURRENT_CONTRACT } from '../../shared/compatibility';
 import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
+import { documentStorageKey } from '../../server/src/infrastructure/persistence/documentStorageKey';
 
 let runtime: ServerRuntime;
 let directory: string;
@@ -305,6 +306,34 @@ test('a partial-save warning survives the editor switching to the restored docum
   await expect(page.locator('.tiptap-editor')).toHaveText('Original');
 });
 
+test('restore errors explain the failure, leave room above the preview and clear on retry', async ({ page }) => {
+  const name = crypto.randomUUID();
+  await open(page, name, 'Alice');
+  await page.locator('.tiptap-editor').fill('Original');
+  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  await page.route('**/api/history/restore', route => route.fulfill({
+    status: 503, json: { applied: false, error: 'restore-save-failed' },
+  }), { times: 1 });
+  await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
+  await page.locator('.history-version').first().click();
+  await page.getByRole('button', { name: 'Xem toàn trang' }).click();
+  const modal = page.locator('.history-modal');
+  const restoreButton = modal.getByRole('button', { name: 'Khôi phục phiên bản này' });
+  await restoreButton.click();
+  await modal.getByRole('button', { name: 'Xác nhận khôi phục' }).click();
+  const alert = modal.getByRole('alert');
+  await expect(alert).toContainText('Máy chủ chưa lưu được bản khôi phục');
+  for (const width of [1404, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const message = (await alert.boundingBox())!;
+    const paper = (await modal.locator('.history-modal-paper').boundingBox())!;
+    expect(paper.y - message.y - message.height).toBeGreaterThanOrEqual(10);
+    expect(paper.width).toBeCloseTo(message.width, 0);
+  }
+  await restoreButton.click();
+  await expect(alert).toHaveCount(0);
+});
+
 test('competing restores share one precondition and online clients follow the single winner', async ({ page, context }) => {
   const name = `competing-restore-${Date.now()}`;
   const bob = await context.newPage();
@@ -327,4 +356,42 @@ test('competing restores share one precondition and online clients follow the si
   await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
   await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
   expect((await versions(name)).filter((entry) => entry.kind === 'restore')).toHaveLength(1);
+});
+
+test('deleting the default document leaves full-page restore and metadata available for other documents', async ({ page }) => {
+  const legacy = new Y.Doc();
+  await runtime.catalog.register('default-doc', legacy);
+  legacy.destroy();
+  await runtime.catalog.markDeleted(documentStorageKey('default-doc'));
+  const api = runtime.server.httpURL + '/api/history';
+  expect((await page.request.get(api)).status()).toBe(410);
+  const name = crypto.randomUUID();
+  await open(page, name, 'A');
+  const editor = page.locator('.tiptap-editor');
+  await editor.fill('Phiên bản đầu');
+  await expect.poll(async () => (await versions(name)).length).toBe(1);
+  const { id } = (await versions(name))[0];
+  await editor.fill('Bản mới');
+  await expect.poll(async () => (await versions(name)).length).toBe(2);
+  await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
+  const panel = page.locator('.history-panel');
+  await selectHistoryVersion(panel, id);
+  await panel.getByRole('button', { name: 'Xem toàn trang' }).click();
+  const modal = page.locator('.history-modal');
+  await expect(modal.frameLocator('iframe').locator('body')).toHaveText('Phiên bản đầu');
+  await modal.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+  const response = page.waitForResponse('**/api/history/restore');
+  await modal.getByRole('button', { name: 'Xác nhận khôi phục' }).click();
+  expect(await (await response).json()).toMatchObject({ applied: true });
+  await expect(editor).toHaveText('Phiên bản đầu');
+  await page.reload();
+  await expect(editor).toHaveText('Phiên bản đầu');
+  const metadata = await page.request.post(api + '/metadata', {
+    data: { docName: name, id, metadataVersion: 0, name: 'Bản gốc', pinned: true },
+  });
+  expect(await metadata.json()).toMatchObject({ applied: true, entry: { name: 'Bản gốc', pinned: true } });
+  for (const route of ['metadata', 'restore']) {
+    const deleted = await page.request.post(api + '/' + route, { data: { docName: 'default-doc', id } });
+    expect(deleted.status()).toBe(410);
+  }
 });

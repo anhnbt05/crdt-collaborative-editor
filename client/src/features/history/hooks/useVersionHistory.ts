@@ -161,6 +161,7 @@ export function useVersionHistory({ docName, userId, ydoc, onRestoreNotice }: Ve
     }
   };
   const requestRestore = () => {
+    setRestoreFailure(null);
     setExpandedModal(true);
     setConfirming(true);
   };
