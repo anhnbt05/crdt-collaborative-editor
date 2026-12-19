@@ -26,10 +26,13 @@ With the handle focused, use the left and right arrow keys to adjust the width.
 Image alignment and size appear in version previews. Markdown keeps the image
 link and description without these layout settings.
 
-**Chèn bảng** inserts a three-by-three table with a header row. Click a cell,
-then use **+ Hàng** to insert below or **+ Cột** to insert to the right.
-Open **Chỉnh sửa bảng** to insert above or to the left, remove rows or columns,
-or delete the table.
+**Chèn bảng** inserts a three-by-three table with a header row. Hover over
+a horizontal divider and click the plus at the left edge to insert a row.
+Hover over a vertical divider and click the plus at the top to insert a column.
+The guide marks the insertion point. On touch screens or with a keyboard,
+select a cell and open **Chỉnh sửa bảng** to insert on either side. This menu
+also removes rows, columns or the whole table. Remaining columns expand to
+fill the writing area.
 Cells center text vertically. Use the paragraph alignment buttons for horizontal
 alignment. Markdown tables use the first row for headings and column alignment.
 

@@ -9,6 +9,7 @@ import { useConnectionStatus } from '../hooks/useConnectionStatus';
 import { useDocumentOutline } from '../hooks/useDocumentOutline';
 import { useEditorStats } from '../hooks/useEditorStats';
 import Toolbar from './Toolbar';
+import TableInsertLayer from './TableInsertLayer';
 import OutlinePanel from './OutlinePanel';
 import StatusBar from './StatusBar';
 import { downloadMarkdown } from '../../../shared/utils/download';
@@ -228,7 +229,7 @@ function EditorWorkspace({
         <div className="editor-canvas">
           <div className="editor-viewport">
             <article className="editor-paper">
-              <div className="editor-content-wrapper">
+              <TableInsertLayer editor={editor}>
                 <EditorContent editor={editor} />
                 {editor?.isEmpty && editor.state.doc.childCount === 1 && editor.state.doc.firstChild?.isTextblock && (
                   <div className="editor-empty-hint" aria-hidden="true">
@@ -237,7 +238,7 @@ function EditorWorkspace({
                     <span>{`Dán ảnh bằng ${isMac ? '⌘V' : 'Ctrl+V'}, tối đa 5 MiB mỗi ảnh.`}</span>
                   </div>
                 )}
-              </div>
+              </TableInsertLayer>
             </article>
           </div>
           {floatingContent}

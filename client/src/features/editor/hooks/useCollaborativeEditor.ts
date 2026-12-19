@@ -4,7 +4,6 @@ import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import TextAlign from '@tiptap/extension-text-align';
-import Table from '@tiptap/extension-table';
 import TableRow from '@tiptap/extension-table-row';
 import TableHeader from '@tiptap/extension-table-header';
 import TableCell from '@tiptap/extension-table-cell';
@@ -13,6 +12,7 @@ import type * as Y from 'yjs';
 import { FontSize } from '../extensions/fontSize';
 import { PreserveTypingMarks } from '../extensions/preserveTypingMarks';
 import { DocumentImage } from '../extensions/documentImage';
+import { DocumentTable } from '../extensions/documentTable';
 import { uploadDocumentImage } from '../infrastructure/uploadImage';
 
 interface CollaborativeEditorOptions {
@@ -39,7 +39,7 @@ export function useCollaborativeEditor({ docId, ydoc, provider, userName, userCo
         }),
         FontSize,
         PreserveTypingMarks,
-        Table.configure({ renderWrapper: true, cellMinWidth: 72 }),
+        DocumentTable,
         TableRow,
         TableHeader,
         TableCell,

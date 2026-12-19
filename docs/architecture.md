@@ -29,7 +29,9 @@ The theme picker owns its styles in `shared/theme/theme-picker.css`; picker surf
 
 `PickerPopover` provides the common surface, accessible label and optional heading. Font, theme and alignment pickers use a listbox with selectable options. Table operations use a group of action buttons so commands like deleting a row have no selection state.
 
-`useToolbarState` reads the current Tiptap selection. Selecting an image limits `AlignmentControl` to left, center and right. The same TextAlign extension writes `textAlign` on images, paragraphs and headings. Inside a table, `TableControl` and `TableQuickActions` share the command list and run Tiptap commands against the selected cell. The editor owns the selection and document state throughout.
+`useToolbarState` reads the current Tiptap selection. Selecting an image limits `AlignmentControl` to left, center and right. The same TextAlign extension writes `textAlign` on images, paragraphs and headings. The editor owns the selection and document state throughout.
+
+`DocumentTable` uses Tiptap's `TableView` to refresh the column definitions when local or remote edits change the table. `TableInsertLayer` delegates pointer events across the editor. The `tableEdge` helper identifies the boundary and positions one temporary guide outside the editable content. Only a click resolves the cell to a document position and runs Tiptap's insertion command. The `TableControl` menu uses the same commands on the selected cell for touch and keyboard users.
 
 `imageView` renders the image node as a figure. Pointer movement previews the new width locally. Releasing the handle commits the width once through the editor so collaborators and history see the same result. Both the live view and the server's history renderer use `shared/images.ts` to constrain width and alignment. Markdown exports keep the image link and alt text.
 
