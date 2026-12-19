@@ -1,41 +1,31 @@
-import ToolbarButton from '../../../shared/ui/ToolbarButton';
-import HistoryActionButton from './HistoryActionButton';
-import { useEffect, useRef } from 'react';
-import Dialog from '../../../shared/ui/Dialog';
-import { RotateCcw, X } from 'lucide-react';
-import HistoryPreviewFrame from './HistoryPreviewFrame';
-import { formatDate, formatTime, type HistoryEntry } from '../model/historyModel';
-import { EditorFontId } from '../../../shared/document/fonts';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 import { useDialogFocus } from '../../../shared/hooks/useDialogFocus';
+import Dialog from '../../../shared/ui/Dialog';
+import ToolbarButton from '../../../shared/ui/ToolbarButton';
+import { formatDate, formatTime, type HistoryEntry } from '../model/historyModel';
+import HistoryActionButton from './HistoryActionButton';
 
 interface HistoryPreviewModalProps {
   entry: HistoryEntry;
-  html: string;
-  fontId: EditorFontId;
-  restoring: boolean;
   confirming: boolean;
-  error: string | null;
-  reviewRequired: boolean;
-  onReview: () => void;
+  restoring: boolean;
+  restoreButton: ReactNode;
+  children: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
   onClose: () => void;
-  onRestore: () => void;
 }
 
 export default function HistoryPreviewModal({
   entry,
-  html,
-  fontId,
-  restoring,
   confirming,
-  error,
-  reviewRequired,
-  onReview,
+  restoring,
+  restoreButton,
+  children,
   onCancel,
   onConfirm,
   onClose,
-  onRestore,
 }: HistoryPreviewModalProps) {
   const { dialogRef, closeRef } = useDialogFocus(confirming ? onCancel : onClose);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -66,23 +56,13 @@ export default function HistoryPreviewModal({
           </span>
         </div>
         <div className="history-modal-actions">
-          {!confirming && (
-            <HistoryActionButton compact onClick={onRestore} disabled={restoring || reviewRequired}>
-              <RotateCcw size={13} /> {restoring ? 'Đang khôi phục…' : 'Khôi phục phiên bản này'}
-            </HistoryActionButton>
-          )}
+          {!confirming && restoreButton}
           <ToolbarButton ref={closeRef} onClick={onClose} title="Đóng xem trước" label="Đóng xem trước">
             <X size={16} />
           </ToolbarButton>
         </div>
       </div>
       <div className="history-modal-body">
-        {error && (
-          <p className="history-error" role="alert">
-            {error}
-          </p>
-        )}
-        {reviewRequired && <HistoryActionButton onClick={onReview}>Xem lại thay đổi</HistoryActionButton>}
         {confirming ? (
           <div className="history-confirm">
             <p>
@@ -103,9 +83,7 @@ export default function HistoryPreviewModal({
             </div>
           </div>
         ) : (
-          <div className="history-modal-paper">
-            <HistoryPreviewFrame html={html} fontId={fontId} expanded title="Xem toàn trang phiên bản đã chọn" />
-          </div>
+          children
         )}
       </div>
     </Dialog>

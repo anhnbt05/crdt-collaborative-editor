@@ -26,6 +26,8 @@ Run the browser scenarios with `pnpm --filter tests exec playwright test e2e/his
 | --- | --- |
 | Deleted default document | `tests/src/document-admin.test.ts` deletes it through the admin API and restarts against the same directory. Other documents retain read, pin, rename and restore access. |
 | Wrong or missing target | `tests/src/restore-safety.test.ts` sends invalid names with a valid default document preview. Only an explicit target can advance the generation. |
+| Selection during a slow preview | `preview.spec.ts` delays the first response, switches snapshots and checks the restore target and live content. It also checks that refreshing preserves a collapsed group. |
+| List updates | `tests/src/history-model.test.ts` checks grouping, late responses, author updates and expired snapshots. |
 | Full-page confirmation | `restore-dialog.spec.ts` checks a deleted default document, spacing at two screen widths, retry after a simulated failure and a warning after a partial save. |
 | Concurrent edits | `restore-safety.spec.ts` checks stale previews, cancellation, explicit review and competing restores. |
 | Disconnected drafts | `offline-backups.spec.ts` checks reload, reconnect, pending edits and downloaded file contents. |

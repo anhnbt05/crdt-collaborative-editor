@@ -252,6 +252,10 @@ function EditorWorkspace({
               ydoc={ydoc}
               isCompact={isCompact}
               onClose={() => closeDrawer('history')}
+              onReview={() => {
+                closeDrawer('history');
+                editor?.commands.focus();
+              }}
               onRestoreNotice={onRestoreNotice}
             />
           </Suspense>
