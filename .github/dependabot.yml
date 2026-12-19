@@ -5,11 +5,29 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 3
     groups:
       tiptap:
         patterns: ['@tiptap/*']
       hocuspocus:
         patterns: ['@hocuspocus/*']
+      workspace:
+        patterns: ['*']
+        update-types: [minor, patch]
+    # Major migrations must coordinate the editor, collaboration API and React renderer.
+    ignore:
+      - dependency-name: '@tiptap/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@hocuspocus/*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: react
+        update-types: ['version-update:semver-major']
+      - dependency-name: react-dom
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@types/react'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@types/react-dom'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
