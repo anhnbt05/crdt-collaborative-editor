@@ -81,6 +81,29 @@ The editor keeps the assistant in `client/src/features/ai/`:
 | `api/` | HTTP requests, UTF-8 decoding and SSE framing |
 | `model/` | Shared types and localized UI/error copy |
 
+### Sending an image and a table
+
+```text
+ChatComposer → useChatComposer
+  ├─ file picker or pasted image → FileReader → optional image data URL
+  └─ template or clipboardTable → insertMessageTable → Markdown in the draft
+       ↓
+useAssistant → chatApi → POST /v1/conversations/{id}/messages
+       ↓
+api/conversations.py → api/attachments.py → memory/service.py
+       ↓
+agent/streaming.py → integrations/gemini.py
+       ↓
+SSE → eventStream → StreamingText → replyMarkdown → FormattedText
+```
+
+The composer sends table cells as editable Markdown in `content`. The optional
+`image` travels separately for the current turn. Conversation history stores
+the text, including any details the model extracted. Restored assistant messages
+use the same table renderer as new replies.
+
+### Panel and reply rendering
+
 The application composes the widget into the editor's generic `floatingContent`
 slot inside the document canvas. This canvas isolates floating elements below
 drawers and excludes the width occupied by desktop sidebars. The status footer

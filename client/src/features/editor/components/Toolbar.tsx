@@ -23,7 +23,7 @@ import type { EditorFontId } from '../../../shared/document/fonts';
 import { useToolbarState } from '../hooks/useToolbarState';
 import { useDismissiblePopover } from '../../../shared/hooks/useDismissiblePopover';
 import AlignmentControl from './AlignmentControl';
-import TableControl from './TableControl';
+import TableControl, { TableQuickActions } from './TableControl';
 import { TOOLBAR_HEADING_LEVELS } from '../../../shared/document/formatting';
 
 interface ToolbarProps {
@@ -137,11 +137,17 @@ export default function Toolbar({
 
           <div className="toolbar-separator" />
 
-          <AlignmentControl value={activeAlignment} onChange={(value) => {
-            const chain = editor.chain().focus();
-            if (value === 'left') chain.unsetTextAlign().run();
-            else chain.setTextAlign(value).run();
-          }} />
+          <AlignmentControl
+            value={activeAlignment}
+            imageSelected={state.imageSelected}
+            onChange={(value) => {
+              const chain = editor.chain().focus();
+              if (value === 'left') chain.unsetTextAlign();
+              else chain.setTextAlign(value);
+              if (state.imageSelected) chain.setNodeSelection(editor.state.selection.from);
+              chain.run();
+            }}
+          />
 
           <div className="toolbar-separator" />
 
@@ -164,6 +170,7 @@ export default function Toolbar({
             </ToolbarButton>
             <TableControl editor={editor} inTable={state.inTable} />
           </div>
+          {state.inTable && <TableQuickActions editor={editor} />}
         </div>
       </div>
 

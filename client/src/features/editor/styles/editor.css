@@ -1170,6 +1170,16 @@
   }
 }
 .table-control { position: relative; }
+.table-control .toolbar-btn { gap: 2px; }
+.table-control .toolbar-btn svg + svg,
+.table-quick-actions .toolbar-btn svg { width: 14px; height: 14px; }
+.table-quick-actions .toolbar-btn { color: var(--accent-text); }
+@media (min-width: 460px) and (max-width: 640px) {
+  .toolbar-row-blocks:has(.table-quick-actions) { grid-template-columns: repeat(4, auto); }
+}
+@media (max-width: 459px) {
+  .table-quick-actions { grid-column: 1 / -1; justify-content: center; }
+}
 .tiptap-editor .tableWrapper { overflow-x: auto; margin: 1em 0; }
 .tiptap-editor table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .tiptap-editor :is(th, td) {
@@ -1198,6 +1208,8 @@
 }
 
 .tiptap-editor .document-image { position: relative; width: fit-content; max-width: 100%; margin: 1em 0; }
+.tiptap-editor .document-image[data-align="center"] { margin-inline: auto; }
+.tiptap-editor .document-image[data-align="right"] { margin-left: auto; }
 .tiptap-editor .document-image img { margin: 0; }
 .document-image.ProseMirror-selectednode, .document-image:focus-within { outline: 2px solid var(--accent); }
 .image-resize {
@@ -1213,6 +1225,7 @@
   touch-action: none;
   opacity: 0;
 }
+.document-image[data-align="right"] .image-resize { left: -6px; right: auto; cursor: nesw-resize; }
 .document-image:is(:hover, :focus-within, .ProseMirror-selectednode) .image-resize { opacity: 1; }
 @media (hover: none) { .image-resize { opacity: 1; width: 24px; height: 24px; } }
 .image-paste-notice { margin: 0; padding: 8px 16px; }

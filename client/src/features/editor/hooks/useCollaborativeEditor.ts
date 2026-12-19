@@ -48,7 +48,7 @@ export function useCollaborativeEditor({ docId, ydoc, provider, userName, userCo
           onError: onImageError,
           onUploading: onImageUploading,
         }),
-        TextAlign.configure({ types: ['paragraph', 'heading'] }),
+        TextAlign.configure({ types: ['paragraph', 'heading', 'image'] }),
         ...(ydoc
           ? [
               Collaboration.configure({

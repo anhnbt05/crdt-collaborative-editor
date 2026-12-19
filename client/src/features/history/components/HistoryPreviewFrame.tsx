@@ -49,6 +49,8 @@ body {
 body:empty::before { content: 'Tài liệu trống'; color: var(--text-muted); font-style: italic; }
 p { margin: 0 0 0.7em; }
 img { display: block; max-width: 100%; height: auto; margin: 0.7em 0; }
+img[data-align="center"] { margin-inline: auto; }
+img[data-align="right"] { margin-left: auto; }
 table { border-collapse: collapse; width: 100%; table-layout: fixed; }
 th, td { vertical-align: middle; text-align: left; border: 1px solid #aaa; padding: 6px; overflow-wrap: anywhere; }
 th > p, td > p { margin: 0; }

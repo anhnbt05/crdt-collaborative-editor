@@ -6,7 +6,7 @@ The release and build values in the application version panel serve display and 
 { "protocolVersion": 2, "schemaVersion": 3 }
 ```
 
-Protocol 2 adds restore-generation guards to Hocuspocus and Yjs. Schema 2 extends schema 1 with image nodes (`image`, with `src` and `alt`). Display titles live in `documentSettings.title`; collaboration keys are independent document IDs. Schema 3 adds optional image width in pixels and the table, tableRow, tableHeader and tableCell nodes. Existing trees need no Yjs rewrite.
+Protocol 2 adds restore-generation guards to Hocuspocus and Yjs. Schema 2 extends schema 1 with image nodes (`image`, with `src` and `alt`). Display titles live in `documentSettings.title`; collaboration keys are independent document IDs. Schema 3 adds optional image width in pixels, image alignment (`textAlign`, left by default) and the table, tableRow, tableHeader and tableCell nodes. Existing trees need no Yjs rewrite.
 
 ## Server checks
 
@@ -65,7 +65,7 @@ Operator deletion closes clients with code `4411` and permanently fences that do
 
 ## Deployment and limits
 
-- Back up the document directory including images and snapshots, then deploy the 2/3 server and client together. The new server rejects schema 1 and 2 clients, protocol 1 clients and clients that omit metadata. Users must load the new application. Open sessions disconnect when the server restarts and the server checks them again before synchronization. Do not clear IndexedDB. The application keeps old local copies quarantined for backup and does not assign them generation 0 or the current generation automatically. Keep old PWA assets until users choose to update. After tables or image widths have been saved, rollback requires restoring the matching pre-upgrade data and application together.
+- Back up the document directory including images and snapshots, then deploy the 2/3 server and client together. The new server rejects schema 1 and 2 clients, protocol 1 clients and clients that omit metadata. Users must load the new application. Open sessions disconnect when the server restarts and the server checks them again before synchronization. Do not clear IndexedDB. The application keeps old local copies quarantined for backup and does not assign them generation 0 or the current generation automatically. Keep old PWA assets until users choose to update. After tables, image widths or image alignments have been saved, rollback requires restoring the matching pre-upgrade data and application together.
 - PWA updates remain user controlled. Reload only after the application saves the draft and quarantine metadata. A save failure leaves the page in place. When no update is ready or the network is unavailable, the UI explains the state and still offers backup. Updating the application does not mean the client is synchronized with the server.
 - The server caches sidecars in one process. `DocumentContracts.set()` is an internal integration point for operators and tests, not a migration API. An external file change requires a server restart. Concurrent contract changes from multiple processes are not supported. Do not increase the schema number and assume the content has been migrated.
 - A real schema change requires a separate migration specification, backup plan and deployment order. No automatic conversion or lossless downgrade between schemas is guaranteed.

@@ -1,5 +1,5 @@
 import { Node } from '@tiptap/core';
-import { imageWidth, isDocumentImageSource } from '../../../../../shared/images';
+import { imageAlignment, imageWidth, isDocumentImageSource } from '../../../../../shared/images';
 import { imageView } from './imageView';
 import { createImagePastePlugin, type ImagePasteOptions } from './imagePastePlugin';
 
@@ -20,9 +20,12 @@ export const DocumentImage = Node.create<ImagePasteOptions>({
   parseHTML() {
     return [{ tag: 'img[src]', getAttrs: (element) => isDocumentImageSource((element as HTMLElement).getAttribute('src')) ? {} : false }];
   },
-  renderHTML({ HTMLAttributes }) {
+  renderHTML({ node, HTMLAttributes }) {
     const src = isDocumentImageSource(HTMLAttributes.src) ? HTMLAttributes.src : '';
-    return ['img', { src, alt: HTMLAttributes.alt || '', width: imageWidth(HTMLAttributes.width), loading: 'lazy' }];
+    return ['img', {
+      src, alt: HTMLAttributes.alt || '', width: imageWidth(HTMLAttributes.width), loading: 'lazy',
+      style: `text-align: ${imageAlignment(node.attrs.textAlign)}`,
+    }];
   },
   addNodeView() {
     return imageView;

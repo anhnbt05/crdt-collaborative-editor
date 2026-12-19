@@ -1,6 +1,28 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 
+for (const width of [320, 1280]) {
+  test(`table shortcuts insert next to the current cell at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/?doc=table-shortcuts-' + crypto.randomUUID());
+    const row = page.getByRole('button', { name: 'Thêm hàng', exact: true });
+    const column = page.getByRole('button', { name: 'Thêm cột', exact: true });
+    await expect(row).toBeHidden();
+    await page.getByRole('button', { name: 'Chèn bảng' }).click();
+    const rows = page.locator('.tiptap-editor tr');
+    await rows.nth(2).locator('td').last().click();
+    await page.keyboard.insertText('Cuối');
+    await rows.nth(1).locator('td').first().click();
+    await row.click();
+    await column.click();
+    await column.click();
+    await expect(rows).toHaveCount(4);
+    await expect(rows.first().locator('th')).toHaveCount(5);
+    await expect(rows.nth(3).locator('td').nth(4)).toHaveText('Cuối');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
 test('tables sync, align by paragraph, export and retain edits', async ({ page, context }) => {
   await page.goto('/?doc=table-' + crypto.randomUUID());
   const peer = await context.newPage();

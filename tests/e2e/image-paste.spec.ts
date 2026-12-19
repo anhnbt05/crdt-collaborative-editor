@@ -38,8 +38,12 @@ test('pasted images synchronize, persist after reload and render in history prev
   await expect(peer.locator('.tiptap-editor img')).toHaveAttribute('width', '233');
   await handle.press('ArrowLeft');
   await expect(peer.locator('.tiptap-editor img')).toHaveAttribute('width', '201');
+  await image.click();
+  await page.getByRole('button', { name: 'Căn giữa', exact: true }).click();
+  await expect(peer.locator('.document-image')).toHaveAttribute('data-align', 'center');
   await page.reload();
   await expect(page.locator('.tiptap-editor img')).toHaveAttribute('width', '201');
+  await expect(page.locator('.document-image')).toHaveAttribute('data-align', 'center');
   await expect(page.locator('.tiptap-editor img[src]')).toHaveAttribute('src', src!);
   await expect(page.locator('.doc-switcher-trigger')).toHaveText('Tài liệu có ảnh');
   await page.getByRole('button', { name: 'Lịch sử phiên bản', exact: true }).click();
@@ -47,7 +51,64 @@ test('pasted images synchronize, persist after reload and render in history prev
   await page.locator('.history-panel [data-version-id]').first().click();
   const preview = page.frameLocator('iframe').locator('img');
   await expect(preview).toHaveAttribute('src', src!);
+  await expect(preview).toHaveAttribute('data-align', 'center');
   await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+});
+
+test('image alignment moves the image and keeps the selection for the next command', async ({ page }) => {
+  await page.goto('/?doc=image-align-' + crypto.randomUUID());
+  await expect(page.locator('.tiptap-editor')).toBeVisible();
+  await pasteImage(page);
+  const image = page.locator('.document-image img');
+  const handle = page.locator('.image-resize');
+  await handle.press('ArrowRight');
+  await expect(image).toHaveAttribute('width', '33');
+  await image.click();
+  const controls = page.getByRole('group', { name: 'Căn lề ảnh' });
+  await expect(controls.getByRole('button')).toHaveCount(3);
+  for (const [name, fraction] of [['Căn giữa', 0.5], ['Căn phải', 1], ['Căn trái', 0]] as const) {
+    const button = controls.getByRole('button', { name });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => image.evaluate((img, fraction) => {
+      const editor = img.closest('.tiptap-editor')!;
+      const bounds = editor.getBoundingClientRect();
+      const style = getComputedStyle(editor);
+      const left = bounds.left + parseFloat(style.paddingLeft);
+      const right = bounds.right - parseFloat(style.paddingRight);
+      const box = img.getBoundingClientRect();
+      return Math.abs(box.left - left - (right - left - box.width) * fraction);
+    }, fraction)).toBeLessThan(1);
+  }
+});
+
+test('mobile image controls resize from the free edge and keep alignment', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/?doc=image-mobile-' + crypto.randomUUID());
+  await expect(page.locator('.tiptap-editor')).toBeVisible();
+  await pasteImage(page);
+  const image = page.locator('.document-image img');
+  const handle = page.locator('.image-resize');
+  await handle.press('ArrowRight');
+  await expect(image).toHaveAttribute('width', '33');
+  for (const [name, align, distance, width] of [
+    ['Căn giữa', 'center', 30, 93],
+    ['Căn phải', 'right', -20, 113],
+  ] as const) {
+    await image.click();
+    await page.getByRole('button', { name: 'Chọn căn lề ảnh' }).click();
+    await page.getByRole('option', { name }).click();
+    await expect(page.locator('.document-image')).toHaveAttribute('data-align', align);
+    const box = (await handle.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + distance, y);
+    await page.mouse.up();
+    await expect(image).toHaveAttribute('width', String(width));
+    await expect(page.locator('.document-image')).toHaveAttribute('data-align', align);
+  }
 });
 
 test('pasting multiple clipboard images keeps each image and supports undo', async ({ page }) => {
