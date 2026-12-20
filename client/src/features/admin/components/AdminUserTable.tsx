@@ -40,14 +40,15 @@ export default function AdminUserTable({
               <td>{user.email}</td>
               <td className="admin-numeric">
                 {user.ownedDocuments > 0 ? (
-                  <button
+                  <Button
+                    variant="unstyled"
                     type="button"
                     className="admin-link-button"
                     onClick={() => onFilterDocuments(user)}
                     title={`Xem tài liệu của ${user.name}`}
                   >
                     {user.ownedDocuments}
-                  </button>
+                  </Button>
                 ) : (
                   user.ownedDocuments
                 )}
