@@ -24,7 +24,7 @@ test.beforeAll(async () => {
   test.setTimeout(180000);
   Y = await import('yjs');
   documentDirectory = await mkdtemp(join(tmpdir(), 'crdt-pwa-documents-'));
-  collaboration = createCollaborationServer({ port: 0, quiet: true, stopOnSignals: false,
+  collaboration = createCollaborationServer({ authentication: false, port: 0, quiet: true, stopOnSignals: false,
     dataDirectory: documentDirectory });
   collaboration.server.configure({ unloadImmediately: false });
   await collaboration.server.listen();
@@ -47,6 +47,7 @@ test.beforeAll(async () => {
   server = createServer(async (request, response) => {
     try {
       const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+      if (pathname === '/api/auth/session') { response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify({ enabled: false, account: null })); return; }
       const relative = pathname === '/' ? '/index.html' : pathname;
       let file: string | undefined;
       for (const directory of [activeBuild, ...builds]) {

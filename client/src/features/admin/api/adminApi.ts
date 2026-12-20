@@ -1,8 +1,18 @@
 import type { Options } from 'ky';
 import { httpClient } from '../../../shared/http/httpClient';
-import type { AdminDocument, AdminDocumentList, DeleteDocumentResult } from '../../../../../shared/documentAdmin';
+import type {
+  AdminDocument,
+  AdminDocumentList,
+  AdminUser,
+  AdminUserList,
+  DeleteDocumentResult,
+  DeleteUserResult,
+  RevokeUserSessionsResult,
+  UpdateAdminUserResult,
+} from '../../../../../shared/documentAdmin';
 
 export interface AdminFilters { q: string; status: 'active' | 'deleted' | 'all'; page: number }
+export interface AdminUserFilters { q: string; page: number }
 
 export class AdminApiError extends Error {
   constructor(readonly status: number, reason?: string) {
@@ -10,6 +20,10 @@ export class AdminApiError extends Error {
       : status === 401 ? 'Khóa quản trị không đúng hoặc đã được thay đổi.'
       : reason === 'delete-confirmation-required' ? 'Mã xác nhận không khớp. Hãy tải lại danh sách và thử lại.'
       : reason === 'admin-storage-not-supported' ? 'Máy chủ chưa hỗ trợ xóa với nơi lưu dữ liệu hiện tại.'
+      : reason === 'user-not-found' ? 'Không tìm thấy người dùng này.'
+      : reason === 'user-has-active-documents' ? 'Người dùng vẫn đang sở hữu tài liệu đang hoạt động. Hãy xóa các tài liệu đó trước.'
+      : reason === 'invalid-name' ? 'Tên hiển thị không hợp lệ (1–80 ký tự).'
+      : reason === 'invalid-password' ? 'Mật khẩu mới không hợp lệ (1–256 ký tự).'
       : 'Không thực hiện được yêu cầu. Hãy kiểm tra kết nối và thử lại.');
   }
 }
@@ -33,4 +47,26 @@ export function listAdminDocuments(key: string, filters: AdminFilters, signal: A
 export function deleteAdminDocument(key: string, document: AdminDocument, confirmation: string, signal: AbortSignal) {
   return request<DeleteDocumentResult>(key, '/api/admin/documents/' + document.storageKey, signal,
     { method: 'DELETE', json: { confirmation } });
+}
+
+export function listAdminUsers(key: string, filters: AdminUserFilters, signal: AbortSignal) {
+  const parameters = new URLSearchParams({ q: filters.q, page: String(filters.page), pageSize: '25' });
+  return request<AdminUserList>(key, '/api/admin/users?' + parameters, signal);
+}
+
+export function updateAdminUser(
+  key: string,
+  user: AdminUser,
+  body: { name?: string; newPassword?: string },
+  signal: AbortSignal,
+) {
+  return request<UpdateAdminUserResult>(key, '/api/admin/users/' + user.id, signal, { method: 'PATCH', json: body });
+}
+
+export function revokeAdminUserSessions(key: string, user: AdminUser, signal: AbortSignal) {
+  return request<RevokeUserSessionsResult>(key, '/api/admin/users/' + user.id + '/revoke-sessions', signal, { method: 'POST' });
+}
+
+export function deleteAdminUser(key: string, user: AdminUser, confirmation: string, signal: AbortSignal) {
+  return request<DeleteUserResult>(key, '/api/admin/users/' + user.id, signal, { method: 'DELETE', json: { confirmation } });
 }

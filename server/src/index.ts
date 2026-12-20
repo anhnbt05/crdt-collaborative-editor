@@ -5,6 +5,7 @@ const { server, metrics } = createServer({
   port: Number(process.env.CRDT_PORT ?? 1234),
   address: process.env.CRDT_ADDRESS ?? '127.0.0.1',
   security: readSecurityEnvironment(),
+  authentication: !(process.env.NODE_ENV === 'testing' && process.env.CRDT_TEST_LEGACY === 'true'),
 });
 
 const metricsTimer = setInterval(() => {

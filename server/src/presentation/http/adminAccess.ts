@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { RequestError } from '../security/requestSecurity';
 
-/** Temporary operator credential boundary; no user accounts or role system yet. */
+/** Operator credential boundary independent of the document access roles. */
 export class AdminAccess {
   private readonly expected: Buffer | null;
   constructor(token?: string) {

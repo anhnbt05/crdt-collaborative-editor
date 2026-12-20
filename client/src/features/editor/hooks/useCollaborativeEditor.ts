@@ -16,6 +16,7 @@ import { DocumentTable } from '../extensions/documentTable';
 import { uploadDocumentImage } from '../infrastructure/uploadImage';
 
 interface CollaborativeEditorOptions {
+  editable?: boolean;
   docId: string;
   ydoc: Y.Doc | null;
   provider: HocuspocusProvider | null;
@@ -27,11 +28,12 @@ interface CollaborativeEditorOptions {
 }
 
 /** Own the Tiptap adapter and presence lifecycle; rendering stays in the workspace. */
-export function useCollaborativeEditor({ docId, ydoc, provider, userName, userColor, restoreGeneration,
+export function useCollaborativeEditor({ docId, editable = true, ydoc, provider, userName, userColor, restoreGeneration,
   onImageError, onImageUploading }: CollaborativeEditorOptions) {
   const editor = useEditor(
     {
       immediatelyRender: false,
+      editable,
       extensions: [
         StarterKit.configure({
           // Tiptap history disabled: Collaboration extension supplies Yjs-based undo/redo.
@@ -74,6 +76,7 @@ export function useCollaborativeEditor({ docId, ydoc, provider, userName, userCo
           role: 'textbox',
           'aria-label': 'Nội dung tài liệu',
           'aria-multiline': 'true',
+          'aria-readonly': editable ? 'false' : 'true',
           'aria-placeholder': 'Bắt đầu viết nội dung của bạn…',
         },
       },

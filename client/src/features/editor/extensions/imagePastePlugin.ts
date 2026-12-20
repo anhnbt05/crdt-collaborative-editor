@@ -64,7 +64,7 @@ export function createImagePastePlugin(imageType: NodeType, options: ImagePasteO
     try {
       const images = [];
       for (const file of files) images.push({ src: await upload(file, controller.signal), alt: file.name });
-      if (!controller.signal.aborted && !view.isDestroyed) insertImages(view, imageType, range, images);
+      if (!controller.signal.aborted && !view.isDestroyed && view.editable) insertImages(view, imageType, range, images);
     } catch (error) {
       if (!controller.signal.aborted) onError(error instanceof Error ? error.message : 'Không dán được ảnh. Hãy thử lại.');
     } finally {
@@ -82,6 +82,7 @@ export function createImagePastePlugin(imageType: NodeType, options: ImagePasteO
     }),
     props: {
       handlePaste(view, event) {
+        if (!view.editable) return false;
         const files = clipboardImages(event);
         if (!files.length) return false;
         event.preventDefault();

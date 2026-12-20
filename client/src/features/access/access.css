@@ -1,0 +1,119 @@
+.access-card {
+  width: min(100%, 540px);
+  margin: 1rem auto;
+  padding: 1.25rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 8px 32px #0001;
+}
+.access-card h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+.access-card h3 {
+  font-size: 0.95rem;
+  margin: 1.2rem 0 0.5rem;
+}
+.access-card form,
+.access-card label {
+  display: grid;
+  gap: 0.45rem;
+}
+.access-card input,
+.access-card select,
+.access-card textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #8888;
+  color: inherit;
+  background: transparent;
+  border-radius: 7px;
+  padding: 0.6rem;
+  font: inherit;
+}
+.access-card button {
+  border: 1px solid #8888;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  padding: 0.6rem 1rem;
+  margin: 0.4rem 0;
+  cursor: pointer;
+  font: inherit;
+}
+.access-card button[type='submit'],
+.access-card form button {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.access-card small {
+  display: block;
+  opacity: 0.75;
+}
+.collaborator-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.6rem 0;
+}
+.collaborator-row select {
+  width: auto;
+  max-width: 50%;
+}
+.access-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: #0006;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+.access-dialog {
+  width: min(100%, 550px);
+  max-height: 90vh;
+  overflow: auto;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-radius: 14px;
+  padding: 0.5rem;
+}
+.access-dialog .access-card {
+  box-shadow: none;
+  border: none;
+  margin: 0;
+}
+.access-close {
+  display: block;
+  margin-left: auto;
+  padding: 0.4rem;
+}
+
+.readonly-document-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+}
+
+.collaborator-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.access-card [role='alert'] {
+  color: var(--status-offline);
+}
+.invitation-result {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
+}
+.invitation-result a {
+  color: var(--accent-text);
+}

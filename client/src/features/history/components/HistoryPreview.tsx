@@ -7,6 +7,7 @@ import HistoryPreviewFrame from './HistoryPreviewFrame';
 import HistoryPreviewModal from './HistoryPreviewModal';
 
 interface HistoryPreviewProps {
+  editable?: boolean;
   entry: HistoryEntry;
   docName: string;
   userId: string;
@@ -18,6 +19,7 @@ interface HistoryPreviewProps {
 }
 
 export default function HistoryPreview({
+  editable = true,
   entry,
   docName,
   userId,
@@ -38,11 +40,11 @@ export default function HistoryPreview({
       {failure.reviewRequired && <HistoryActionButton onClick={onReview}>Xem lại thay đổi</HistoryActionButton>}
     </>
   );
-  const renderRestoreButton = (compact = false) => (
+  const renderRestoreButton = (compact = false) => editable ? (
     <HistoryActionButton onClick={requestRestore} disabled={!canRestore} compact={compact}>
       <RotateCcw size={13} /> {restoring ? 'Đang khôi phục…' : 'Khôi phục phiên bản này'}
     </HistoryActionButton>
-  );
+  ) : null;
 
   return (
     <>
@@ -70,9 +72,9 @@ export default function HistoryPreview({
             <Maximize2 size={13} />
           </Button>
         </div>
-        <HistoryActionButton secondary onClick={onEditMetadata} disabled={restoring}>
+        {editable && <HistoryActionButton secondary onClick={onEditMetadata} disabled={restoring}>
           Đặt tên và ghim
-        </HistoryActionButton>
+        </HistoryActionButton>}
         <div className="history-preview-frame">
           {preview === null ? (
             <p className="history-preview-loading" role={previewError ? 'alert' : undefined}>

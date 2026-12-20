@@ -59,3 +59,15 @@ _Avoid_: Historical snapshot.
 **Quarantined draft**:
 A document copy on a device that is preserved for deliberate backup or recovery and has not been imported automatically into the **Live state**.
 _Avoid_: Abandoned draft, synchronized copy.
+
+**Owner**:
+The account responsible for a document and its sharing permissions.
+
+**Collaborator**:
+An account granted explicit access to a document by its Owner.
+
+**Link access**:
+The document's general access permission. Restricted access requires an explicit grant; Anyone with the link grants the configured role to a holder of the document link.
+
+**Invitation**:
+A single-use secret scoped to one document, recipient email and collaborator role. The recipient accepts the invitation using an account with that email.

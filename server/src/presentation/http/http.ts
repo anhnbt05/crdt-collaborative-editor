@@ -1,3 +1,5 @@
+import type { AccessService } from '../../application/ports/access';
+import { createAccessHttpHandler } from './accessHttp';
 import type { onRequestPayload } from '@hocuspocus/server';
 import type * as Y from 'yjs';
 import { createHistoryHttpHandler } from './historyHttp';
@@ -15,6 +17,8 @@ import type { AdminAccess } from './adminAccess';
 import { createAdminHttpHandler } from './adminHttp';
 
 interface HttpDependencies {
+  access?: AccessService;
+  accessChanged: () => void;
   versions: VersionHistoryService<Y.Doc>;
   security: RequestSecurity;
   metrics: ServerMetrics;
@@ -35,10 +39,13 @@ export function createHttpHandler({
   catalog,
   admin,
   adminAccess,
+  access,
+  accessChanged,
 }: HttpDependencies) {
-  const handleHistory = createHistoryHttpHandler({ versions, catalog, metrics, validateContract });
-  const handleImages = createImageHttpHandler({ images, versions, validateContract });
-  const handleAdmin = createAdminHttpHandler(adminAccess, admin);
+  const handleHistory = createHistoryHttpHandler({ versions, catalog, metrics, validateContract, access });
+  const handleImages = createImageHttpHandler({ images, versions, validateContract, access });
+  const handleAdmin = createAdminHttpHandler(adminAccess, admin, accessChanged);
+  const handleAccess = createAccessHttpHandler(access, accessChanged, name => catalog.requireActive(name));
   return async (data: onRequestPayload) => {
     const { request, response } = data;
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -49,6 +56,7 @@ export function createHttpHandler({
       await catalog.ready();
 
       if (url.pathname === '/healthz' && request.method === 'GET') replyJson(response, { status: 'ok' });
+      await handleAccess(data, url);
       await handleAdmin(data, url);
       await handleHistory(data, url);
 

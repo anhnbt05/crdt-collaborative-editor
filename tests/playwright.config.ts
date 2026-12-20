@@ -25,7 +25,7 @@ export default defineConfig({
     {
       command: 'node node_modules/tsx/dist/cli.mjs src/index.ts',
       cwd: '../server',
-      env: { CRDT_DATA_DIR: dataDirectory, CRDT_PORT: String(serverPort), NODE_ENV: 'testing' },
+      env: { CRDT_DATA_DIR: dataDirectory, CRDT_PORT: String(serverPort), NODE_ENV: 'testing', CRDT_TEST_LEGACY: 'true' },
       url: `http://127.0.0.1:${serverPort}/healthz`,
       timeout: 20000,
       reuseExistingServer: false,

@@ -47,7 +47,7 @@ for (const resume of ['reconnect', 'reload'] as const) {
       await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
       const backup = await downloadBackup(page);
       expect(backup).toContain('Live before restore offline Alice');
-      await bob.locator('.tiptap-editor').press('End');
+      await bob.locator('.tiptap-editor').press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
       await bob.keyboard.insertText(' Bob continues');
       await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
       await page.getByRole('button', { name: 'Mở bản trên máy chủ', exact: true }).focus();

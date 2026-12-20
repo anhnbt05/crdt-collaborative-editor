@@ -76,18 +76,20 @@ export function useSessionParams() {
   );
 
   const switchDoc = useCallback(
-    (nextDoc: string, title?: string) => {
+    (nextDoc: string, title?: string, invitation?: string) => {
       const trimmed = nextDoc.trim();
-      if (trimmed === docName) return;
+      if (trimmed === docName && !invitation) return;
 
       const url = new URL(window.location.href);
       if (trimmed) url.searchParams.set('doc', trimmed);
       else url.searchParams.delete('doc');
       url.searchParams.delete('user');
+      url.hash = invitation ? new URLSearchParams({ invite: invitation }).toString() : '';
       window.history.pushState({}, '', url.toString());
       setDocName(trimmed);
       setDocTitle(title || getDocumentTitle(trimmed));
       setInitialTitle(title);
+      if (invitation) window.dispatchEvent(new Event('syncwrite-access-changed'));
     },
     [docName],
   );
@@ -95,6 +97,7 @@ export function useSessionParams() {
   const buildShareUrl = useCallback(() => {
     const url = new URL(window.location.href);
     url.searchParams.set('doc', docName);
+    url.hash = '';
     url.searchParams.delete('user');
     return url.toString();
   }, [docName]);

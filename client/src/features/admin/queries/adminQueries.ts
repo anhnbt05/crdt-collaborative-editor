@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { listAdminDocuments, type AdminFilters } from '../api/adminApi';
+import { listAdminDocuments, listAdminUsers, type AdminFilters, type AdminUserFilters } from '../api/adminApi';
 
 export interface AdminSession {
   id: string;
@@ -18,6 +18,18 @@ export function adminDocumentsOptions(session: AdminSession | null, filters: Adm
       return listAdminDocuments(session.key, filters, signal);
     },
     enabled: session !== null,
+    gcTime: 0,
+  });
+}
+
+export function adminUsersOptions(session: AdminSession | null, filters: AdminUserFilters, enabled = true) {
+  return queryOptions({
+    queryKey: [...adminKeys.session(session?.id ?? 'locked'), 'users', filters],
+    queryFn: ({ signal }) => {
+      if (!session) throw new Error('admin-locked');
+      return listAdminUsers(session.key, filters, signal);
+    },
+    enabled: session !== null && enabled,
     gcTime: 0,
   });
 }

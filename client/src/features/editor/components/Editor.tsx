@@ -18,6 +18,7 @@ import { useEditorDrawers } from '../hooks/useEditorDrawers';
 import { getEditorFontDefinition } from '../../../shared/document/fonts';
 import type { ApplicationUpdate } from '../../../shared/model/applicationUpdate';
 import { X } from 'lucide-react';
+import Button from '../../../shared/ui/Button';
 import { useDialogFocus } from '../../../shared/hooks/useDialogFocus';
 
 import LoadingStatus from '../../../shared/components/LoadingStatus';
@@ -58,6 +59,9 @@ function HistoryPanelLoading({ isCompact, onClose }: { isCompact: boolean; onClo
 }
 
 interface EditorProps {
+  editable?: boolean;
+  draftScope?: string;
+  includeLegacyDrafts?: boolean;
   userId: string;
   userName: string;
   docName: string;
@@ -70,6 +74,9 @@ interface EditorProps {
 }
 
 export default function Editor({
+  editable = true,
+  draftScope,
+  includeLegacyDrafts,
   userId,
   userName,
   docName,
@@ -80,9 +87,9 @@ export default function Editor({
   appUpdate,
   floatingContent,
 }: EditorProps) {
-  const collaboration = useCollaboration({ docName, userId, userName });
+  const collaboration = useCollaboration({ docName, userId, userName, draftScope, includeLegacyDrafts, editable });
   const { prepareForReload, compatibility, backups } = collaboration;
-  useDocumentTitle(compatibility === 'allowed' ? collaboration.ydoc : null, docName, initialTitle, onTitleChange);
+  useDocumentTitle(compatibility === 'allowed' ? collaboration.ydoc : null, docName, editable ? initialTitle : undefined, onTitleChange);
   const [showBackups, setShowBackups] = useState(false);
   const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -108,6 +115,7 @@ export default function Editor({
       )}
       {compatibility === 'allowed' && collaboration.ydoc && collaboration.provider ? (
         <EditorWorkspace
+          editable={editable}
           userId={userId}
           userName={userName}
           docName={docName}
@@ -128,6 +136,7 @@ export default function Editor({
 }
 
 function EditorWorkspace({
+  editable = true,
   userId,
   userName,
   docName,
@@ -137,7 +146,7 @@ function EditorWorkspace({
   onToggleBackups,
   onRestoreNotice,
   floatingContent,
-}: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'docTitle' | 'floatingContent'> & {
+}: Pick<EditorProps, 'userId' | 'userName' | 'docName' | 'docTitle' | 'floatingContent' | 'editable'> & {
   collaboration: ReturnType<typeof useCollaboration>;
   backupsOpen: boolean;
   onToggleBackups: () => void;
@@ -165,6 +174,7 @@ function EditorWorkspace({
 
   const editor = useCollaborativeEditor({
     docId: docName,
+    editable,
     ydoc,
     provider,
     userName,
@@ -185,7 +195,7 @@ function EditorWorkspace({
   return (
     <div className="editor-shell" style={{ '--editor-font': getEditorFontDefinition(fontId).stack } as CSSProperties}>
       <h1 className="visually-hidden">{docTitle}</h1>
-      <Toolbar
+      {editable && <Toolbar
         editor={editor}
         fontId={fontId}
         onFontChange={setDocumentFont}
@@ -197,7 +207,14 @@ function EditorWorkspace({
         backupCount={collaboration.backups.length}
         backupsOpen={backupsOpen}
         onToggleBackups={onToggleBackups}
-      />
+      />}
+      {!editable && <div className="readonly-document-toolbar">
+        <span>Chỉ xem</span>
+        <Button onClick={() => toggleDrawer('outline')}>Mục lục</Button>
+        <Button onClick={() => toggleDrawer('history')}>Lịch sử phiên bản</Button>
+        <Button onClick={() => editor && downloadMarkdown(editor.getJSON(), docTitle)}>Tải Markdown</Button>
+        {collaboration.backups.length > 0 && <Button onClick={onToggleBackups}>Bản sao lưu ({collaboration.backups.length})</Button>}
+      </div>}
 
       {uploadingImage && (
         <p className="image-paste-notice" role="status">
@@ -229,9 +246,9 @@ function EditorWorkspace({
         <div className="editor-canvas">
           <div className="editor-viewport">
             <article className="editor-paper">
-              <TableInsertLayer editor={editor}>
+              <TableInsertLayer editor={editable ? editor : null}>
                 <EditorContent editor={editor} />
-                {editor?.isEmpty && editor.state.doc.childCount === 1 && editor.state.doc.firstChild?.isTextblock && (
+                {editable && editor?.isEmpty && editor.state.doc.childCount === 1 && editor.state.doc.firstChild?.isTextblock && (
                   <div className="editor-empty-hint" aria-hidden="true">
                     <p>Bắt đầu viết nội dung của bạn…</p>
                     <span>Dùng H1 hoặc H2 để tạo mục lục cho tài liệu.</span>
@@ -247,6 +264,7 @@ function EditorWorkspace({
         {historyOpen && (
           <Suspense fallback={<HistoryPanelLoading isCompact={isCompact} onClose={() => closeDrawer('history')} />}>
             <HistoryPanel
+              editable={editable}
               docName={docName}
               userId={userId}
               ydoc={ydoc}

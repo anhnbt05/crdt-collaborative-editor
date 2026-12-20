@@ -1,3 +1,4 @@
+import { accessRequest, useAccessSession } from '../access/session';
 import PanelActionButton from '../ui/PanelActionButton';
 import Button from '../ui/Button';
 import { useId, useRef, useState, type FormEvent } from 'react';
@@ -7,26 +8,38 @@ import { parseDocumentInput } from '../utils/documentName';
 interface DocumentActionsProps {
   docName: string;
   initialMode: 'create' | 'open';
-  onOpen: (id: string, title?: string) => void;
+  onOpen: (id: string, title?: string, invitation?: string) => void;
 }
 
 export default function DocumentActions({ docName, initialMode, onOpen }: DocumentActionsProps) {
+  const { session } = useAccessSession();
   const [mode, setMode] = useState(initialMode);
   const [title, setTitle] = useState('');
   const [reference, setReference] = useState(docName);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const creating = mode === 'create';
   const value = creating ? title : reference;
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!value.trim()) return;
+    if (!value.trim() || submitting) return;
+    setSubmitting(true);
     try {
-      const id = creating ? crypto.randomUUID() : parseDocumentInput(reference, window.location.origin);
-      onOpen(id, creating ? title.trim() : undefined);
+      const id = creating
+        ? session.enabled
+          ? (await accessRequest<{ docName: string }>('documents', {})).docName
+          : crypto.randomUUID()
+        : parseDocumentInput(reference, window.location.origin);
+      const invitation = !creating && /^(https?:|\?doc=)/i.test(reference.trim())
+        ? new URLSearchParams(new URL(reference, window.location.origin).hash.slice(1)).get('invite') ?? undefined
+        : undefined;
+      onOpen(id, creating ? title.trim() : undefined, invitation);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không mở được tài liệu. Hãy thử lại.');
+      setError(creating ? 'Không tạo được tài liệu. Hãy kiểm tra phiên đăng nhập và kết nối.' : cause instanceof Error ? cause.message : 'Không mở được tài liệu. Hãy thử lại.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -55,20 +68,21 @@ export default function DocumentActions({ docName, initialMode, onOpen }: Docume
         <p id={id + '-help'}>
           {creating
             ? 'Tài liệu mới có liên kết riêng, kể cả khi trùng tên.'
-            : 'Dán liên kết cộng tác hoặc nhập mã đầy đủ. Tài liệu cũ có thể mở bằng tên. Mã chưa tồn tại sẽ mở một tài liệu trống.'}
+            : session.enabled ? 'Dán liên kết cộng tác hoặc nhập mã đầy đủ. Bạn cần quyền truy cập tài liệu.' : 'Dán liên kết cộng tác hoặc nhập mã đầy đủ. Tài liệu cũ có thể mở bằng tên. Mã chưa tồn tại sẽ mở một tài liệu trống.'}
         </p>
         {error && (
           <p className="document-action-error" role="alert">
             {error}
           </p>
         )}
-        <Button variant="unstyled" type="submit" className="inline-edit-submit" disabled={!value.trim()}>
+        <Button variant="unstyled" type="submit" className="inline-edit-submit" disabled={!value.trim() || submitting}>
           {creating ? <Plus size={16} aria-hidden="true" /> : <ArrowRight size={16} aria-hidden="true" />}
           {creating ? 'Tạo tài liệu' : 'Mở tài liệu'}
         </Button>
       </form>
       <PanelActionButton
         className="document-create-btn"
+        disabled={submitting}
         onClick={() => {
           setMode(creating ? 'open' : 'create');
           setError('');

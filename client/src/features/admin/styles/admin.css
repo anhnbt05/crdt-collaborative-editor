@@ -63,6 +63,13 @@
 .admin-dialog p { margin: 12px 0; }
 .admin-confirmation-id { display: block; overflow-wrap: anywhere; padding: 12px 0; }
 .admin-dialog-actions { justify-content: flex-end; margin-top: 20px; }
+.admin-tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 12px; }
+.admin-tab { display: inline-flex; align-items: center; gap: 8px; min-height: var(--control-height); padding: 6px 14px; border: 1px solid var(--border-subtle); border-radius: 4px; background: var(--bg-paper); color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.admin-tab:hover { background: var(--bg-hover); color: var(--text-primary); }
+.admin-tab.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.admin-row-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.admin-link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.admin-dialog-form { display: flex; flex-direction: column; gap: 12px; }
 .admin-shell :focus-visible, .admin-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 700px) {
   .admin-header { gap: 12px; padding: 12px 16px; }

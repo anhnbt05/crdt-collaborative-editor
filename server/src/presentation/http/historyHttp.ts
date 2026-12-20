@@ -1,3 +1,4 @@
+import type { AccessService } from '../../application/ports/access';
 import type { onRequestPayload } from '@hocuspocus/server';
 import type * as Y from 'yjs';
 import { CompatibilityError, readContract, type CollaborationContract } from '../../../../shared/compatibility';
@@ -11,6 +12,7 @@ import { historyComparisonStatus, historyMetadataStatus } from './historyErrorSt
 import { replyJson, requireHttpMethod } from './httpResponse';
 
 interface HistoryHttpDependencies {
+  access?: AccessService;
   versions: VersionHistoryService<Y.Doc>;
   catalog: DocumentAvailability;
   metrics: ServerMetrics;
@@ -26,14 +28,15 @@ const routes: Record<string, string> = {
   '/api/history/restore': 'POST',
 };
 
-export function createHistoryHttpHandler({ versions, catalog, metrics, validateContract }: HistoryHttpDependencies) {
+export function createHistoryHttpHandler({ versions, catalog, metrics, validateContract, access }: HistoryHttpDependencies) {
   function requireActiveDocument(name: string) {
     requireDocumentName(name);
     catalog.requireActive(name);
   }
 
-  async function readHistory({ response, instance }: onRequestPayload, url: URL) {
+  async function readHistory({ request, response, instance }: onRequestPayload, url: URL) {
     const historyDoc = url.searchParams.get('doc') ?? 'default-doc';
+    access?.require(historyDoc, access.token(request.headers.cookie));
     requireActiveDocument(historyDoc);
     if (url.pathname === '/api/history') {
       replyJson(response, await versions.list(historyDoc, instance.documents.get(historyDoc)));
@@ -74,6 +77,7 @@ export function createHistoryHttpHandler({ versions, catalog, metrics, validateC
       if (typeof body.docName !== 'string' || !body.docName || typeof body.id !== 'string' || !body.id) {
         throw new HistoryMetadataError('invalid-metadata');
       }
+      access?.require(body.docName, access.token(request.headers.cookie), 'edit');
       requireActiveDocument(body.docName);
       result = await versions.updateMetadata(body.docName, body.id, body);
     } catch (error) {
@@ -89,9 +93,10 @@ export function createHistoryHttpHandler({ versions, catalog, metrics, validateC
   async function restore({ request, response, instance }: onRequestPayload) {
     const body = await readJsonBody(request);
     const docName = typeof body.docName === 'string' ? body.docName : '';
+    access?.require(docName, access.token(request.headers.cookie), 'edit');
     requireActiveDocument(docName);
     const id = typeof body.id === 'string' ? body.id : '';
-    const userId = typeof body.userId === 'string' && body.userId.length <= 100 ? body.userId : '';
+    const userId = access ? access.account(access.token(request.headers.cookie))?.id ?? '' : typeof body.userId === 'string' && body.userId.length <= 100 ? body.userId : '';
     let bytes: number | undefined;
     try {
       const contract = readContract(body.contract);
@@ -101,6 +106,7 @@ export function createHistoryHttpHandler({ versions, catalog, metrics, validateC
       const direct = await instance.openDirectConnection(docName);
       let failed = false;
       try {
+        access?.require(docName, access.token(request.headers.cookie), 'edit');
         bytes = await versions.restore(docName, id, direct.document!, userId, contract, body.precondition);
       } catch (error) {
         failed = true;
@@ -113,6 +119,7 @@ export function createHistoryHttpHandler({ versions, catalog, metrics, validateC
         }
       }
     } catch (error) {
+      if (error instanceof RequestError) throw error;
       if (error instanceof DocumentDeletedError) throw error;
       if (error instanceof RestoreConflict)
         replyJson(response, { ok: false, applied: false, error: error.reason }, 409);

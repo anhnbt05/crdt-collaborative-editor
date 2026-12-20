@@ -38,7 +38,7 @@ async function temporaryDirectory() {
 
 async function start(options: CreateServerOptions = {}) {
   const directory = options.dataDirectory || await temporaryDirectory();
-  const runtime = createServer({ port: 0, quiet: true, stopOnSignals: false, adminToken: token, ...options, dataDirectory: directory });
+  const runtime = createServer({ authentication: false, port: 0, quiet: true, stopOnSignals: false, adminToken: token, ...options, dataDirectory: directory });
   await runtime.server.listen();
   cleanup.push(() => runtime.server.destroy());
   return { ...runtime, directory };
@@ -282,4 +282,64 @@ it('waits for an in-flight save and prevents a later debounced save from recreat
   expect(await versions.save(id, document)).toBe(0);
   expect(await persistence.load(id)).toBeUndefined();
   expect(await readFile(join(directory, 'history', documentStorageKey(id), 'index.json')).catch(() => null)).toBeNull();
+});
+
+it('shows document owners and supports admin user management', async () => {
+  const runtime = await start({ authentication: true });
+  const base = runtime.server.httpURL;
+  const registerResponse = await fetch(base + '/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'owner@example.com', name: 'Chủ Sở Hữu', password: 'secret-password-123' }),
+  });
+  expect(registerResponse.status).toBe(200);
+  const cookie = registerResponse.headers.get('set-cookie')?.split(';')[0] ?? '';
+  const { account } = await registerResponse.json() as { account: { id: string; email: string; name: string } };
+
+  const createResponse = await fetch(base + '/api/documents', {
+    method: 'POST',
+    headers: { Cookie: cookie },
+  });
+  expect(createResponse.status).toBe(201);
+  const { docName } = await createResponse.json() as { docName: string };
+  await runtime.catalog.register(docName, new Y.Doc());
+
+  const documents = await list(base, '?q=' + encodeURIComponent('owner@example.com'));
+  expect(documents.totalMatches).toBe(1);
+  expect(documents.documents[0].owner).toEqual(account);
+
+  const usersList = await (await fetch(base + '/api/admin/users', { headers: authorization })).json() as {
+    totalUsers: number;
+    activeSessionUsers: number;
+    users: Array<{ id: string; email: string; name: string; ownedDocuments: number; activeSessions: number }>;
+  };
+  expect(usersList).toMatchObject({ totalUsers: 1, activeSessionUsers: 1 });
+  expect(usersList.users[0]).toMatchObject({ id: account.id, email: 'owner@example.com', ownedDocuments: 1, activeSessions: 1 });
+
+  const patchResponse = await fetch(base + '/api/admin/users/' + account.id, {
+    method: 'PATCH',
+    headers: { ...authorization, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Tên Mới', newPassword: 'new-password-456' }),
+  });
+  expect(patchResponse.status).toBe(200);
+  expect(await patchResponse.json()).toMatchObject({ user: { id: account.id, name: 'Tên Mới', activeSessions: 0 } });
+
+  const sessionAfterReset = await (await fetch(base + '/api/auth/session', { headers: { Cookie: cookie } })).json();
+  expect(sessionAfterReset).toEqual({ enabled: true, account: null });
+
+  const blockedDelete = await fetch(base + '/api/admin/users/' + account.id, {
+    method: 'DELETE',
+    headers: { ...authorization, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirmation: 'owner@example.com' }),
+  });
+  expect(blockedDelete.status).toBe(409);
+
+  expect((await remove(base, docName)).status).toBe(200);
+  const deletedUser = await fetch(base + '/api/admin/users/' + account.id, {
+    method: 'DELETE',
+    headers: { ...authorization, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirmation: 'owner@example.com' }),
+  });
+  expect(deletedUser.status).toBe(200);
+  expect(await deletedUser.json()).toEqual({ deleted: true });
 });

@@ -1,7 +1,10 @@
 export type DocumentAdminErrorReason =
   | 'invalid-storage-key'
+  | 'invalid-user-id'
   | 'invalid-admin-query'
   | 'document-not-found'
+  | 'user-not-found'
+  | 'user-has-active-documents'
   | 'delete-confirmation-required'
   | 'admin-storage-not-supported';
 

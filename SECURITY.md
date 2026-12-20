@@ -1,6 +1,6 @@
 # Security policy
 
-SyncWrite v0.1.0 is being prepared as an **anonymous, sample-data collaboration sandbox**. It is not suitable for private or sensitive documents. No stable production support window or response-time SLA is promised yet; fixes are developed against the default branch.
+SyncWrite v0.1.0 is being prepared as an **sample-data collaboration sandbox**. It is not suitable for private or sensitive documents. No stable production support window or response-time SLA is promised yet; fixes are developed against the default branch.
 
 ## Report a vulnerability
 
@@ -10,14 +10,14 @@ Include the affected commit/build, environment, minimal sample-data reproduction
 
 ## Trust model
 
-- A room identifier is a collaboration locator, not proof of ownership. Everyone with the identifier has the same read/edit/history/restore capability. Names and `userId` values are client controlled.
-- There is no user login, document ACL, user-role assignment or end-to-end encryption. The optional operator inventory/deletion API requires a separate backend admin key; a document identifier never grants this operator capability. An Origin allowlist limits browser cross-site attacks; non-browser callers can forge Origin. Do not treat the allowlist as identity verification.
+- Documents default to Restricted access with an Owner, explicit collaborator grants and optional link access. The server validates session cookies for account identity and checks permissions on REST and WebSocket operations. See [authentication and RBAC](docs/authentication.md).
+- The optional operator inventory/deletion API requires a separate backend admin key. Origin validation reduces cross-site browser attacks. Account identity comes from authenticated sessions.
 - HTTPS protects traffic in transit to the proxy. The server and anyone with host/disk access can read persisted documents and history. IndexedDB can be read by scripts executing on the same origin and by the device's user.
 - Server restore checkpoints and generations protect against accidental concurrent/stale restores. They do not authorize the caller.
 
 ## Controls included
 
-Production requires an explicit demo acknowledgment and exact HTTPS origins. HTTP and WebSocket boundaries validate origins, document-name length, JSON type/size and request/connection/message limits. Demo mode hides metrics and caps room admission, including persisted rooms. JSON/API responses use `no-store`, `nosniff` and `noindex`. Oversized WebSocket frames are rejected before protocol decoding.
+Production requires exact HTTPS origins. HTTP and WebSocket boundaries validate origins, document-name length, JSON type/size and request/connection/message limits. Demo mode hides metrics and caps room admission, including persisted rooms. JSON/API responses use `no-store`, `nosniff` and `noindex`. Oversized WebSocket frames are rejected before protocol decoding.
 
 Nginx adds TLS, security headers/CSP, per-IP rate and connection limits, private backend routing, no-referrer policy and logs without query strings. The systemd unit runs without root with read-only application files, restricted writable paths and a memory ceiling. Preview HTML stays in a sandbox with scripts disabled and an additional CSP. Existing serializers escape unsupported/untrusted document content.
 
@@ -29,7 +29,7 @@ Operator administration is disabled without `CRDT_ADMIN_TOKEN`. Configured keys 
 
 Per-message limits do not cap accumulated CRDT document size or lifetime disk growth. Repeated edits, metadata traffic and retained snapshots can consume resources; room reservations are released only through operator deletion, with no automatic expiry. Monitor memory, disk, HTTP 429/5xx, restart frequency and certificate expiry. Public hostile traffic can still exhaust a sandbox. Keep a network allowlist or access gateway in front of it until the operator has reviewed these limits, monitoring and backup behavior. No public deployment has been verified in this checkout.
 
-Before hosting private documents, implement authenticated sessions and document-level authorization for both WebSocket admission/messages and **every** REST history/preview/comparison/metadata/restore operation. Add tests for cross-document and privilege-boundary attacks. Define retention, deletion, abuse handling, account recovery and encryption requirements.
+Authentication and role enforcement cover WebSocket admission/messages and document REST routes, including direct history and image requests. Before hosting sensitive documents, define retention, deletion, abuse handling, account recovery and encryption requirements. The access store is single-process and email invitations use user-delivered secret links.
 
 Do not log document content, user-provided URLs, authentication headers or environment values. Never store API keys in Vite variables. Keep data and backup directories outside the web root; treat backups as sensitive even for a demo. A successful secret/dependency scan is a point-in-time result, not proof of absence of vulnerabilities.
 

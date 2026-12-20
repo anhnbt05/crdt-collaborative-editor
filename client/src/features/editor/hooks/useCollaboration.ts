@@ -12,6 +12,9 @@ interface UseCollaborationOptions {
   userId: string;
   userName: string;
   userColor?: string;
+  draftScope?: string;
+  includeLegacyDrafts?: boolean;
+  editable?: boolean;
 }
 
 const COLORS = [
@@ -38,7 +41,7 @@ function hashCode(str: string): number {
 }
 
 /** React subscribes to a session; protocol and persistence details live in the browser adapter. */
-export function useCollaboration({ docName, userId, userName, userColor }: UseCollaborationOptions) {
+export function useCollaboration({ docName, userId, userName, userColor, draftScope, includeLegacyDrafts, editable = true }: UseCollaborationOptions) {
   const sessionRef = useRef<CollaborationSession | null>(null);
   const freshRequested = useRef(false);
   const [attempt, setAttempt] = useState(0);
@@ -54,6 +57,9 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
     setSnapshot(initialCollaborationSnapshot());
     const session = createCollaborationSession({
       docName,
+      draftScope,
+      includeLegacyDrafts,
+      editable,
       userId,
       fresh,
       getUser: () => latestUser.current,
@@ -68,7 +74,7 @@ export function useCollaboration({ docName, userId, userName, userColor }: UseCo
       session.destroy();
       sessionRef.current = null;
     };
-  }, [docName, userId, attempt]);
+  }, [docName, userId, draftScope, includeLegacyDrafts, editable, attempt]);
 
   useEffect(() => {
     sessionRef.current?.updateUser({ name: userName, color });

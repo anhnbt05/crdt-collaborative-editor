@@ -29,6 +29,7 @@ export async function startBenchmarkServer(
     env: {
       ...process.env,
       NODE_ENV: 'testing',
+      CRDT_TEST_LEGACY: 'true',
       ...options.environment,
       CRDT_PORT: '0',
       CRDT_ADDRESS: '127.0.0.1',

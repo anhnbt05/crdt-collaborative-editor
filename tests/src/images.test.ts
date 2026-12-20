@@ -19,7 +19,7 @@ afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await c
 it('uploads bounded raster images, serves original bytes after restart and checks document contracts and restore generations', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'syncwrite-images-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
-  const runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+  const runtime = createServer({ authentication: false, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
   await runtime.server.listen();
   const document = new Y.Doc();
   const provider = new HocuspocusProvider({ url: runtime.server.webSocketURL, name: 'image-doc', document,

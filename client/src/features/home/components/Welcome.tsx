@@ -2,7 +2,7 @@ import { History, HardDrive, Users } from 'lucide-react';
 import DocumentActions from '../../../shared/components/DocumentActions';
 import { useConnectionStatus } from '../../editor/hooks/useConnectionStatus';
 
-export default function Welcome({ onOpen }: { onOpen: (id: string, title?: string) => void }) {
+export default function Welcome({ onOpen }: { onOpen: (id: string, title?: string, invitation?: string) => void }) {
   const isOnline = useConnectionStatus();
   return (
     <div className="welcome">
