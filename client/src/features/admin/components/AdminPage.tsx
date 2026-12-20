@@ -86,22 +86,24 @@ export default function AdminPage() {
         ) : (
           <>
             <nav className="admin-tabs" aria-label="Danh mục quản trị">
-              <button
+              <Button
+                variant="unstyled"
                 type="button"
                 className={`admin-tab ${activeTab === 'documents' ? 'is-active' : ''}`}
                 onClick={() => setActiveTab('documents')}
               >
                 <FileText size={16} aria-hidden="true" />
                 <span>Tài liệu</span>
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="unstyled"
                 type="button"
                 className={`admin-tab ${activeTab === 'users' ? 'is-active' : ''}`}
                 onClick={() => setActiveTab('users')}
               >
                 <Users size={16} aria-hidden="true" />
                 <span>Người dùng</span>
-              </button>
+              </Button>
             </nav>
 
             {activeTab === 'documents' ? (

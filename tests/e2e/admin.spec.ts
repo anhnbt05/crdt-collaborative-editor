@@ -109,7 +109,7 @@ test('admin inventory requires a key, distinguishes duplicate names, confirms de
   const admin = await context.newPage();
   await admin.setViewportSize({ width: 1280, height: 800 });
   await admin.goto('/admin');
-  await expect(admin).toHaveTitle('Quản trị tài liệu - SyncWrite');
+  await expect(admin).toHaveTitle('Quản trị hệ thống - SyncWrite');
   await expect(admin.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
   await expect(admin.getByRole('table')).toHaveCount(0);
   await admin.getByLabel('Khóa quản trị', { exact: true }).fill('wrong-key');
