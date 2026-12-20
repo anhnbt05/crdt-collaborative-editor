@@ -1,3 +1,4 @@
+import type { AccessService } from '../../application/ports/access';
 import type { onRequestPayload } from '@hocuspocus/server';
 import {
   readContractParameters,
@@ -12,6 +13,7 @@ import { readRequestBody, RequestError, requireDocumentName } from '../security/
 import type { VersionHistoryService } from '../../application/services/versionHistory';
 
 interface ImageHttpDependencies {
+  access?: AccessService;
   images: ImageStore;
   versions: Pick<VersionHistoryService<unknown>, 'ready' | 'requireGeneration' | 'isRestoring'>;
   validateContract: (contract: CollaborationContract | null, docId: string) => void;
@@ -25,16 +27,18 @@ const IMAGE_ERROR_STATUS = {
 } as const;
 
 /** Runs behind the shared HTTP Origin/rate guards; storage stays independent of transport. */
-export function createImageHttpHandler({ images, versions, validateContract }: ImageHttpDependencies) {
+export function createImageHttpHandler({ images, versions, validateContract, access }: ImageHttpDependencies) {
   return async ({ request, response, instance }: onRequestPayload, url: URL): Promise<void> => {
     try {
       if (url.pathname.startsWith('/api/images/')) {
         requireHttpMethod(request, response, 'GET');
+        if (access && !access.roleForKey(url.pathname.split('/')[3], access.token(request.headers.cookie))) throw new RequestError(403, 'access-denied');
         const image = await images.load(url.pathname);
+        if (access && !access.roleForKey(url.pathname.split('/')[3], access.token(request.headers.cookie))) throw new RequestError(403, 'access-denied');
         response.writeHead(200, {
           'Content-Type': image.contentType,
           'Content-Length': image.bytes.length,
-          'Cache-Control': 'private, max-age=31536000, immutable',
+          'Cache-Control': access ? 'no-store' : 'private, max-age=31536000, immutable',
           'Content-Security-Policy': "default-src 'none'",
         });
         response.end(image.bytes);
@@ -46,6 +50,7 @@ export function createImageHttpHandler({ images, versions, validateContract }: I
         const docId = url.searchParams.get('doc') || '';
         requireDocumentName(docId);
         const validateUpload = async () => {
+          access?.require(docId, access.token(request.headers.cookie), 'edit');
           const document = instance.documents.get(docId);
           if (!document || document.isLoading || versions.isRestoring(docId))
             throw new RequestError(409, 'open-document-required');

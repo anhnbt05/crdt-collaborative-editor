@@ -1,3 +1,5 @@
+import { FileAccessService } from '../infrastructure/security/fileAccess';
+import { canEdit } from '../../../shared/access';
 import { randomUUID } from 'node:crypto';
 import { DemoDocumentCapacity } from '../infrastructure/collaboration/demoDocumentCapacity';
 import type { ServerMetrics } from '../application/ports/serverMetrics';
@@ -5,6 +7,8 @@ import { yjsHistoryDocuments } from '../infrastructure/collaboration/yjsHistoryD
 import { HocuspocusSessions } from '../infrastructure/collaboration/hocuspocusSessions';
 import {
   Hocuspocus,
+  IncomingMessage,
+  MessageType,
   onChangePayload,
   onConnectPayload,
   onDisconnectPayload,
@@ -79,6 +83,8 @@ export interface CreateServerOptions {
   dataDirectory?: string;
   security?: SecurityOptions;
   adminToken?: string;
+  /** Explicitly isolated legacy protocol fixtures. */
+  authentication?: boolean;
 }
 
 /** Create a Hocuspocus instance with transport-level counters attached to every WebSocket. */
@@ -88,6 +94,11 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
   const adminAccess = new AdminAccess(options.adminToken ?? process.env.CRDT_ADMIN_TOKEN);
   const dataDirectory = resolve(options.dataDirectory ?? process.env.CRDT_DATA_DIR ?? 'data');
   const catalog = new DocumentCatalog(dataDirectory);
+  const access = options.authentication === false ? undefined : new FileAccessService(dataDirectory);
+  const authorizeConnection = (name: string, token: string) => {
+    try { return access?.require(name, token); }
+    catch { throw { code: 4403, reason: 'access-denied' }; }
+  };
   const capacity = security.publicDemo
     ? new DemoDocumentCapacity(dataDirectory, security.maxDocuments, catalog.deletedKeys())
     : undefined;
@@ -112,7 +123,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         .get(name)
         ?.getConnections()
         .forEach((connection) => {
-          connection.readOnly = phase !== 'finish';
+          connection.readOnly = phase !== 'finish' || !!(access && !canEdit(access.roleForKey(documentStorageKey(name), connection.context.accessToken) ?? 'viewer'));
           if (phase === 'commit') connection.close(new RestoreGenerationError('document-restored'));
         });
     },
@@ -129,6 +140,36 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     } catch (error) {
       if (!(error instanceof DocumentDeletedError)) throw error;
     }
+  };
+  const validateConnection = async (data: onConnectPayload) => {
+    await catalog.ready();
+    catalog.requireActive(data.documentName);
+    try {
+      requireDocumentName(data.documentName);
+    } catch {
+      throw { code: 1008, reason: 'invalid-document-name' };
+    }
+    if (!server.documents.has(data.documentName) && server.documents.size >= security.maxDocuments) {
+      throw { code: 1013, reason: 'document-limit' };
+    }
+    const accessToken = access?.token(data.request.headers.cookie) ?? '';
+    authorizeConnection(data.documentName, accessToken);
+    const contract = readContractParameters(data.requestParameters);
+    validateContract(contract, data.documentName);
+    await capacity?.reserve(data.documentName);
+    const currentGeneration = await versions.generation(data.documentName);
+    const parameter = data.requestParameters.get('restoreGeneration');
+    const restoreGeneration =
+      parameter === 'new'
+        ? currentGeneration
+        : parameter !== null && /^(0|[1-9]\d*)$/.test(parameter) && Number.isSafeInteger(Number(parameter))
+          ? Number(parameter)
+          : -1;
+    versions.requireGeneration(data.documentName, restoreGeneration);
+    const role = authorizeConnection(data.documentName, accessToken);
+    if (role) data.connection.readOnly = !canEdit(role);
+    const userId = access ? access.account(accessToken)?.id : data.requestParameters.get('userId');
+    return { userId: userId && userId.length <= 100 ? userId : undefined, contract, restoreGeneration, accessToken, accessRole: role };
   };
   const server = new Hocuspocus({
     port: options.port ?? 1234,
@@ -149,38 +190,33 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       }
     },
 
+    // Authentication frames can arrive before the asynchronous onConnect hook finishes.
+    // Secure sessions must pass the authentication hook before Hocuspocus loads a room.
     async onConnect(data: onConnectPayload) {
-      await catalog.ready();
-      catalog.requireActive(data.documentName);
-      try {
-        requireDocumentName(data.documentName);
-      } catch {
-        throw { code: 1008, reason: 'invalid-document-name' };
+      if (access) {
+        authorizeConnection(data.documentName, access.token(data.request.headers.cookie));
+        return;
       }
-      if (!server.documents.has(data.documentName) && server.documents.size >= security.maxDocuments) {
-        throw { code: 1013, reason: 'document-limit' };
-      }
-      const contract = readContractParameters(data.requestParameters);
-      validateContract(contract, data.documentName);
-      await capacity?.reserve(data.documentName);
-      const currentGeneration = await versions.generation(data.documentName);
-      const parameter = data.requestParameters.get('restoreGeneration');
-      const restoreGeneration =
-        parameter === 'new'
-          ? currentGeneration
-          : parameter !== null && /^(0|[1-9]\d*)$/.test(parameter) && Number.isSafeInteger(Number(parameter))
-            ? Number(parameter)
-            : -1;
-      versions.requireGeneration(data.documentName, restoreGeneration);
-      const userId = data.requestParameters.get('userId');
-      return { userId: userId && userId.length <= 100 ? userId : undefined, contract, restoreGeneration };
+      return validateConnection(data);
     },
+    ...(access ? { onAuthenticate: validateConnection } : {}),
 
-    async beforeHandleMessage({ context, documentName, socketId, update }) {
+    async beforeHandleMessage({ context, documentName, socketId, update, connection }) {
       security.checkMessage(socketId, update);
+      if (access) {
+        const message = new IncomingMessage(update);
+        message.readVarString();
+        if (message.readVarUint() === MessageType.BroadcastStateless) throw { code: 1008, reason: 'stateless-broadcast-denied' };
+      }
       await versions.ready(documentName);
       validateContract(context.contract, documentName);
       versions.requireGeneration(documentName, context.restoreGeneration);
+      const role = authorizeConnection(documentName, context.accessToken);
+      if (access && (role !== context.accessRole || access.account(context.accessToken)?.id !== context.userId)) {
+        connection.readOnly = true;
+        throw { code: 4403, reason: 'access-changed' };
+      }
+      if (role) connection.readOnly = !canEdit(role) || versions.isRestoring(documentName);
     },
 
     async connected({ connectionInstance: connection, documentName, context }) {
@@ -191,10 +227,20 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       connection.send = (message: Uint8Array) => {
         if (versions.isRestoring(documentName)) return;
         try {
+          const role = authorizeConnection(documentName, context.accessToken);
+          if (access && (role !== context.accessRole || access.account(context.accessToken)?.id !== context.userId)) {
+            connection.readOnly = true;
+            connection.close({ code: 4403, reason: 'access-changed' });
+            return;
+          }
           validateContract(context.contract, documentName);
           versions.requireGeneration(documentName, context.restoreGeneration);
         } catch (error) {
           connection.readOnly = true;
+          if (access && !access.roleForKey(documentStorageKey(documentName), context.accessToken)) {
+            connection.close({ code: 4403, reason: 'access-denied' });
+            return;
+          }
           connection.close(
             error instanceof CompatibilityError ||
               error instanceof RestoreGenerationError ||
@@ -283,7 +329,11 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     catalog,
     sessions: new HocuspocusSessions(server),
     versions,
-    purge: purger ? (key) => purger.purge(key) : null,
+    access,
+    purge: purger ? async (key) => {
+      await purger.purge(key);
+      access?.retire(key);
+    } : null,
     releaseCapacity: async (key) => {
       await capacity?.releaseStorageKey(key);
     },
@@ -297,6 +347,18 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     catalog,
     admin,
     adminAccess,
+    access,
+    accessChanged: () => {
+      for (const [name, document] of server.documents) {
+        for (const connection of document.getConnections()) {
+          const role = access?.roleForKey(documentStorageKey(name), connection.context.accessToken);
+          if (!role || role !== connection.context.accessRole || access?.account(connection.context.accessToken)?.id !== connection.context.userId) {
+            connection.readOnly = true;
+            connection.close({ code: 4403, reason: 'access-changed' });
+          }
+        }
+      }
+    },
   });
   return { server, metrics, contracts, catalog };
 }

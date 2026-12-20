@@ -1,13 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 
-export class RequestError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly reason: string,
-  ) {
-    super(reason);
-  }
-}
+import { RequestError } from '../../domain/requestError';
+export { RequestError };
 
 export interface SecurityOptions {
   allowedOrigins?: string[];
@@ -60,10 +54,10 @@ export function readSecurityEnvironment(env: NodeJS.ProcessEnv = process.env): S
   const publicDemo = env.CRDT_PUBLIC_DEMO === 'true';
   if (
     env.NODE_ENV === 'production' &&
-    (!publicDemo || allowedOrigins.length === 0 || allowedOrigins.some((origin) => !origin.startsWith('https://')))
+    (allowedOrigins.length === 0 || allowedOrigins.some((origin) => !origin.startsWith('https://')))
   ) {
     throw new Error(
-      'Production requires CRDT_PUBLIC_DEMO=true and explicit HTTPS CRDT_ALLOWED_ORIGINS. Private documents require authentication before deployment.',
+      'Production requires explicit HTTPS CRDT_ALLOWED_ORIGINS.',
     );
   }
   return { allowedOrigins, publicDemo };
@@ -76,6 +70,7 @@ export class RequestSecurity {
   readonly publicDemo: boolean;
   private readonly origins: Set<string>;
   private readonly requests: WindowLimiter;
+  private readonly authAttempts = new WindowLimiter(20);
   private readonly upgrades: WindowLimiter;
   private readonly messages: WindowLimiter;
 
@@ -116,6 +111,8 @@ export class RequestSecurity {
     if ((request.url?.length ?? 0) > 4096) throw new RequestError(414, 'url-too-long');
     this.checkOrigin(request, false);
     if (request.headers['sec-fetch-site'] === 'cross-site') throw new RequestError(403, 'cross-site-request');
+    if (/^\/api\/auth\/(?:register|login|account)(?:\?|$)/.test(request.url ?? '') && !this.authAttempts.allow(request.socket.remoteAddress ?? 'unknown'))
+      throw new RequestError(429, 'authentication-rate-exceeded');
     if (!this.requests.allow(request.socket.remoteAddress ?? 'unknown'))
       throw new RequestError(429, 'request-rate-exceeded');
   }
