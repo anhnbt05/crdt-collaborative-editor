@@ -51,3 +51,18 @@ test('refresh keeps a manually collapsed time group closed', async ({ history, p
   await expect(refresh).toBeEnabled();
   await expect(group).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('reopening a snapshot fetches a fresh restore precondition after live edits', async ({ history, page }) => {
+  const name = crypto.randomUUID();
+  await history.seed(page, name);
+  const panel = await history.showOriginal(page);
+  await panel.getByRole('button', { name: 'Đóng lịch sử', exact: true }).click();
+  await page.locator('.tiptap-editor').fill('Changed while history was closed');
+  await expect.poll(async () => (await history.versions(name)).length).toBe(3);
+  await history.showOriginal(page);
+  await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
+  const response = page.waitForResponse('**/api/history/restore');
+  await page.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
+  expect((await response).ok()).toBe(true);
+  await expect(page.locator('.tiptap-editor')).toHaveText('Original');
+});

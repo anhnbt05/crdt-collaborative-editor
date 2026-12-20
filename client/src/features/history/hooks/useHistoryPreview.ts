@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { HistoryApiError, previewHistory, restoreHistory } from '../api/historyApi';
+import { useRef, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { historyPreviewOptions } from '../queries/historyQueries';
+import { HistoryApiError, restoreHistory } from '../api/historyApi';
 
 type PreviewMode = 'inline' | 'expanded' | 'confirming';
-type Preview = Awaited<ReturnType<typeof previewHistory>>;
 
 interface PreviewOptions {
   docName: string;
@@ -13,26 +14,15 @@ interface PreviewOptions {
 }
 
 export function useHistoryPreview({ docName, id, userId, onRestored, onRestoreNotice }: PreviewOptions) {
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
+  const query = useQuery(historyPreviewOptions(docName, id));
+  const preview = query.isFetching ? null : query.data ?? null;
+  const mutation = useMutation({
+    mutationFn: (precondition: string) => restoreHistory(docName, id, userId, precondition),
+  });
+  const inFlight = useRef(false);
+  const restoring = mutation.isPending;
   const [mode, setMode] = useState<PreviewMode>('inline');
-  const [restoring, setRestoring] = useState(false);
   const [failure, setFailure] = useState<{ message: string; reviewRequired: boolean } | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    previewHistory(docName, id, signal)
-      .then((result) => {
-        if (!signal.aborted) setPreview(result);
-      })
-      .catch((cause) => {
-        if (!signal.aborted) {
-          setPreviewError(cause instanceof Error ? cause.message : 'Không tải được bản xem trước');
-        }
-      });
-    return () => controller.abort();
-  }, [docName, id]);
 
   const canRestore = preview?.id === id && !restoring && !failure?.reviewRequired;
 
@@ -43,10 +33,10 @@ export function useHistoryPreview({ docName, id, userId, onRestored, onRestoreNo
   }
 
   async function confirmRestore() {
-    if (!canRestore || mode !== 'confirming') return;
-    setRestoring(true);
+    if (!canRestore || mode !== 'confirming' || inFlight.current) return;
+    inFlight.current = true;
     try {
-      await restoreHistory(docName, id, userId, preview.precondition);
+      await mutation.mutateAsync(preview.precondition);
       onRestored(id);
     } catch (cause) {
       if (cause instanceof HistoryApiError && cause.applied) onRestoreNotice(cause.message);
@@ -56,13 +46,13 @@ export function useHistoryPreview({ docName, id, userId, onRestored, onRestoreNo
       });
       setMode((current) => (current === 'confirming' ? 'expanded' : current));
     } finally {
-      setRestoring(false);
+      inFlight.current = false;
     }
   }
 
   return {
     preview,
-    previewError,
+    previewError: query.error?.message ?? null,
     mode,
     expand: () => setMode('expanded'),
     close: () => setMode('inline'),

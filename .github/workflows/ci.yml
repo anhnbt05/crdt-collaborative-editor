@@ -54,7 +54,6 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - run: pnpm audit --audit-level low
       - run: pnpm notices
-      - run: git diff --exit-code -- client/public/third-party-notices.txt
       - run: pnpm build
       - run: pnpm --filter tests exec tsc --noEmit
       - run: node --test tests/deployment/*.test.mjs

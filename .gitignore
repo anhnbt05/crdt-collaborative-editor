@@ -50,3 +50,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+
+# Generated from the frozen production dependency graph by Vite.
+client/public/third-party-notices.txt

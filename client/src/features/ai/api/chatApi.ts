@@ -1,14 +1,16 @@
+import type { Options } from 'ky';
+import { httpClient } from '../../../shared/http/httpClient';
 import { EventStreamParser } from './eventStream';
 import type { AiSession, Conversation, StreamEvent } from '../model/chat';
 
 const BASE = '/ai-api/v1';
 
-async function request(path: string, init: RequestInit = {}): Promise<Response> {
+async function request(path: string, init: Options = {}): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(BASE + path, {
-      ...init, credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json', 'X-SyncWrite-AI': '1', ...init.headers },
+    response = await httpClient(BASE + path, {
+      ...init,
+      headers: { 'X-SyncWrite-AI': '1', ...init.headers },
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
@@ -42,7 +44,7 @@ export async function streamMessage(
   image?: string,
 ): Promise<void> {
   const response = await request(`/conversations/${encodeURIComponent(id)}/messages`, {
-    method: 'POST', body: JSON.stringify({ content, image }), signal,
+    method: 'POST', json: { content, image }, signal, timeout: false,
   });
   if (!response.body || !response.headers.get('Content-Type')?.includes('text/event-stream')) throw new Error('stream_failed');
   const reader = response.body.getReader();

@@ -45,7 +45,7 @@ Install Chromium with `pnpm --filter tests exec playwright install chromium`. On
 
 For version history changes, see the [restore regression checks](docs/restore-safety.md#regression-checks).
 
-Dependency updates must include the lockfile and regenerated `pnpm notices` output. Review any missing license text and pinned security overrides. Re-run PWA tests after build-tool changes.
+Dependency updates must include the lockfile and pass `pnpm deps:check`. Run `pnpm notices` to inspect licenses. Vite regenerates the ignored notices artifact before serving or building. Review any missing license text and pinned security overrides. Re-run PWA tests after build-tool changes.
 
 Dependabot's `npm` ecosystem includes this pnpm workspace; keep `pnpm-lock.yaml` as its only package-manager lockfile. Minor/patch Actions updates are grouped, while Node major upgrades require a coordinated runtime review. See [the maintainer guide](docs/maintainer-guide.md) for bot review, PR templates and release/image tags.
 

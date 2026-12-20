@@ -1,11 +1,10 @@
-import { execFileSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 
-// Run through pnpm so the pinned package manager is used on Windows and Linux.
-if (!process.env.npm_execpath) throw new Error('Run pnpm notices');
+// Corepack selects the packageManager version from the workspace manifest.
 const licenses = JSON.parse(
-  execFileSync(process.execPath, [process.env.npm_execpath, 'licenses', 'list', '--prod', '--json'], {
+  execSync('pnpm licenses list --prod --json', {
     encoding: 'utf8',
     maxBuffer: 8 * 1024 * 1024,
   }),
