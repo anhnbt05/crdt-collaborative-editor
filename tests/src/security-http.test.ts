@@ -18,7 +18,7 @@ afterEach(async () => {
 async function start(security: SecurityOptions = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'syncwrite-security-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
-  const runtime = createServer({
+  const runtime = createServer({ authentication: false,
     port: 0,
     dataDirectory: directory,
     quiet: true,

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import { openLocalDraft } from '../../client/src/features/editor/infrastructure/localDraft';
+import { draftRegistryName, findDraftBackups, openLocalDraft } from '../../client/src/features/editor/infrastructure/localDraft';
 import { draftContent, encodeDraftBackup } from '../../client/src/features/editor/infrastructure/draftBackup';
 import { toMarkdown } from '../../client/src/shared/utils/markdown';
 import { persistBeforeReload } from '../../client/src/features/editor/infrastructure/persistBeforeReload';
@@ -143,4 +143,33 @@ describe('local drafts across app contracts', () => {
       await draft.close();
     }
   });
+});
+
+
+it('isolates account and read-only replicas while preserving earlier drafts for explicit recovery', async () => {
+  const name = `legacy-access-${crypto.randomUUID()}`;
+  const original = await openLocalDraft(name, CURRENT_CONTRACT);
+  await original.bindGeneration(0);
+  original.document.getText('content').insert(0, 'anonymous offline edit');
+  await original.verify();
+  await persistBeforeReload(original.document, original.persistence);
+  await original.close();
+  const owner = await openLocalDraft(draftRegistryName(name, 'owner:edit'), CURRENT_CONTRACT);
+  try {
+    expect(owner.document.getText('content').toString()).toBe('');
+    const prior = await findDraftBackups(name, true);
+    expect(toMarkdown(await draftContent(prior[0]))).toBe('anonymous offline edit\n');
+    await owner.bindGeneration(0);
+    owner.document.getText('content').insert(0, 'owner-only offline edit');
+    await persistBeforeReload(owner.document, owner.persistence);
+    const viewer = await openLocalDraft(draftRegistryName(name, 'owner:read'), CURRENT_CONTRACT);
+    const other = await openLocalDraft(draftRegistryName(name, 'other:edit'), CURRENT_CONTRACT);
+    try {
+      expect(viewer.document.getText('content').toString()).toBe('');
+      expect(other.document.getText('content').toString()).toBe('');
+      expect(await findDraftBackups(draftRegistryName(name, 'other:read'))).toEqual([]);
+      const previousEdit = await findDraftBackups(draftRegistryName(name, 'owner:edit'));
+      expect(toMarkdown(await draftContent(previousEdit[0]))).toBe('owner-only offline edit\n');
+    } finally { await viewer.close(); await other.close(); }
+  } finally { await owner.close(); }
 });

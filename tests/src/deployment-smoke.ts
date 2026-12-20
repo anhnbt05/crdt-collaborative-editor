@@ -101,6 +101,20 @@ try {
   const productionHttp = runtime.url.replace('ws:', 'http:');
   assert.equal((await fetch(`${productionHttp}/healthz`)).status, 200);
   assert.equal((await fetch(`${productionHttp}/api/metrics`)).status, 404);
+  const registration = await fetch(`${productionHttp}/api/auth/register`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'deployment@example.com', name: 'Deployment smoke', password: 'deployment-smoke-password' }),
+  });
+  assert.equal(registration.status, 200);
+  const cookie = registration.headers.get('set-cookie')!;
+  assert.match(cookie, /; Secure/);
+  const headers = { Cookie: cookie.split(';')[0] };
+  const created = await fetch(`${productionHttp}/api/documents`, { method: 'POST', headers });
+  assert.equal(created.status, 201);
+  const { docName } = await created.json() as { docName: string };
+  assert.equal((await fetch(`${productionHttp}/api/history?doc=${docName}`)).status, 403);
+  assert.equal((await fetch(`${productionHttp}/api/history?doc=${docName}`, { headers })).status, 200);
+
   console.log(
     'Standalone server bundle passed HTTP, two-client sync, restart, history restore and production startup checks.',
   );

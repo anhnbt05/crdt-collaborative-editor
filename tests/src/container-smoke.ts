@@ -24,15 +24,17 @@ assert.equal(manifest.development, false);
 assert.equal(new URL(manifest.siteUrl).protocol, 'https:');
 if (process.env.APP_BUILD_ID) assert.equal(manifest.buildId, process.env.APP_BUILD_ID);
 
+let cookie = '';
+let documentId = '';
 class OriginWebSocket extends WebSocket {
-  constructor(url: string) { super(url, { origin: manifest.siteUrl }); }
+  constructor(url: string) { super(url, { origin: manifest.siteUrl, headers: { Cookie: cookie } }); }
 }
 let origin: string;
 const request = async (path: string, headers?: Record<string, string>) => {
   const controller = new AbortController();
   // A referenced timer also keeps Node's standalone smoke process alive during a pending connection.
   const timer = setTimeout(() => controller.abort(), 5000);
-  try { return await fetch(`${origin}${path}`, { headers, signal: controller.signal }); }
+  try { return await fetch(`${origin}${path}`, { headers: { Cookie: cookie, ...headers }, signal: controller.signal }); }
   finally { clearTimeout(timer); }
 };
 const waitForHealth = async () => {
@@ -50,7 +52,7 @@ const connect = async () => {
     parameters: { ...contractParameters(CURRENT_CONTRACT), restoreGeneration: 'new' },
   });
   sockets.push(socket);
-  const provider = new HocuspocusProvider({ websocketProvider: socket, name: 'container-smoke', document,
+  const provider = new HocuspocusProvider({ websocketProvider: socket, name: documentId, document, token: 'cookie-session',
     broadcast: false, preserveConnection: false, quiet: true });
   providers.push(provider);
   await waitForSynced(provider, 20_000);
@@ -82,12 +84,21 @@ try {
     'Container Node major must match .nvmrc; review runtime upgrades together.');
   assert.equal((await request('/api/metrics')).status, 404);
   assert.equal((await request('/api/history', { Origin: 'https://untrusted.invalid' })).status, 403);
+  const registration = await fetch(`${origin}/api/auth/register`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'smoke@example.com', name: 'Smoke test', password: 'container-smoke-password' }),
+  });
+  assert.equal(registration.status, 200);
+  cookie = registration.headers.get('set-cookie')!.split(';')[0];
+  const created = await fetch(`${origin}/api/documents`, { method: 'POST', headers: { Cookie: cookie } });
+  assert.equal(created.status, 201);
+  documentId = (await created.json()).docName;
   const first = await connect(), second = await connect();
   seedRichDocument(first, [{ text: 'Container persistence and convergence', marks: { bold: true } }]);
   const expected = normalizedRichDocument(first);
   await waitForDocsConverged([first, second], expected);
   const deadline = Date.now() + 20_000;
-  while ((await (await request('/api/history?doc=container-smoke')).json()).length === 0) {
+  while ((await (await request(`/api/history?doc=${documentId}`)).json()).length === 0) {
     assert.ok(Date.now() < deadline, 'Container history was not persisted');
     await new Promise(resolve => setTimeout(resolve, 250));
   }
@@ -98,7 +109,7 @@ try {
   origin = `http://127.0.0.1:${restarted.NetworkSettings.Ports['1234/tcp'][0].HostPort}`;
   await waitForHealth();
   assert.equal(normalizedRichDocument(await connect()), expected);
-  assert.ok((await (await request('/api/history?doc=container-smoke')).json()).length > 0);
+  assert.ok((await (await request(`/api/history?doc=${documentId}`)).json()).length > 0);
   console.log('Container passed: supported Node major, non-root/read-only/capability/memory/loopback controls, production Origin guards, two-client convergence, persistent history and restart.');
 } finally {
   await disconnect();

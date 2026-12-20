@@ -10,7 +10,7 @@ let runtime: ServerRuntime;
 let directory: string;
 test.beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'syncwrite-browser-admin-'));
-  runtime = createServer({ port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory, adminToken: token });
+  runtime = createServer({ authentication: false, port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory, adminToken: token });
   await runtime.server.listen();
 });
 test.afterAll(async () => {

@@ -79,8 +79,17 @@ test('competing restores share one precondition and online clients follow the si
   await openDocument(page, name, 'Alice');
   await openDocument(bob, name, 'Bob');
   await page.locator('.tiptap-editor').fill('Original');
-  await expect.poll(async () => (await history.versions(name)).length).toBe(1);
-  const { id } = (await history.versions(name))[0];
+  // Initial presence and empty-editor updates may persist before the first text edit.
+  let id = '';
+  await expect.poll(async () => {
+    for (const version of await history.versions(name)) {
+      if ((await history.preview(name, version.id)).html.includes('Original')) {
+        id = version.id;
+        return true;
+      }
+    }
+    return false;
+  }).toBe(true);
   await expect(page.locator('.sync-badge')).toContainText('Đã đồng bộ');
   await expect(bob.locator('.sync-badge')).toContainText('Đã đồng bộ');
   const selected = await history.preview(name, id);

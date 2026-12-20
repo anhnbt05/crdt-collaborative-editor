@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 for (const format of [
-  { label: 'In đậm', tag: 'strong', shortcut: 'Control+b' },
-  { label: 'In nghiêng', tag: 'em', shortcut: 'Control+i' },
+  { label: 'In đậm', tag: 'strong', shortcut: 'ControlOrMeta+b' },
+  { label: 'In nghiêng', tag: 'em', shortcut: 'ControlOrMeta+i' },
 ]) {
   for (const keyboard of [false, true]) {
     test(`${format.label} remains selected while a peer types (${keyboard ? 'keyboard' : 'toolbar'})`, async ({ page, context }) => {

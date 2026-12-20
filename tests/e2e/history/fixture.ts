@@ -82,7 +82,7 @@ function historyFixture(runtime: ServerRuntime, directory: string) {
 export const test = base.extend<{ history: ReturnType<typeof historyFixture> }>({
   history: async ({}, use) => {
     const directory = await mkdtemp(join(tmpdir(), 'syncwrite-history-'));
-    const runtime = createServer({ port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
+    const runtime = createServer({ authentication: false, port: 0, dataDirectory: directory, quiet: true, stopOnSignals: false });
     try {
       runtime.server.configure({ debounce: 20, maxDebounce: 50, unloadImmediately: false });
       await runtime.server.listen();
