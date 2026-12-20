@@ -101,3 +101,15 @@ Vite emits hashed assets. Nginx retains shared immutable assets across releases 
 The homepage has static title/description/social metadata and fallback explanatory content. A verified build-time `SITE_URL` adds the canonical URL and homepage-only sitemap. Document and participant query URLs receive `noindex` from the proxy, document views also update the browser robots meta, and social metadata never includes document content. These are crawler instructions, not access controls.
 
 React has a separate runtime chunk. The homepage entry imports the editor lazily and does not preload Tiptap, ProseMirror or collaboration code. The PWA still caches the full application in the background for offline editing; reduced critical-page JavaScript does not mean a smaller complete offline download. Production browser tests verify initial resource loading, metadata through document/home navigation, and service-worker updates with these boundaries.
+
+## HTTP and server state
+
+`shared/http/httpClient.ts` creates the ky client. Requests use same-origin credentials, no browser cache, a 15-second response timeout and zero automatic retries. Feature API adapters own error translation because restore responses can report that a write was already applied even when the status is an error. Chat streaming disables the response-header timeout and keeps its AbortSignal, SSE decoder and end-of-stream checks.
+
+`shared/query/queryClient.ts` configures TanStack Query. Queries share simultaneous reads and consume its AbortSignal. Mutations have no retries. Offline calls fail immediately through the feature's error UI instead of waiting to replay after reconnect. Query data is held in memory.
+
+Feature-level `queries/` files define keys and read functions. History lists poll while observed and reconcile metadata versions during refresh. A preview is discarded when its last observer closes and fetches again when reopened. Its precondition stays fixed during confirmation. Comparisons retain their original content while a separate revision query detects live changes. Successful restores invalidate the document's history queries.
+
+Admin keys stay in the hook's in-memory session. Query keys contain a random session ID and filters. Locking aborts requests and removes that session's queries. A late deletion result cannot repopulate a newly unlocked session.
+
+The query cache stores HTTP results only. Yjs, Hocuspocus and IndexedDB retain ownership of the live document and offline drafts. Views consume feature hooks and reuse the existing presentation components.

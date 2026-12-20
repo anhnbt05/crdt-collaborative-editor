@@ -3,12 +3,18 @@ import { replaceConversation, restoreConversation } from '../../client/src/featu
 
 const key = 'syncwrite:ai:conversation';
 const storage = new Map<string, string>();
+const BrowserRequest = Request;
 const fetchMock = vi.fn<typeof fetch>();
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json' },
 });
 
 beforeEach(() => {
+  vi.stubGlobal('Request', class extends BrowserRequest {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === 'string' ? new URL(input, 'http://localhost') : input, init);
+    }
+  });
   storage.clear();
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
@@ -27,7 +33,7 @@ it('restores the server conversation and stores only its ID', async () => {
   fetchMock.mockResolvedValueOnce(json(conversation));
   expect(await restoreConversation(new AbortController().signal)).toEqual(conversation);
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(fetchMock.mock.calls[0][0]).toBe('/ai-api/v1/conversations/existing');
+  expect((fetchMock.mock.calls[0][0] as Request).url).toBe('http://localhost/ai-api/v1/conversations/existing');
   expect([...storage.values()]).toEqual(['existing']);
 });
 
@@ -39,7 +45,7 @@ it('forgets expired history even when creating its replacement fails, then recov
   expect(storage.has(key)).toBe(false);
   fetchMock.mockResolvedValueOnce(json({ id: 'new', messages: [] }));
   expect((await restoreConversation(new AbortController().signal)).id).toBe('new');
-  expect(fetchMock.mock.calls[2][0]).toBe('/ai-api/v1/conversations');
+  expect((fetchMock.mock.calls[2][0] as Request).url).toBe('http://localhost/ai-api/v1/conversations');
 });
 
 it('does not treat permission failures as missing conversations', async () => {

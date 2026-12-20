@@ -82,7 +82,7 @@ it('shared code stays independent and client controllers do not import views', (
   for (const path of sourceFiles(client)) {
     for (const module of imports(path).filter((name) => name.startsWith('.'))) {
       const target = resolve(dirname(path), module);
-      const controller = /[/\\](hooks|api|model|infrastructure)[/\\]/.test(relative(client, path));
+      const controller = /[/\\](hooks|api|queries|model|infrastructure)[/\\]/.test(relative(client, path));
       if (inside(shared, path) && inside(client, target) && !inside(shared, target))
         failures.push(`${relative(root, path)}: shared imports ${module}`);
       if (inside(ui, path) && !inside(ui, target))
@@ -128,4 +128,22 @@ it('the React collaboration hook delegates protocol, transport and draft ownersh
   expect(modules).not.toContain('yjs');
   expect(modules).not.toContain('@hocuspocus/provider');
   expect(modules.some((module) => /localDraft|persistBeforeReload/.test(module))).toBe(false);
+});
+
+
+it('browser HTTP requests go through the shared client', () => {
+  const failures: string[] = [];
+  const adapter = resolve(client, 'shared/http/httpClient.ts');
+  for (const path of sourceFiles(client)) {
+    if (path === adapter) continue;
+    const source = parse(path);
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && ['fetch', 'window.fetch', 'globalThis.fetch'].includes(node.expression.getText(source))) {
+        failures.push(relative(root, path));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  expect(failures).toEqual([]);
 });

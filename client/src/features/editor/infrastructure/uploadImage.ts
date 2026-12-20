@@ -1,3 +1,4 @@
+import { httpClient } from '../../../shared/http/httpClient';
 import { contractParameters } from '../../../../../shared/compatibility';
 import { isDocumentImageSource } from '../../../../../shared/images';
 
@@ -6,7 +7,7 @@ export async function uploadDocumentImage(docId: string, generation: number | un
   const parameters = new URLSearchParams({ doc: docId, ...contractParameters(__COLLABORATION_CONTRACT__), restoreGeneration: String(generation) });
   let response: Response;
   try {
-    response = await fetch('/api/images?' + parameters, { method: 'POST', headers: { 'Content-Type': file.type }, body: file, signal });
+    response = await httpClient('/api/images?' + parameters, { method: 'POST', headers: { 'Content-Type': file.type }, body: file, signal });
   } catch (error) {
     if (signal.aborted) throw error;
     throw new Error('Không tải được ảnh lên máy chủ. Hãy kiểm tra kết nối và dán lại.');

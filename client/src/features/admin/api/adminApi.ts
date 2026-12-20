@@ -1,3 +1,5 @@
+import type { Options } from 'ky';
+import { httpClient } from '../../../shared/http/httpClient';
 import type { AdminDocument, AdminDocumentList, DeleteDocumentResult } from '../../../../../shared/documentAdmin';
 
 export interface AdminFilters { q: string; status: 'active' | 'deleted' | 'all'; page: number }
@@ -12,11 +14,11 @@ export class AdminApiError extends Error {
   }
 }
 
-async function request<T>(key: string, path: string, signal: AbortSignal, init?: RequestInit): Promise<T> {
+async function request<T>(key: string, path: string, signal: AbortSignal, init?: Options): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { ...init, signal, cache: 'no-store',
-      headers: { Authorization: `Bearer ${key}`, ...(init?.body ? { 'Content-Type': 'application/json' } : {}) } });
+    response = await httpClient(path, { ...init, signal,
+      headers: { Authorization: `Bearer ${key}` } });
   } catch (error) { if (signal.aborted) throw error; throw new AdminApiError(0); }
   const result = await response.json().catch(() => { throw new AdminApiError(response.ok ? 502 : response.status); }) as T & { error?: string };
   if (!response.ok) throw new AdminApiError(response.status, result.error);
@@ -30,5 +32,5 @@ export function listAdminDocuments(key: string, filters: AdminFilters, signal: A
 
 export function deleteAdminDocument(key: string, document: AdminDocument, confirmation: string, signal: AbortSignal) {
   return request<DeleteDocumentResult>(key, '/api/admin/documents/' + document.storageKey, signal,
-    { method: 'DELETE', body: JSON.stringify({ confirmation }) });
+    { method: 'DELETE', json: { confirmation } });
 }

@@ -1,3 +1,4 @@
+import { httpClient } from '../../../shared/http/httpClient';
 import type { HistoryComparison } from '../../../../../shared/historyComparison';
 import { MAX_HISTORY_NAME_LENGTH, MAX_PINNED_SNAPSHOTS, type HistoryMetadataUpdate } from '../../../../../shared/historyMetadata';
 import { resolveEditorFontId } from '../../../shared/document/fonts';
@@ -41,13 +42,13 @@ export async function listHistory(
   signal: AbortSignal,
   failureMessage = 'Không tải được lịch sử phiên bản',
 ): Promise<HistoryEntry[]> {
-  const response = await fetch(historyUrl('', docName), { signal });
+  const response = await httpClient(historyUrl('', docName), { signal });
   if (!response.ok) throw new Error(failureMessage);
   return response.json();
 }
 
 export async function previewHistory(docName: string, id: string, signal: AbortSignal) {
-  const response = await fetch(historyUrl('/preview', docName, { id }), { signal });
+  const response = await httpClient(historyUrl('/preview', docName, { id }), { signal });
   if (!response.ok) throw new Error('Không tải được bản xem trước');
   const result = (await response.json()) as { found: boolean; html?: string; fontId?: string; precondition?: string };
   if (!result.found || !result.precondition) throw new Error('Phiên bản này không còn tồn tại');
@@ -55,10 +56,9 @@ export async function previewHistory(docName: string, id: string, signal: AbortS
 }
 
 export async function restoreHistory(docName: string, id: string, userId: string, precondition: string): Promise<void> {
-  const response = await fetch('/api/history/restore', {
+  const response = await httpClient('/api/history/restore', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ docName, id, userId, contract: __COLLABORATION_CONTRACT__, precondition }),
+    json: { docName, id, userId, contract: __COLLABORATION_CONTRACT__, precondition },
   });
   const result = (await response.json()) as { applied?: boolean; error?: string };
   if (!response.ok || !result.applied) {
@@ -79,7 +79,7 @@ export async function compareHistory(
   to: string,
   signal: AbortSignal,
 ): Promise<HistoryComparison> {
-  const response = await fetch(historyUrl('/compare', docName, { from, to }), { signal });
+  const response = await httpClient(historyUrl('/compare', docName, { from, to }), { signal });
   if (!response.ok) {
     if (response.status === 404)
       throw new Error('Phiên bản đã hết hạn hoặc không còn tồn tại. Hãy chọn lại nguồn hoặc thử lại.');
@@ -93,7 +93,7 @@ export async function compareHistory(
 }
 
 export async function historyRevision(docName: string, signal: AbortSignal): Promise<string> {
-  const response = await fetch(historyUrl('/revision', docName), { signal });
+  const response = await httpClient(historyUrl('/revision', docName), { signal });
   if (!response.ok) throw new Error('revision-unavailable');
   const data = (await response.json()) as { revision?: unknown };
   if (typeof data.revision !== 'string') throw new Error('revision-unavailable');
@@ -113,11 +113,10 @@ export async function updateHistoryMetadata(
   patch: HistoryMetadataPatch,
   signal: AbortSignal,
 ): Promise<HistoryMetadataUpdate> {
-  const response = await fetch('/api/history/metadata', {
+  const response = await httpClient('/api/history/metadata', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     signal,
-    body: JSON.stringify({ docName, id, metadataVersion, ...patch }),
+    json: { docName, id, metadataVersion, ...patch },
   });
   const data = (await response.json()) as Partial<HistoryMetadataUpdate> & { applied?: boolean; error?: string };
   if (!response.ok || !data.applied || data.entry === undefined) {

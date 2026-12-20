@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { thirdPartyNotices } from './vite/thirdPartyNotices';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fontAssets } from './vite/fontAssets';
@@ -28,6 +29,7 @@ export default defineConfig(({ command }) => {
     },
     plugins: [
       react(),
+      thirdPartyNotices(),
       fontAssets(),
       siteMetadata(process.env.SITE_URL, release),
       VitePWA({

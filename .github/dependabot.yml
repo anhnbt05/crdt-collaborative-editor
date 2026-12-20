@@ -20,6 +20,16 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: '@hocuspocus/*'
         update-types: ['version-update:semver-major']
+      - dependency-name: vite
+        update-types: ['version-update:semver-major']
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      - dependency-name: vitest
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@tanstack/react-query'
+        update-types: ['version-update:semver-major']
+      - dependency-name: ky
+        update-types: ['version-update:semver-major']
       - dependency-name: react
         update-types: ['version-update:semver-major']
       - dependency-name: react-dom

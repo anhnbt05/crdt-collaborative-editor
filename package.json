@@ -21,15 +21,17 @@
     "test:deployment": "pnpm --filter tests exec tsx src/deployment-smoke.ts",
     "test:container": "pnpm --filter tests exec tsx src/container-smoke.ts",
     "test:benchmark": "pnpm --filter tests test:benchmark",
-    "test:benchmark:scale": "pnpm --filter tests test:benchmark:scale"
+    "test:benchmark:scale": "pnpm --filter tests test:benchmark:scale",
+    "deps:check": "node scripts/check-dependencies.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "typescript": "^5.3.3"
+    "typescript": "^5.3.3",
+    "vite": "6.4.6"
   },
   "pnpm": {
     "overrides": {
-      "vite": "6.4.6",
+      "vite": "$vite",
       "glob": "14.0.6",
       "minimatch": "11.0.11"
     },

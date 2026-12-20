@@ -140,6 +140,6 @@ Application release/build identity is independent of protocol/schema and documen
 
 Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities using [SECURITY.md](SECURITY.md), not public issues. See [CHANGELOG.md](CHANGELOG.md) and the [release/deployment roadmap](docs/oss-roadmap.md) for the actual remaining gates.
 
-SyncWrite is [MIT licensed](LICENSE). Dependencies retain their own licenses, including SIL OFL for bundled fonts. Run `pnpm notices` after dependency updates; distributed builds include [third-party notices](client/public/third-party-notices.txt). See [upstream license provenance](third-party/README.md).
+SyncWrite is [MIT licensed](LICENSE). Dependencies retain their own licenses, including SIL OFL for bundled fonts. Run `pnpm notices` after dependency updates; distributed builds include generated third-party notices at `/third-party-notices.txt`. See [upstream license provenance](third-party/README.md).
 
 Limitations: no authenticated document access, no end-to-end encryption, one backend instance with filesystem persistence, no automatic demo-data expiry, and no detailed formatting diff. Markdown export does not retain paragraph alignment. Browser-local drafts are not an off-device backup.
