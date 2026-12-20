@@ -13,10 +13,11 @@ export default function AdminDocumentTable({ documents, busy, onDelete }: {
   return (
     <div className="admin-table-scroll" role="region" aria-label="Danh sách tài liệu" tabIndex={0}>
       <table className="admin-table">
-        <thead><tr><th scope="col">Tài liệu</th><th scope="col">ID tài liệu</th><th scope="col">Thời gian</th><th scope="col" className="admin-numeric">Người đang mở</th><th scope="col" className="admin-numeric">Nội dung đã lưu</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+        <thead><tr><th scope="col">Tài liệu</th><th scope="col">Người sở hữu</th><th scope="col">ID tài liệu</th><th scope="col">Thời gian</th><th scope="col" className="admin-numeric">Người đang mở</th><th scope="col" className="admin-numeric">Nội dung đã lưu</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
         <tbody>{documents.map((document) => (
           <tr key={document.storageKey} data-document-key={document.storageKey}>
             <td className="admin-document-name">{adminDocumentTitle(document)}</td>
+            <td>{document.owner ? (<><strong>{document.owner.name}</strong><small>{document.owner.email}</small></>) : <small>Không rõ (tài liệu cũ)</small>}</td>
             <td><code>{document.docId || document.storageKey}</code>{!document.docId && <small>Mã lưu trữ của tài liệu cũ</small>}</td>
             <td><small>Tạo: {date(document.createdAt)}</small><small>Cập nhật: {date(document.updatedAt)}</small></td>
             <td className="admin-numeric">{document.connectedUsers}</td>
