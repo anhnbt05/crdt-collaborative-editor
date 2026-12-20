@@ -87,6 +87,42 @@ async function hydrate(database: string) {
   }
 }
 
+/** Scoped keys cannot collide with a pre-authentication document ID. */
+export function draftRegistryName(documentName: string, scope?: string): string {
+  return scope ? `\u0000account:${scope}:${documentName}` : documentName;
+}
+
+/** Older replicas are exported through recovery, never attached to the newly scoped live replica. */
+export async function findDraftBackups(name: string, includeRawLegacy = false): Promise<DraftReference[]> {
+  const registered = await new Promise<DraftReference[]>((resolve, reject) => {
+    const opening = indexedDB.open('crdt-editor-draft-registry', 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore('documents');
+    opening.onerror = () => reject(opening.error);
+    opening.onblocked = () => reject(new Error('Nơi lưu bản nháp đang được sử dụng.'));
+    opening.onsuccess = () => {
+      const db = opening.result;
+      const request = db.transaction('documents', 'readonly').objectStore('documents').get(name);
+      request.onsuccess = () => {
+        try {
+          const stored = request.result as DraftRegistry | undefined;
+          resolve(stored ? [readReference(stored.active), ...stored.archived.map(readReference)] : []);
+        } catch (error) { reject(error); }
+        finally { db.close(); }
+      };
+      request.onerror = () => { db.close(); reject(request.error); };
+    };
+  });
+  if (!includeRawLegacy) return registered;
+  const legacy = await hydrate(name);
+  try {
+    if (Y.encodeStateVector(legacy.document).length > 1) registered.push({ database: name, contract: null });
+  } finally {
+    await legacy.persistence.destroy();
+    legacy.document.destroy();
+  }
+  return registered;
+}
+
 export async function openLocalDraft(name: string, contract: CollaborationContract, fresh = false) {
   const registry = await updateRegistry(name, (current) => {
     if (current && !fresh) {

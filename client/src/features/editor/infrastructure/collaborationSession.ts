@@ -2,7 +2,7 @@ import type { ConnectionStatus, CollaborationProblem } from '../model/collaborat
 import * as Y from 'yjs';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import { persistBeforeReload } from './persistBeforeReload';
-import { openLocalDraft, type LocalDraft, type DraftReference } from './localDraft';
+import { draftRegistryName, findDraftBackups, openLocalDraft, type LocalDraft, type DraftReference } from './localDraft';
 
 import {
   COMPATIBILITY_CLOSE_CODE,
@@ -71,6 +71,9 @@ function collaborationUrl(): string {
 
 interface SessionOptions {
   docName: string;
+  draftScope?: string;
+  includeLegacyDrafts?: boolean;
+  editable?: boolean;
   userId: string;
   fresh: boolean;
   getUser(): UserPresence;
@@ -81,6 +84,9 @@ interface SessionOptions {
 /** One lifetime owns the provider, local replica, restore fence and event subscriptions. */
 export function createCollaborationSession({
   docName,
+  draftScope,
+  includeLegacyDrafts = false,
+  editable = true,
   userId,
   fresh,
   getUser,
@@ -122,7 +128,7 @@ export function createCollaborationSession({
     setIsSynced(false);
     setConnectedUsers([]);
   };
-  void openLocalDraft(docName, __COLLABORATION_CONTRACT__, fresh)
+  void openLocalDraft(draftRegistryName(docName, draftScope), __COLLABORATION_CONTRACT__, fresh)
     .then(async (draft) => {
       if (disposed) {
         await draft.close();
@@ -131,7 +137,18 @@ export function createCollaborationSession({
       activeDraft = draft;
       activeDocument = draft.document;
       setHasPendingLocalChanges(Y.encodeStateVector(draft.document).length > 1);
-      setBackups(draft.backups);
+      const extraBackups: DraftReference[] = [];
+      if (includeLegacyDrafts) {
+        try { extraBackups.push(...await findDraftBackups(docName, true)); }
+        catch { setError('Không đọc được bản nháp cũ trên thiết bị.'); }
+      }
+      if (draftScope && !editable) {
+        try { extraBackups.push(...await findDraftBackups(draftRegistryName(docName, `${userId}:edit`))); }
+        catch { setError('Không đọc được bản nháp chỉnh sửa trước đó.'); }
+      }
+      if (disposed) { await draft.close(); return; }
+      const backups = [...draft.backups, ...extraBackups];
+      setBackups(backups);
       cleanup = () => {
         void draft.close();
       };
@@ -151,7 +168,7 @@ export function createCollaborationSession({
         markDisconnected();
         setCompatibility('blocked');
         setProblem(reason);
-        setBackups([...draft.backups, draft.reference]);
+        setBackups([...backups, draft.reference]);
         quarantineSave = draft
           .quarantine(reason === 'deleted')
           .then(() => persistBeforeReload(ydoc, draft.persistence));
@@ -174,6 +191,7 @@ export function createCollaborationSession({
       const provider = new HocuspocusProvider({
         url: collaborationUrl(),
         name: docName,
+        ...(draftScope ? { token: 'cookie-session' } : {}),
         parameters,
         document: ydoc,
         broadcast: false,
@@ -183,9 +201,20 @@ export function createCollaborationSession({
           if (!blocked) setStatus('connected');
         },
         onDisconnect: markDisconnected,
+        onAuthenticationFailed({ reason }) {
+          markDisconnected();
+          if (reason === 'document-deleted') block('deleted');
+          else if (reason === 'restore-generation-mismatch' || reason === 'document-restored') block('restore');
+          else if (reason === 'incompatible-contract' || reason === 'missing-or-invalid-contract' || reason === 'contract-unavailable' || reason === 'invalid-document-contract') block();
+          else window.dispatchEvent(new Event('syncwrite-access-changed'));
+        },
         onClose({ event }) {
           if (generation === undefined) parameters.restoreGeneration = 'unknown';
           markDisconnected();
+          if (event.code === 4403) {
+            activeProvider?.disconnect();
+            window.dispatchEvent(new Event('syncwrite-access-changed'));
+          }
           if (event.code === COMPATIBILITY_CLOSE_CODE) block();
           if (event.code === DOCUMENT_DELETED_CLOSE_CODE) block('deleted');
           if (event.code === RESTORE_CLOSE_CODE)
@@ -278,7 +307,7 @@ export function createCollaborationSession({
       };
       void provider.connect();
       const profiles = ydoc.getMap<string>('userProfiles');
-      if (profiles.get(userId) !== getUser().name) profiles.set(userId, getUser().name);
+      if (editable && profiles.get(userId) !== getUser().name) profiles.set(userId, getUser().name);
     })
     .catch((cause: unknown) => {
       if (disposed) return;
@@ -307,7 +336,7 @@ export function createCollaborationSession({
       activeProvider?.setAwarenessField('user', user);
       const profiles =
         snapshot.compatibility === 'allowed' ? activeDocument?.getMap<string>('userProfiles') : undefined;
-      if (profiles && profiles.get(userId) !== user.name) profiles.set(userId, user.name);
+      if (editable && profiles && profiles.get(userId) !== user.name) profiles.set(userId, user.name);
     },
     disconnect() {
       setIsSyncPaused(true);

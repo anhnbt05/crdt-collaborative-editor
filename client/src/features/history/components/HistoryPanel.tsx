@@ -12,6 +12,7 @@ import HistoryVersionList from './HistoryVersionList';
 import '../styles/history.css';
 
 interface HistoryPanelProps {
+  editable?: boolean;
   docName: string;
   userId: string;
   ydoc: Y.Doc;
@@ -22,6 +23,7 @@ interface HistoryPanelProps {
 }
 
 export default function HistoryPanel({
+  editable = true,
   docName,
   userId,
   ydoc,
@@ -75,6 +77,7 @@ export default function HistoryPanel({
           {selected && (
             <HistoryPreview
               key={`${docName}:${selected.id}`}
+              editable={editable}
               entry={selected}
               docName={docName}
               userId={userId}

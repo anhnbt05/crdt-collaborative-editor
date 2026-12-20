@@ -34,11 +34,12 @@ export const imageView: NodeViewRenderer = ({ node, getPos, view }) => {
   handle.className = 'image-resize';
   handle.title = 'Kéo hoặc dùng phím trái, phải để đổi kích thước ảnh';
   handle.setAttribute('aria-label', handle.title);
-  dom.append(image, handle);
+  dom.append(image);
+  if (view.editable) dom.append(handle);
 
   const commit = (next: number) => {
     const pos = getPos();
-    if (typeof pos !== 'number' || view.isDestroyed || view.state.doc.nodeAt(pos) !== node) return;
+    if (!view.editable || typeof pos !== 'number' || view.isDestroyed || view.state.doc.nodeAt(pos) !== node) return;
     const { selection, tr } = view.state;
     tr.setNodeMarkup(pos, undefined, { ...node.attrs, width: next });
     if (selection instanceof NodeSelection && selection.from === pos) {
@@ -49,6 +50,7 @@ export const imageView: NodeViewRenderer = ({ node, getPos, view }) => {
   // Preview locally and publish one undoable change when the pointer is released.
   let dragWidth: ((x: number) => number) | null = null;
   handle.onpointerdown = event => {
+    if (!view.editable) return;
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);
     const start = event.clientX;

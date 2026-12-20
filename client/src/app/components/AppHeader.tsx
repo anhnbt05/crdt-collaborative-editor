@@ -12,9 +12,12 @@ interface AppHeaderProps {
   docName: string;
   docTitle: string;
   onRenameUser: (nextName: string) => void;
-  onSwitchDoc: (nextDoc: string, title?: string) => void;
+  onSwitchDoc: (nextDoc: string, title?: string, invitation?: string) => void;
   onGoHome: () => void;
   onCopyShareUrl: () => string;
+  onAccount?: () => void;
+  onShare?: () => void;
+  onComments?: () => void;
   appUpdate: ReturnType<typeof useAppUpdate>;
 }
 
@@ -27,6 +30,7 @@ export default function AppHeader({
   onGoHome,
   onCopyShareUrl,
   appUpdate,
+  onAccount, onShare, onComments,
 }: AppHeaderProps) {
   const {
     open: editingDoc,
@@ -139,8 +143,8 @@ export default function AppHeader({
                   <DocumentActions
                     docName={docName}
                     initialMode="open"
-                    onOpen={(id, title) => {
-                      onSwitchDoc(id, title);
+                    onOpen={(id, title, invitation) => {
+                      onSwitchDoc(id, title, invitation);
                       closeDocEditor();
                     }}
                   />
@@ -201,9 +205,9 @@ export default function AppHeader({
             variant="unstyled"
             ref={userTriggerRef}
             className="user-pill"
-            onClick={openUserEditor}
-            title="Nhấn để đổi tên hiển thị của bạn"
-            aria-label={`Đổi tên hiển thị (hiện tại: ${userName})`}
+            onClick={onAccount ?? openUserEditor}
+            title={onAccount ? "Quản lý tài khoản" : "Nhấn để đổi tên hiển thị của bạn"}
+            aria-label={onAccount ? "Quản lý tài khoản" : `Đổi tên hiển thị (hiện tại: ${userName})`}
           >
             <span className="user-pill-dot" />
             <span className="user-pill-name">{userName}</span>
@@ -219,12 +223,12 @@ export default function AppHeader({
             <Button
               variant="header"
               className={copied ? 'is-active' : ''}
-              onClick={handleCopy}
-              title="Sao chép liên kết cộng tác cho tài liệu này"
-              aria-label={copied ? 'Đã sao chép liên kết' : 'Sao chép liên kết cộng tác'}
+              onClick={onShare ?? handleCopy}
+              title={onShare ? "Chia sẻ tài liệu" : "Sao chép liên kết cộng tác cho tài liệu này"}
+              aria-label={onShare ? 'Chia sẻ tài liệu' : copied ? 'Đã sao chép liên kết' : 'Sao chép liên kết cộng tác'}
             >
               {copied ? <Check size={14} strokeWidth={2} /> : <Link2 size={14} strokeWidth={1.8} />}
-              <span className="header-action-label">{copied ? 'Đã chép' : 'Sao chép liên kết cộng tác'}</span>
+              <span className="header-action-label">{onShare ? 'Chia sẻ' : copied ? 'Đã chép' : 'Sao chép liên kết cộng tác'}</span>
             </Button>
             <span className="visually-hidden" aria-live="polite">
               {copied ? 'Đã sao chép liên kết' : ''}
@@ -245,6 +249,7 @@ export default function AppHeader({
           </div>
         )}
 
+        {onComments && <Button variant="header" onClick={onComments}>Nhận xét</Button>}
         <ThemePicker />
       </div>
     </header>
