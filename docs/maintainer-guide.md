@@ -38,7 +38,9 @@ An external GitHub Action may use npm to build its own code. That upstream tool 
 
 The [Dependabot configuration](../.github/dependabot.yml) checks JavaScript dependencies, GitHub Actions and Docker images weekly. The bot proposes changes and cannot merge them into `main` automatically.
 
-- Tiptap and Hocuspocus have separate update groups so related packages move together.
+- The bot opens up to three routine npm PRs at a time. Tiptap and Hocuspocus each have a dedicated group. Other minor and patch releases share one weekly workspace PR. Security updates stay separate.
+- Schedule Tiptap, Hocuspocus and React major upgrades as migrations. Check Tiptap extensions together, exercise the Hocuspocus server and provider together, and align React, React DOM and both type packages. The [major version filters](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#ignore) apply only to routine version updates.
+- Review the lockfile for unrelated changes. Run `pnpm install --frozen-lockfile` and `pnpm notices` before checking the diff in `client/public/third-party-notices.txt`. Include the reviewed notices in the PR when production packages change.
 - Minor and patch Actions updates are grouped to reduce PR count. Major upgrades receive separate review. Actions remain pinned by commit SHA.
 - Docker continues to track digest updates for Node 22. The bot does not propose automatic Node major upgrades. Container smoke checks require the running Node major to match `.nvmrc`. A runtime upgrade needs coordinated review of `engines`, `.nvmrc`, Dockerfile, CI and compatibility tests.
 - A failed PR does not establish that the dependency upgrade caused the failure. Read the failed job and check whether the PR includes fixes already on `main`. For example, a Node 26 PR failed in an undo test that selected a snapshot by time. PR #22 fixed that test, while Node 26 remained outside the supported runtime scope.
