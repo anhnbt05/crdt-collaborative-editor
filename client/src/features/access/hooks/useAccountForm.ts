@@ -17,13 +17,18 @@ import {
 } from '../api/authApi';
 import { errorMessage } from '../model/presentation';
 import { useAuthAction } from './useAuthAction';
+import {
+  accountFieldErrors,
+  type AccountMode,
+  type AccountField,
+} from '../model/accountValidation';
+import { useFieldValidation } from '../../../shared/hooks/useFieldValidation';
 
-type Mode = 'login' | 'register' | 'verify-sent' | 'verify' | 'forgot' | 'reset';
 export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promise<void>) {
   const { session, setSession } = useAccessSession();
   const authAction = useAuthAction();
   const action = new URLSearchParams(authAction.slice(1));
-  const [mode, setMode] = useState<Mode>(
+  const [mode, setMode] = useState<AccountMode>(
     action.has('verify') ? 'verify' : action.has('reset') ? 'reset' : 'login',
   );
   const [identifier, setIdentifier] = useState('');
@@ -36,6 +41,18 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
     return code ? errorMessage(new AccessError(400, code)) : '';
   });
   const [notice, setNotice] = useState('');
+  const validation = useFieldValidation<AccountField>(
+    accountFieldErrors({
+      mode,
+      signedIn: !!session.account,
+      managed: !!session.features?.managedAuth,
+      identifier,
+      name,
+      password,
+      newPassword,
+    }),
+    `${mode}:${!!session.account}`,
+  );
   useEffect(() => {
     if (authAction)
       setMode(new URLSearchParams(authAction.slice(1)).has('verify') ? 'verify' : 'reset');
@@ -54,8 +71,9 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
     }
   };
   const refresh = async () => setSession(await accessRequest<Session>('auth/session'));
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!validation.validate(event.currentTarget)) return;
     await run(async () => {
       if (mode === 'verify') {
         await verifyEmail(action.get('verify') || '');
@@ -105,19 +123,36 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
   return {
     session,
     mode,
-    setMode: (next: Mode) => {
+    field: validation.field,
+    setMode: (next: AccountMode) => {
       setMode(next);
       setError('');
       setNotice('');
     },
     identifier,
-    setIdentifier,
+    setIdentifier: (value: string) => {
+      setIdentifier(value);
+      validation.touch('identifier');
+      setError('');
+    },
     name,
-    setName,
+    setName: (value: string) => {
+      setName(value);
+      validation.touch('name');
+      setError('');
+    },
     password,
-    setPassword,
+    setPassword: (value: string) => {
+      setPassword(value);
+      validation.touch('password');
+      setError('');
+    },
     newPassword,
-    setNewPassword,
+    setNewPassword: (value: string) => {
+      setNewPassword(value);
+      validation.touch('newPassword');
+      setError('');
+    },
     busy,
     error,
     notice,

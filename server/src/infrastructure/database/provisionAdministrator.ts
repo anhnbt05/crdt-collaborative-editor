@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { hashNewPassword } from '../security/passwordCompatibility';
 import type { Database } from './connection';
 import { account, session, user, workspaces } from './schema';
+import { credentialPolicy, isUsername } from '../../../../shared/credentials';
 
 /** Trusted operator provisioning only. Public authentication never accepts system roles/usernames. */
 export async function provisionAdministrator(
@@ -10,8 +11,11 @@ export async function provisionAdministrator(
   input: { username: string; password: string; resetPassword?: boolean },
 ) {
   const username = input.username.trim().toLowerCase();
-  if (!/^[a-z0-9_.]{3,30}$/.test(username)) throw new Error('invalid-admin-username');
-  if (input.password.length < 8 || input.password.length > 256)
+  if (!isUsername(username)) throw new Error('invalid-admin-username');
+  if (
+    input.password.length < credentialPolicy.password.minLength ||
+    input.password.length > credentialPolicy.password.maxLength
+  )
     throw new Error('invalid-admin-password');
   const password = await hashNewPassword(input.password);
   return db.transaction(async (tx) => {
@@ -31,16 +35,14 @@ export async function provisionAdministrator(
       return { id: existing.id, username, created: false, passwordChanged: false };
     const id = existing?.id ?? randomUUID();
     if (!existing) {
-      await tx
-        .insert(user)
-        .values({
-          id,
-          name: 'Quản trị viên',
-          email: `admin-${id}@accounts.syncwrite.invalid`,
-          emailVerified: true,
-          username,
-          systemRole: 'admin',
-        });
+      await tx.insert(user).values({
+        id,
+        name: 'Quản trị viên',
+        email: `admin-${id}@accounts.syncwrite.invalid`,
+        emailVerified: true,
+        username,
+        systemRole: 'admin',
+      });
       await tx
         .insert(workspaces)
         .values({ id: randomUUID(), ownerId: id, name: 'Workspace quản trị' });

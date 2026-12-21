@@ -9,6 +9,8 @@ import Button from '../../../shared/ui/Button';
 import { usePageMetadata } from '../../../shared/hooks/usePageMetadata';
 import AdminPage from './AdminPage';
 import '../../access/account.css';
+import { credentialHints } from '../../access/model/accountValidation';
+import { credentialPolicy } from '../../../../../shared/credentials';
 import '../styles/admin.css';
 
 export default function AdminRoute() {
@@ -44,22 +46,28 @@ export default function AdminRoute() {
                   {form.error}
                 </p>
               )}
-              <form onSubmit={(event) => void form.submit(event)}>
+              <form noValidate onSubmit={(event) => void form.submit(event)}>
                 <FormField
+                  {...form.field('identifier')}
                   label="Email hoặc username"
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
                   required
-                  maxLength={254}
+                  disabled={form.busy}
+                  maxLength={credentialPolicy.email.maxLength}
+                  hint={credentialHints.identifier}
                   value={form.identifier}
                   onChange={(event) => form.setIdentifier(event.target.value)}
                 />
                 <PasswordField
+                  {...form.field('password')}
                   label="Mật khẩu"
                   autoComplete="current-password"
                   required
-                  maxLength={256}
+                  disabled={form.busy}
+                  maxLength={credentialPolicy.password.maxLength}
+                  hint={credentialHints.password}
                   value={form.password}
                   onChange={(event) => form.setPassword(event.target.value)}
                 />

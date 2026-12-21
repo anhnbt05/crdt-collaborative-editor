@@ -5,6 +5,8 @@ import PasswordField from '../../../shared/ui/PasswordField';
 import googleLogo from '../assets/google-g.png';
 import { useAccountForm } from '../hooks/useAccountForm';
 import AccountSessions from './AccountSessions';
+import { credentialHints } from '../model/accountValidation';
+import { credentialPolicy } from '../../../../../shared/credentials';
 import '../account.css';
 
 export function AccountPanel({
@@ -30,21 +32,23 @@ export function AccountPanel({
   return (
     <section className={`access-card account-card ${signedIn ? 'is-account' : ''}`}>
       <h2>{title}</h2>
-      <p className="account-description">
-        {signedIn
-          ? session.account?.username
-            ? `@${session.account.username}`
-            : session.account?.email
-          : mode === 'verify-sent'
-            ? `Email xác nhận đã được gửi đến ${form.identifier}. Nhấn nút “Xác nhận email” trong thư để tiếp tục.`
-            : mode === 'verify'
-              ? 'Xác nhận địa chỉ email để bắt đầu sử dụng workspace của bạn.'
-              : mode === 'register'
-                ? 'Tạo tài khoản để lưu giữ ý tưởng và bắt đầu cộng tác.'
-                : mode === 'forgot'
-                  ? 'Nhập email của bạn. Chúng mình sẽ gửi liên kết đặt lại mật khẩu.'
-                  : 'Tiếp tục những điều bạn đang viết.'}
-      </p>
+      {(signedIn || mode !== 'login') && (
+        <p className="account-description">
+          {signedIn
+            ? session.account?.username
+              ? `@${session.account.username}`
+              : session.account?.email
+            : mode === 'verify-sent'
+              ? `Email xác nhận đã được gửi đến ${form.identifier}. Nhấn nút “Xác nhận email” trong thư để tiếp tục.`
+              : mode === 'verify'
+                ? 'Xác nhận địa chỉ email để bắt đầu sử dụng workspace của bạn.'
+                : mode === 'register'
+                  ? 'Tạo tài khoản để lưu giữ ý tưởng và bắt đầu cộng tác.'
+                  : mode === 'forgot'
+                    ? 'Nhập email của bạn. Chúng mình sẽ gửi liên kết đặt lại mật khẩu.'
+                    : 'Tiếp tục những điều bạn đang viết.'}
+        </p>
+      )}
       {form.notice && (
         <p className="form-notice" role="status">
           <CheckCircle2 size={16} aria-hidden="true" />
@@ -72,14 +76,17 @@ export function AccountPanel({
           </Button>
         </div>
       ) : (
-        <form onSubmit={(e) => void form.submit(e)}>
+        <form noValidate onSubmit={(e) => void form.submit(e)}>
           {!signedIn && !action && (
             <FormField
+              {...form.field('identifier')}
               label={mode === 'login' ? 'Email hoặc username' : 'Email'}
               type={mode === 'login' ? 'text' : 'email'}
               placeholder={mode === 'login' ? 'Email hoặc username' : 'ban@example.com'}
               required
-              maxLength={254}
+              disabled={busy}
+              maxLength={credentialPolicy.email.maxLength}
+              hint={mode === 'login' ? credentialHints.identifier : undefined}
               autoCapitalize="none"
               spellCheck={false}
               value={form.identifier}
@@ -89,9 +96,11 @@ export function AccountPanel({
           )}
           {(signedIn || mode === 'register') && (
             <FormField
+              {...form.field('name')}
               label="Tên hiển thị"
               required
-              maxLength={80}
+              disabled={busy}
+              maxLength={credentialPolicy.name.maxLength}
               value={form.name}
               autoComplete="name"
               placeholder="Bạn muốn được gọi là gì?"
@@ -102,10 +111,21 @@ export function AccountPanel({
             mode === 'register' ||
             (signedIn && form.newPassword)) && (
             <PasswordField
+              {...form.field('password')}
               label={signedIn ? 'Mật khẩu hiện tại' : 'Mật khẩu'}
               required
-              minLength={session.features?.managedAuth && mode === 'register' ? 8 : undefined}
-              maxLength={256}
+              disabled={busy}
+              minLength={
+                session.features?.managedAuth && mode === 'register'
+                  ? credentialPolicy.password.minLength
+                  : undefined
+              }
+              maxLength={credentialPolicy.password.maxLength}
+              hint={
+                mode === 'register' && session.features?.managedAuth
+                  ? credentialHints.newPassword
+                  : credentialHints.password
+              }
               value={form.password}
               autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
               onChange={(e) => form.setPassword(e.target.value)}
@@ -113,9 +133,14 @@ export function AccountPanel({
           )}
           {(signedIn || mode === 'reset') && (
             <PasswordField
+              {...form.field('newPassword')}
               label={signedIn ? 'Mật khẩu mới (tùy chọn)' : 'Mật khẩu mới'}
-              minLength={session.features?.managedAuth ? 8 : undefined}
-              maxLength={256}
+              disabled={busy}
+              minLength={
+                session.features?.managedAuth ? credentialPolicy.password.minLength : undefined
+              }
+              maxLength={credentialPolicy.password.maxLength}
+              hint={credentialHints.newPassword}
               required={mode === 'reset'}
               value={form.newPassword}
               autoComplete="new-password"

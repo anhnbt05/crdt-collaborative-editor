@@ -8,9 +8,13 @@ import { actionEmail } from '../mail/templates';
 import type { EmailOutbox } from '../mail/outbox';
 import { hashPassword } from 'better-auth/crypto';
 import { username, type UsernamePluginWithoutDisplayUsername } from 'better-auth/plugins/username';
+import { credentialPolicy } from '../../../../shared/credentials';
 const usernameProvider: UsernamePluginWithoutDisplayUsername = username({
   displayUsername: false,
   immutableUsername: true,
+  minUsernameLength: credentialPolicy.username.minLength,
+  maxUsernameLength: credentialPolicy.username.maxLength,
+  usernameValidator: (value) => credentialPolicy.username.pattern.test(value),
 });
 import { verifyStoredPassword } from './passwordCompatibility';
 
@@ -56,7 +60,11 @@ export function createManagedAuth(
                 message: 'Username accounts are provisioned by an operator',
                 code: 'username-managed',
               });
-            if (!data.name.trim() || data.name.trim().length > 80 || data.email.length > 254)
+            if (
+              !data.name.trim() ||
+              data.name.trim().length > credentialPolicy.name.maxLength ||
+              data.email.length > credentialPolicy.email.maxLength
+            )
               throw new APIError('BAD_REQUEST', {
                 message: 'Invalid account details',
                 code: 'invalid-name',
@@ -73,7 +81,10 @@ export function createManagedAuth(
                 message: 'Username is managed by an operator',
                 code: 'username-managed',
               });
-            if (data.name !== undefined && (!data.name.trim() || data.name.trim().length > 80))
+            if (
+              data.name !== undefined &&
+              (!data.name.trim() || data.name.trim().length > credentialPolicy.name.maxLength)
+            )
               throw new APIError('BAD_REQUEST', {
                 message: 'Invalid display name',
                 code: 'invalid-name',
@@ -109,8 +120,8 @@ export function createManagedAuth(
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: true,
-      minPasswordLength: 8,
-      maxPasswordLength: 256,
+      minPasswordLength: credentialPolicy.password.minLength,
+      maxPasswordLength: credentialPolicy.password.maxLength,
       password: {
         hash: async (password: string): Promise<string> => hashPassword(password),
         verify: verifyStoredPassword,

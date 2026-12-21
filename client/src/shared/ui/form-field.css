@@ -50,6 +50,17 @@
   color: var(--text-muted);
   font-weight: 400;
   font-size: 12px;
+  line-height: 1.5;
+}
+.form-field small.form-field-error {
+  color: var(--status-offline);
+}
+.form-field .form-field-input input[aria-invalid='true'] {
+  border-color: var(--status-offline);
+}
+.form-field .form-field-input input[aria-invalid='true']:focus-visible {
+  outline-color: var(--status-offline);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--status-offline) 12%, transparent);
 }
 .form-field .password-visibility {
   position: absolute;

@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
 import { hashPassword } from 'better-auth/crypto';
+import { credentialPolicy } from '../../../../shared/credentials';
 import {
   roleAllows,
   strongestSharedRole,
@@ -50,7 +51,11 @@ const accountOf = (value: {
   username: value.username ?? null,
 });
 const displayName = (value: unknown) => {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > 80)
+  if (
+    typeof value !== 'string' ||
+    !value.trim() ||
+    value.trim().length > credentialPolicy.name.maxLength
+  )
     throw new RequestError(400, 'invalid-name');
   return value.trim();
 };
@@ -254,7 +259,10 @@ export class PostgresAccessService implements AccessService {
         return;
       }
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
+      if (
+        !credentialPolicy.email.pattern.test(email) ||
+        email.length > credentialPolicy.email.maxLength
+      )
         throw new RequestError(400, 'invalid-email');
       if (email === owner.email) throw new RequestError(400, 'invalid-collaborator');
       if (body.role !== null && !isSharedRole(body.role))
@@ -427,8 +435,8 @@ export class PostgresAccessService implements AccessService {
     if (body.newPassword) {
       if (
         typeof body.newPassword !== 'string' ||
-        body.newPassword.length < 8 ||
-        body.newPassword.length > 256
+        body.newPassword.length < credentialPolicy.password.minLength ||
+        body.newPassword.length > credentialPolicy.password.maxLength
       )
         throw new RequestError(400, 'invalid-password');
       password = await hashPassword(body.newPassword);

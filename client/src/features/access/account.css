@@ -250,7 +250,7 @@
 }
 @media (max-height: 700px) {
   .is-auth-page .account-card {
-    padding: 20px 24px;
+    padding: 18px 24px;
   }
   .is-auth-page .account-card h2 {
     font-size: 24px;
@@ -260,10 +260,13 @@
     margin-bottom: 14px;
   }
   .is-auth-page .account-card form {
-    gap: 12px;
+    gap: 10px;
   }
   .is-auth-page .form-field {
     gap: 6px;
+  }
+  .is-auth-page .form-field small {
+    font-size: 11px;
   }
   .is-auth-page .form-field input {
     min-height: 44px;
