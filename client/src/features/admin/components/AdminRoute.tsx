@@ -1,4 +1,4 @@
-import { ArrowRight, LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { useAdminSignIn } from '../hooks/useAdminSignIn';
 import AuthPage from '../../access/components/AuthPage';
 import BrandLogo from '../../../shared/components/BrandLogo';
@@ -72,10 +72,8 @@ export default function AdminRoute() {
                   aria-busy={form.busy}
                 >
                   {form.busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
-                  {form.busy ? (
+                  {form.busy && (
                     <LoaderCircle className="auth-spinner" size={17} aria-hidden="true" />
-                  ) : (
-                    <ArrowRight size={17} aria-hidden="true" />
                   )}
                 </Button>
               </form>

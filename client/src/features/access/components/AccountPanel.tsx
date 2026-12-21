@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, LoaderCircle } from 'lucide-react';
+import { CheckCircle2, LoaderCircle } from 'lucide-react';
 import Button from '../../../shared/ui/Button';
 import FormField from '../../../shared/ui/FormField';
 import PasswordField from '../../../shared/ui/PasswordField';
@@ -139,10 +139,8 @@ export function AccountPanel({
                       : mode === 'reset'
                         ? 'Lưu mật khẩu mới'
                         : 'Đăng nhập'}
-            {busy ? (
+            {busy && (
               <LoaderCircle size={17} className="auth-spinner" aria-hidden="true" />
-            ) : (
-              <ArrowRight size={17} aria-hidden="true" />
             )}
           </Button>
         </form>
