@@ -25,7 +25,7 @@ export default function AdminPage() {
   const [deletingUser, setDeletingUser] = useState<AdminUser | null>(null);
 
   const closeDialog = () => setSelected(null);
-  const closeUserDialogs = () => {
+  const closeDeleteUserDialog = () => {
     setDeletingUser(null);
     admin.clearError();
   };
@@ -164,7 +164,7 @@ export default function AdminPage() {
                   {data && (
                     <AdminDocumentTable
                       documents={data.documents}
-                      busy={admin.deleting}
+                      busy={admin.deletingDocument}
                       onDelete={setSelected}
                     />
                   )}
@@ -226,7 +226,7 @@ export default function AdminPage() {
                     <AdminUserTable
                       currentUserId={admin.currentUserId}
                       users={usersData.users}
-                      busy={admin.userMutating}
+                      busy={admin.deletingUser}
                       onDelete={(user) => {
                         admin.clearError();
                         setDeletingUser(user);
@@ -257,7 +257,7 @@ export default function AdminPage() {
       {selected && (
         <DeleteDocumentDialog
           document={selected}
-          busy={admin.deleting}
+          busy={admin.deletingDocument}
           error={admin.error}
           onClose={closeDialog}
           onConfirm={(confirmation) => {
@@ -270,12 +270,12 @@ export default function AdminPage() {
       {deletingUser && (
         <DeleteUserDialog
           user={deletingUser}
-          busy={admin.userMutating}
+          busy={admin.deletingUser}
           error={admin.error}
-          onClose={closeUserDialogs}
+          onClose={closeDeleteUserDialog}
           onConfirm={(confirmation) => {
             void admin.deleteUser(deletingUser, confirmation).then((deleted) => {
-              if (deleted) closeUserDialogs();
+              if (deleted) closeDeleteUserDialog();
             });
           }}
         />

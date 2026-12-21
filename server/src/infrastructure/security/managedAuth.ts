@@ -4,7 +4,7 @@ import { APIError } from 'better-auth/api';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import type { Database } from '../database/connection';
 import * as schema from '../database/schema';
-import { actionEmail } from '../mail/templates';
+import { verificationEmail } from '../mail/messages';
 import type { EmailOutbox } from '../mail/outbox';
 import { hashPassword } from 'better-auth/crypto';
 import { username, type UsernamePluginWithoutDisplayUsername } from 'better-auth/plugins/username';
@@ -140,23 +140,7 @@ export function createManagedAuth(
           });
         const url = new URL(baseURL);
         url.hash = new URLSearchParams({ verify: token }).toString();
-        await mail.enqueue({
-          to: user.email,
-          subject: 'Xác nhận email của bạn trên SyncWrite',
-          ...actionEmail(
-            'Xác nhận email của bạn',
-            'Xác nhận địa chỉ email để hoàn tất đăng ký và bắt đầu sử dụng workspace của bạn.',
-            'Xác nhận email',
-            url.toString(),
-            {
-              details: [
-                { label: 'Email', value: user.email },
-                { label: 'Hiệu lực', value: '1 giờ' },
-              ],
-              note: 'Nhấn “Xác nhận email” để hoàn tất. Nếu bạn không tạo tài khoản SyncWrite, hãy bỏ qua email này.',
-            },
-          ),
-        });
+        await mail.enqueue(verificationEmail(user.email, url.toString()));
       },
     },
     account: {

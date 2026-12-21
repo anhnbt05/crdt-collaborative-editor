@@ -27,7 +27,7 @@ import {
   user,
 } from '../database/schema';
 import type { ManagedAuth } from './managedAuth';
-import { actionEmail } from '../mail/templates';
+import { invitationEmail } from '../mail/messages';
 import { requireAccount, requireWorkspaceAccount } from '../../application/services/requireAccount';
 import { ensurePersonalWorkspace } from '../persistence/personalWorkspace';
 import { commentPage } from '../persistence/commentPages';
@@ -316,32 +316,19 @@ export class PostgresAccessService implements AccessService {
           documentId: name,
           title: `${owner.name} mời bạn cộng tác trong “${doc.title}”`,
         });
+        const { to, subject, ...content } = invitationEmail({
+          recipient: email,
+          inviterName: owner.name,
+          documentTitle: doc.title,
+          role: body.role as SharedRole,
+          url: url.toString(),
+        });
         await tx.insert(emailOutbox).values({
           id,
           documentId: name,
-          recipient: email,
-          subject: `${owner.name} mời bạn cộng tác trên SyncWrite`,
-          content: actionEmail(
-            'Bạn nhận được lời mời cộng tác',
-            `${owner.name} mời bạn cùng làm việc trên một tài liệu.`,
-            'Mở lời mời',
-            url.toString(),
-            {
-              details: [
-                { label: 'Tài liệu', value: doc.title },
-                {
-                  label: 'Quyền',
-                  value: {
-                    viewer: 'Người xem',
-                    commenter: 'Người nhận xét',
-                    editor: 'Người chỉnh sửa',
-                  }[body.role as SharedRole],
-                },
-                { label: 'Gửi đến', value: email },
-              ],
-              note: 'Lời mời có hiệu lực trong 7 ngày. Hãy đăng nhập bằng đúng email nhận lời mời và xác minh email để tiếp tục.',
-            },
-          ),
+          recipient: to,
+          subject,
+          content,
         });
         queued = true;
       }

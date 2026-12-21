@@ -115,6 +115,74 @@ test('admin header keeps logout reachable on desktop and mobile', async ({ page 
   await expect(page.getByRole('table')).toHaveCount(0);
 });
 
+test('user deletion prevents repeated submissions and preserves confirmation after a failed request', async ({
+  page,
+}) => {
+  const user = {
+    id: crypto.randomUUID(),
+    email: 'delete-test@syncwrite.invalid',
+    name: 'Người dùng thử',
+    ownedDocuments: 0,
+    collaboratingDocuments: 1,
+    activeSessions: 1,
+  };
+  let deleted = false;
+  let attempts = 0;
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/admin/users?*', (route) =>
+    route.fulfill({
+      json: {
+        totalUsers: deleted ? 0 : 1,
+        activeSessionUsers: deleted ? 0 : 1,
+        totalMatches: deleted ? 0 : 1,
+        page: 1,
+        pageSize: 25,
+        users: deleted ? [] : [user],
+      },
+    }),
+  );
+  await page.route('**/api/admin/users/' + user.id, async (route) => {
+    attempts += 1;
+    if (attempts === 1) {
+      await pending;
+      await route.fulfill({ status: 503, json: { error: 'temporarily-unavailable' } });
+    } else {
+      deleted = true;
+      await route.fulfill({ json: { deleted: true } });
+    }
+  });
+  try {
+    await page.goto('/admin');
+    await signInAdmin(page);
+    await page.getByRole('button', { name: 'Người dùng', exact: true }).click();
+    await page.getByRole('button', { name: 'Xóa', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const confirmation = dialog.getByLabel('Nhập lại email bên dưới để xác nhận');
+    await confirmation.fill(user.email);
+    await dialog.getByRole('button', { name: 'Xác nhận xóa', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Đang xóa…', exact: true })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Hủy', exact: true })).toBeDisabled();
+    await expect(confirmation).toBeDisabled();
+    await expect.poll(() => attempts).toBe(1);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    expect(attempts).toBe(1);
+    release();
+    await expect(dialog.getByRole('alert')).toContainText('Không thực hiện được yêu cầu');
+    await expect(confirmation).toHaveValue(user.email);
+    await dialog.getByRole('button', { name: 'Xác nhận xóa', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('Không có người dùng phù hợp.', { exact: true })).toBeVisible();
+    expect(attempts).toBe(2);
+  } finally {
+    release();
+  }
+});
+
 test('admin pagination handles boundaries and resets to the first page after a search', async ({
   page,
 }) => {

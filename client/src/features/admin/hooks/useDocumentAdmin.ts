@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdminDocument, AdminUser } from '../../../../../shared/documentAdmin';
 import { useAccessSession } from '../../../shared/access/session';
 import { signOut } from '../../access/api/authApi';
@@ -31,22 +31,10 @@ export function useDocumentAdmin(activeTab: 'documents' | 'users' = 'documents')
   const [usersFilters, setUsersFilters] = useState<AdminUserFilters>({ q: '', page: 1 });
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [userMutating, setUserMutating] = useState(false);
+  const [deleting, setDeleting] = useState<'document' | 'user' | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const query = useQuery(adminDocumentsOptions(session, filters));
   const usersQuery = useQuery(adminUsersOptions(session, usersFilters, activeTab === 'users'));
-  const mutation = useMutation({
-    mutationFn: ({
-      document,
-      confirmation,
-      signal,
-    }: {
-      document: AdminDocument;
-      confirmation: string;
-      signal: AbortSignal;
-    }) => deleteAdminDocument(document, confirmation, signal),
-    gcTime: 0,
-  });
 
   const clearSession = useCallback(() => {
     deletion.current?.abort();
@@ -92,12 +80,15 @@ export function useDocumentAdmin(activeTab: 'documents' | 'users' = 'documents')
     }
   }, [usersQuery.data]);
 
-  async function perform(action: (signal: AbortSignal) => Promise<string>, userAction = false) {
+  async function perform(
+    target: 'document' | 'user',
+    action: (signal: AbortSignal) => Promise<string>,
+  ) {
     const current = activeSession.current;
     if (!current || deletion.current || loggingOut) return false;
     const controller = new AbortController();
     deletion.current = controller;
-    if (userAction) setUserMutating(true);
+    setDeleting(target);
     setError(null);
     setNotice(null);
     try {
@@ -113,8 +104,10 @@ export function useDocumentAdmin(activeTab: 'documents' | 'users' = 'documents')
       }
       return false;
     } finally {
-      if (userAction) setUserMutating(false);
-      if (deletion.current === controller) deletion.current = null;
+      if (deletion.current === controller) {
+        deletion.current = null;
+        setDeleting(null);
+      }
     }
   }
   async function logout() {
@@ -137,8 +130,8 @@ export function useDocumentAdmin(activeTab: 'documents' | 'users' = 'documents')
     usersData: usersQuery.data ?? null,
     loading: query.isFetching,
     usersLoading: usersQuery.isFetching,
-    deleting: mutation.isPending,
-    userMutating,
+    deletingDocument: deleting === 'document',
+    deletingUser: deleting === 'user',
     loggingOut,
     error,
     notice,
@@ -146,17 +139,17 @@ export function useDocumentAdmin(activeTab: 'documents' | 'users' = 'documents')
     usersFilters,
     logout,
     remove: (document: AdminDocument, confirmation: string) =>
-      perform(async (signal) => {
-        const result = await mutation.mutateAsync({ document, confirmation, signal });
+      perform('document', async (signal) => {
+        const result = await deleteAdminDocument(document, confirmation, signal);
         return result.cleanupPending
           ? 'Đã xóa tài liệu khỏi cộng tác. Một số file chưa dọn xong; chọn bộ lọc Đã xóa để thử dọn lại.'
           : 'Đã xóa tài liệu, lịch sử và ảnh trên máy chủ.';
       }),
     deleteUser: (user: AdminUser, confirmation: string) =>
-      perform(async (signal) => {
+      perform('user', async (signal) => {
         await deleteAdminUser(user, confirmation, signal);
         return `Đã xóa tài khoản ${user.name}.`;
-      }, true),
+      }),
     reload: () => {
       setError(null);
       if (activeTab === 'users') void usersQuery.refetch();
