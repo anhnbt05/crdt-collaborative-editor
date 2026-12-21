@@ -23,10 +23,20 @@ export function useDocumentAccess(doc: string, session: Session) {
       try {
         const invitation = new URLSearchParams(window.location.hash.slice(1)).get('invite');
         if (invitation && user) {
-          await accessRequest(docPath(doc, 'accept'), { invitation });
+          try {
+            await accessRequest(docPath(doc, 'accept'), { invitation });
+          } catch (error) {
+            // A stale/wrong invitation must not hide an existing owner or collaborator grant.
+            // Only a successful independent access lookup permits the document to open.
+            await accessRequest<DocumentAccess>(docPath(doc, 'access'));
+            if (!(error instanceof AccessError)) throw error;
+          }
           if (!live) return;
           const url = new URL(window.location.href);
-          if (url.searchParams.get('doc') === doc && new URLSearchParams(url.hash.slice(1)).get('invite') === invitation) {
+          if (
+            url.searchParams.get('doc') === doc &&
+            new URLSearchParams(url.hash.slice(1)).get('invite') === invitation
+          ) {
             url.hash = '';
             window.history.replaceState({}, '', url);
           }
@@ -45,7 +55,9 @@ export function useDocumentAccess(doc: string, session: Session) {
           const cached = readCached<DocumentAccess>(key);
           if (cached)
             setResult((current) =>
-              current?.doc === doc && current.user === user ? current : { doc, user, access: cached },
+              current?.doc === doc && current.user === user
+                ? current
+                : { doc, user, access: cached },
             );
           else setResult({ doc, user, access: null, error: 'offline-access-unavailable' });
         }

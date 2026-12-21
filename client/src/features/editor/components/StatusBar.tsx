@@ -22,7 +22,7 @@ interface StatusBarProps {
 const statusLabels: Record<ConnectionStatus, string> = {
   connected: 'Đã kết nối',
   connecting: 'Đang kết nối…',
-  disconnected: 'Mất kết nối · Đang thử kết nối lại',
+  disconnected: 'Mất kết nối. Đang thử kết nối lại',
 };
 
 const VISIBLE_REMOTE_USERS = 3;
@@ -44,14 +44,15 @@ export default function StatusBar({
   const connectionLabel = isSyncPaused
     ? 'Đã tạm ngắt đồng bộ'
     : !isBrowserOnline
-      ? 'Mất mạng · Tự kết nối lại khi có mạng'
+      ? 'Mất mạng. Tự kết nối lại khi có mạng'
       : statusLabels[status];
   return (
     <footer className="status-bar">
       <div className="status-left">
         <span
           className={
-            'status-indicator ' + (!isSyncPaused && isBrowserOnline && status === 'connected' ? 'is-online' : '')
+            'status-indicator ' +
+            (!isSyncPaused && isBrowserOnline && status === 'connected' ? 'is-online' : '')
           }
           title={connectionLabel}
         >
@@ -76,15 +77,19 @@ export default function StatusBar({
             ? 'Đang lưu trên thiết bị…'
             : localSaveStatus === 'saved'
               ? 'Đã lưu trên thiết bị'
-              : 'Chưa lưu được trên thiết bị · Hãy tải Markdown để sao lưu'}
+              : 'Chưa lưu được trên thiết bị. Hãy tải Markdown để sao lưu'}
         </span>
 
-        {isSynced && !hasPendingLocalChanges && status === 'connected' && isBrowserOnline && !isSyncPaused && (
-          <span className="sync-badge">
-            <Check size={12} strokeWidth={2.5} />
-            <span>Đã đồng bộ</span>
-          </span>
-        )}
+        {isSynced &&
+          !hasPendingLocalChanges &&
+          status === 'connected' &&
+          isBrowserOnline &&
+          !isSyncPaused && (
+            <span className="sync-badge">
+              <Check size={12} strokeWidth={2.5} />
+              <span>Đã đồng bộ</span>
+            </span>
+          )}
 
         {hasPendingLocalChanges && (
           <span className="sync-badge is-pending" role="status">
@@ -147,27 +152,52 @@ export default function StatusBar({
 
       <div className="status-right">
         {isSyncPaused ? (
-          <Button variant="unstyled" className="status-btn reconnect" onClick={onReconnect} title="Tiếp tục đồng bộ">
+          <Button
+            variant="unstyled"
+            className="status-btn reconnect"
+            onClick={onReconnect}
+            title="Tiếp tục đồng bộ"
+          >
             <Wifi size={12} strokeWidth={2} />
             <span>Tiếp tục đồng bộ</span>
           </Button>
         ) : !isBrowserOnline ? (
-          <Button variant="unstyled" className="status-btn disconnect" disabled title="Đang ngoại tuyến">
+          <Button
+            variant="unstyled"
+            className="status-btn disconnect"
+            disabled
+            title="Đang ngoại tuyến"
+          >
             <WifiOff size={12} strokeWidth={2} />
             <span>Đang ngoại tuyến</span>
           </Button>
         ) : status === 'connecting' ? (
-          <Button variant="unstyled" className="status-btn disconnect" disabled title="Đang kết nối lại">
+          <Button
+            variant="unstyled"
+            className="status-btn disconnect"
+            disabled
+            title="Đang kết nối lại"
+          >
             <Wifi size={12} strokeWidth={2} />
             <span>Đang kết nối lại…</span>
           </Button>
         ) : status === 'disconnected' ? (
-          <Button variant="unstyled" className="status-btn reconnect" onClick={onReconnect} title="Thử kết nối lại">
+          <Button
+            variant="unstyled"
+            className="status-btn reconnect"
+            onClick={onReconnect}
+            title="Thử kết nối lại"
+          >
             <Wifi size={12} strokeWidth={2} />
             <span>Kết nối lại</span>
           </Button>
         ) : (
-          <Button variant="unstyled" className="status-btn disconnect" onClick={onDisconnect} title="Tạm ngắt đồng bộ">
+          <Button
+            variant="unstyled"
+            className="status-btn disconnect"
+            onClick={onDisconnect}
+            title="Tạm ngắt đồng bộ"
+          >
             <WifiOff size={12} strokeWidth={2} />
             <span>Tạm ngắt đồng bộ</span>
           </Button>

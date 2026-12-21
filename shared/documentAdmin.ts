@@ -5,7 +5,9 @@ export const DOCUMENT_DELETED_CLOSE_CODE = 4411;
 export class DocumentDeletedError extends Error {
   readonly code = DOCUMENT_DELETED_CLOSE_CODE;
   readonly reason = 'document-deleted';
-  constructor() { super('document-deleted'); }
+  constructor() {
+    super('document-deleted');
+  }
 }
 
 export interface AdminDocument {
@@ -40,6 +42,8 @@ export interface AdminUser {
   id: string;
   email: string;
   name: string;
+  systemRole?: 'user' | 'admin';
+  username?: string | null;
   ownedDocuments: number;
   collaboratingDocuments: number;
   activeSessions: number;

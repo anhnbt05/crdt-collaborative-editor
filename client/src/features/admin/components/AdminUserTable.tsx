@@ -4,6 +4,7 @@ import Button from '../../../shared/ui/Button';
 
 export default function AdminUserTable({
   users,
+  currentUserId,
   busy,
   onEdit,
   onRevokeSessions,
@@ -11,6 +12,7 @@ export default function AdminUserTable({
   onFilterDocuments,
 }: {
   users: AdminUser[];
+  currentUserId?: string;
   busy: boolean;
   onEdit: (user: AdminUser) => void;
   onRevokeSessions: (user: AdminUser) => void;
@@ -18,15 +20,26 @@ export default function AdminUserTable({
   onFilterDocuments: (user: AdminUser) => void;
 }) {
   return (
-    <div className="admin-table-scroll" role="region" aria-label="Danh sách người dùng" tabIndex={0}>
+    <div
+      className="admin-table-scroll"
+      role="region"
+      aria-label="Danh sách người dùng"
+      tabIndex={0}
+    >
       <table className="admin-table">
         <thead>
           <tr>
             <th scope="col">Người dùng</th>
             <th scope="col">Email</th>
-            <th scope="col" className="admin-numeric">Tài liệu sở hữu</th>
-            <th scope="col" className="admin-numeric">Đang cộng tác</th>
-            <th scope="col" className="admin-numeric">Phiên đăng nhập</th>
+            <th scope="col" className="admin-numeric">
+              Tài liệu sở hữu
+            </th>
+            <th scope="col" className="admin-numeric">
+              Đang cộng tác
+            </th>
+            <th scope="col" className="admin-numeric">
+              Phiên đăng nhập
+            </th>
             <th scope="col">Thao tác</th>
           </tr>
         </thead>
@@ -34,10 +47,11 @@ export default function AdminUserTable({
           {users.map((user) => (
             <tr key={user.id} data-user-id={user.id}>
               <td className="admin-document-name">
-                {user.name}
+                {user.name}{' '}
+                {user.systemRole === 'admin' && <span className="role-badge">Admin</span>}
                 <code>{user.id}</code>
               </td>
-              <td>{user.email}</td>
+              <td>{user.username ? `@${user.username}` : user.email}</td>
               <td className="admin-numeric">
                 {user.ownedDocuments > 0 ? (
                   <Button
@@ -68,7 +82,11 @@ export default function AdminUserTable({
                     <LogOut size={14} aria-hidden="true" />
                     Đăng xuất phiên
                   </Button>
-                  <Button variant="danger" disabled={busy} onClick={() => onDelete(user)}>
+                  <Button
+                    variant="danger"
+                    disabled={busy || user.id === currentUserId}
+                    onClick={() => onDelete(user)}
+                  >
                     <Trash2 size={14} aria-hidden="true" />
                     Xóa
                   </Button>

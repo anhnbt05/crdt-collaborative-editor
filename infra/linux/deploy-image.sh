@@ -69,6 +69,9 @@ cp -a --update=none "$release/client/dist/assets/." /srv/syncwrite/assets/
 if systemctl is-active --quiet syncwrite; then
   bash "$directory/backup.sh" /var/backups/syncwrite
 fi
+# The SQL migration must succeed before stopping the current release. Destructive
+# schema changes require a separate, reviewed rollout; this path only expands it.
+bash "$directory/migrate-container.sh" "$image"
 activation_started=true
 systemctl stop syncwrite
 install -m 0644 "$directory/syncwrite-container.service" /etc/systemd/system/syncwrite.service
@@ -79,7 +82,10 @@ mv -Tf "$work/activate-link" /opt/syncwrite/current
 systemctl daemon-reload
 systemctl start syncwrite
 wait_for_health http://127.0.0.1:1234/healthz
+wait_for_health http://127.0.0.1:1234/api/readiness
 wait_for_health "https://$SYNCWRITE_HOST/healthz"
+wait_for_health "https://$SYNCWRITE_HOST/api/readiness"
+wait_for_health "https://$SYNCWRITE_HOST/api/auth/session"
 curl --fail --silent --show-error --max-time 15 \
   "https://$SYNCWRITE_HOST/release.json?deployment=$commit" > "$work/public-release.json"
 node "$directory/verify-release.mjs" "$work/public-release.json" "$commit" "$SYNCWRITE_HOST"

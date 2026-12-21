@@ -28,6 +28,13 @@ export async function startBenchmarkServer(
     cwd: options.entryPath ? dirname(options.entryPath) : serverRoot,
     env: {
       ...process.env,
+      // Fixture processes must not inherit live delivery or Google credentials.
+      SMTP_USER: '',
+      SMTP_PASS: '',
+      MAIL_FROM: '',
+      RESEND_API_KEY: '',
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
       NODE_ENV: 'testing',
       CRDT_TEST_LEGACY: 'true',
       ...options.environment,
@@ -41,7 +48,10 @@ export async function startBenchmarkServer(
     if (child.exitCode === null && child.signalCode === null) {
       const exited = new Promise<void>((resolveExit) => child.once('exit', () => resolveExit()));
       child.kill();
-      await Promise.race([exited, new Promise<void>((resolveTimeout) => setTimeout(resolveTimeout, 2000))]);
+      await Promise.race([
+        exited,
+        new Promise<void>((resolveTimeout) => setTimeout(resolveTimeout, 2000)),
+      ]);
     }
     if (!options.dataDirectory) rmSync(directory, { recursive: true, force: true });
   };
@@ -116,8 +126,12 @@ export function waitForDocsConverged(
   });
 }
 
-export function waitForDisconnected(providers: HocuspocusProvider[], timeoutMs = 10000): Promise<void> {
-  const done = () => providers.every((p) => p.configuration.websocketProvider.status === 'disconnected');
+export function waitForDisconnected(
+  providers: HocuspocusProvider[],
+  timeoutMs = 10000,
+): Promise<void> {
+  const done = () =>
+    providers.every((p) => p.configuration.websocketProvider.status === 'disconnected');
   if (done()) return Promise.resolve();
   return new Promise((resolveDone, rejectDone) => {
     const timer = setTimeout(() => {

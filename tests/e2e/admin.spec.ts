@@ -1,41 +1,107 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page, type Browser, type BrowserContext } from '@playwright/test';
+import {
+  administrator,
+  administratorCookie,
+  administratorAuthorizer,
+} from '../fixtures/administrator';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { createServer, type ServerRuntime } from '../../server/src/bootstrap/createServer';
 import { useCollaborationServer } from './helpers/collaboration';
 
-const token = 'browser-test-admin-key-' + 'x'.repeat(32);
+const password = 'synthetic-admin-password-123';
+async function signInAdmin(page: Page, value = password) {
+  await page.getByLabel('Tên đăng nhập', { exact: true }).fill('admin');
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(value);
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+}
 let runtime: ServerRuntime;
 let directory: string;
 test.beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'syncwrite-browser-admin-'));
-  runtime = createServer({ authentication: false, port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory, adminToken: token });
+  runtime = createServer({
+    authentication: false,
+    port: 0,
+    quiet: true,
+    stopOnSignals: false,
+    dataDirectory: directory,
+    adminAuthorizer: administratorAuthorizer,
+  });
   await runtime.server.listen();
 });
 test.afterAll(async () => {
   await runtime?.server.destroy();
   if (directory) {
-    if (!resolve(directory).startsWith(resolve(tmpdir()) + sep)) throw new Error('Invalid admin test directory');
+    if (!resolve(directory).startsWith(resolve(tmpdir()) + sep))
+      throw new Error('Invalid admin test directory');
     await rm(directory, { recursive: true, force: true });
   }
 });
-test.beforeEach(async ({ context }) => {
+async function attachFixture(context: BrowserContext) {
   await useCollaborationServer(context, runtime.server.webSocketURL);
-  await context.route(url => url.pathname.startsWith('/api/'), async (route) => {
-    const url = new URL(route.request().url());
-    const response = await route.fetch({ url: runtime.server.httpURL + url.pathname + url.search });
-    await route.fulfill({ response });
-  });
+  await context.route(
+    (url) => url.pathname.startsWith('/api/'),
+    async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === '/api/auth/session') {
+        const signedIn = (route.request().headers().cookie || '').includes(administratorCookie);
+        await route.fulfill({
+          json: {
+            enabled: false,
+            account: signedIn ? administrator : null,
+            features: { managedAuth: false, google: false, email: false, workspace: false },
+          },
+        });
+        return;
+      }
+      if (url.pathname === '/api/auth/sign-in/username') {
+        const body = route.request().postDataJSON();
+        if (body.username !== 'admin' || body.password !== password)
+          await route.fulfill({ status: 401, json: { code: 'INVALID_USERNAME_OR_PASSWORD' } });
+        else
+          await route.fulfill({
+            json: { user: administrator },
+            headers: { 'Set-Cookie': administratorCookie + '; Path=/; HttpOnly; SameSite=Lax' },
+          });
+        return;
+      }
+      if (['/api/auth/logout', '/api/auth/sign-out'].includes(url.pathname)) {
+        await route.fulfill({
+          json: { success: true },
+          headers: {
+            'Set-Cookie': 'syncwrite-test-admin=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax',
+          },
+        });
+        return;
+      }
+      const response = await route.fetch({
+        url: runtime.server.httpURL + url.pathname + url.search,
+      });
+      await route.fulfill({ response });
+    },
+  );
+}
+const operatorContexts: BrowserContext[] = [];
+async function operatorPage(browser: Browser) {
+  const context = await browser.newContext();
+  operatorContexts.push(context);
+  await attachFixture(context);
+  return context.newPage();
+}
+test.beforeEach(async ({ context }) => attachFixture(context));
+test.afterEach(async () => {
+  for (const context of operatorContexts.splice(0)) await context.close();
 });
 
-test('admin header controls stay aligned on desktop and mobile in light and dark themes', async ({ page }, testInfo) => {
+test('admin header controls stay aligned on desktop and mobile in light and dark themes', async ({
+  page,
+}, testInfo) => {
   await page.goto('/admin');
-  await page.getByLabel('Khóa quản trị', { exact: true }).fill(token);
-  await page.getByRole('button', { name: 'Mở trang quản trị', exact: true }).click();
+  await signInAdmin(page);
   await expect(page.getByRole('table')).toBeVisible();
   const theme = page.getByRole('button', { name: 'Chọn chủ đề giao diện', exact: true });
-  const lock = page.getByRole('button', { name: 'Khóa trang quản trị', exact: true });
+  const lock = page.getByRole('button', { name: 'Đăng xuất', exact: true });
   for (const width of [1280, 375, 320]) {
     await page.setViewportSize({ width, height: 812 });
     for (const name of ['Light', 'Dim']) {
@@ -48,32 +114,52 @@ test('admin header controls stay aligned on desktop and mobile in light and dark
       expect(Math.abs(themeBounds!.y - lockBounds!.y)).toBeLessThanOrEqual(1);
       expect(themeBounds!.height).toBe(lockBounds!.height);
       expect(themeBounds!.height).toBeGreaterThanOrEqual(width < 700 ? 44 : 36);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({ path: testInfo.outputPath(`admin-${width}-${name}.png`), fullPage: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await page.screenshot({
+        path: testInfo.outputPath(`admin-${width}-${name}.png`),
+        fullPage: true,
+      });
     }
   }
   await lock.click();
-  await expect(page.getByLabel('Khóa quản trị', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Tên đăng nhập', { exact: true })).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
 });
 
-test('admin pagination handles boundaries and resets to the first page after a search', async ({ page }) => {
+test('admin pagination handles boundaries and resets to the first page after a search', async ({
+  page,
+}) => {
   const documents = Array.from({ length: 26 }, (_, index) => ({
-    storageKey: (index + 1).toString(16).padStart(64, '0'), docId: crypto.randomUUID(), title: `Tài liệu ${index + 1}`,
-    createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null, purgedAt: null, stateBytes: 0, connectedUsers: 0,
+    storageKey: (index + 1).toString(16).padStart(64, '0'),
+    docId: crypto.randomUUID(),
+    title: `Tài liệu ${index + 1}`,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    deletedAt: null,
+    purgedAt: null,
+    stateBytes: 0,
+    connectedUsers: 0,
   }));
   await page.route('**/api/admin/documents?*', async (route) => {
     const query = new URL(route.request().url()).searchParams;
     const pageNumber = Number(query.get('page'));
     const matches = documents.filter((document) => document.docId.includes(query.get('q') || ''));
-    await route.fulfill({ json: {
-      totalCreated: 26, activeCount: 26, deletedCount: 0, totalMatches: matches.length, page: pageNumber, pageSize: 25,
-      documents: matches.slice((pageNumber - 1) * 25, pageNumber * 25),
-    } });
+    await route.fulfill({
+      json: {
+        totalCreated: 26,
+        activeCount: 26,
+        deletedCount: 0,
+        totalMatches: matches.length,
+        page: pageNumber,
+        pageSize: 25,
+        documents: matches.slice((pageNumber - 1) * 25, pageNumber * 25),
+      },
+    });
   });
   await page.goto('/admin');
-  await page.getByLabel('Khóa quản trị', { exact: true }).fill(token);
-  await page.getByRole('button', { name: 'Mở trang quản trị', exact: true }).click();
+  await signInAdmin(page);
   const pagination = page.getByRole('navigation', { name: 'Phân trang tài liệu', exact: true });
   const previous = pagination.getByRole('button', { name: 'Trang trước', exact: true });
   const next = pagination.getByRole('button', { name: 'Trang sau', exact: true });
@@ -94,7 +180,10 @@ test('admin pagination handles boundaries and resets to the first page after a s
   await expect(next).toBeDisabled();
 });
 
-test('admin inventory requires a key, distinguishes duplicate names, confirms deletion and preserves local backups', async ({ page, context }, testInfo) => {
+test('admin inventory requires a signed-in account, distinguishes duplicate names, confirms deletion and preserves local backups', async ({
+  page,
+  browser,
+}, testInfo) => {
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Tên tài liệu mới' }).fill('Cùng tên quản trị');
   await page.getByRole('button', { name: 'Tạo tài liệu', exact: true }).click();
@@ -106,23 +195,30 @@ test('admin inventory requires a key, distinguishes duplicate names, confirms de
   const text = 'Bản nháp vẫn còn khi quản trị viên xóa';
   await page.locator('.tiptap-editor').fill(text);
   const second = new URL(page.url()).searchParams.get('doc')!;
-  const admin = await context.newPage();
+  const admin = await operatorPage(browser);
   await admin.setViewportSize({ width: 1280, height: 800 });
   await admin.goto('/admin');
   await expect(admin).toHaveTitle('Quản trị hệ thống - SyncWrite');
-  await expect(admin.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
+  await expect(admin.locator('meta[name="robots"]')).toHaveAttribute(
+    'content',
+    'noindex, nofollow',
+  );
   await expect(admin.getByRole('table')).toHaveCount(0);
-  await admin.getByLabel('Khóa quản trị', { exact: true }).fill('wrong-key');
-  await admin.getByRole('button', { name: 'Mở trang quản trị', exact: true }).click();
-  await expect(admin.getByRole('alert')).toContainText('Khóa quản trị không đúng');
-  await admin.getByLabel('Khóa quản trị', { exact: true }).fill(token);
-  await admin.getByRole('button', { name: 'Mở trang quản trị', exact: true }).click();
+  await signInAdmin(admin, 'wrong-password');
+  await expect(admin.getByRole('alert')).toContainText(
+    'Tên đăng nhập hoặc mật khẩu không chính xác',
+  );
+  await signInAdmin(admin);
   await expect(admin.getByRole('table')).toBeVisible();
   const cards = admin.locator('.admin-card strong');
   await expect(cards).toHaveText(['2', '2', '0']);
   await expect(admin.getByRole('cell', { name: first, exact: true })).toBeVisible();
   await expect(admin.getByRole('cell', { name: second, exact: true })).toBeVisible();
-  expect(await admin.evaluate(() => [JSON.stringify(localStorage), JSON.stringify(sessionStorage)].join(' '))).not.toContain(token);
+  expect(
+    await admin.evaluate(() =>
+      [JSON.stringify(localStorage), JSON.stringify(sessionStorage)].join(' '),
+    ),
+  ).not.toContain(password);
   await admin.screenshot({ path: testInfo.outputPath('admin-desktop.png'), fullPage: true });
   await admin.setViewportSize({ width: 375, height: 812 });
   expect(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -144,11 +240,17 @@ test('admin inventory requires a key, distinguishes duplicate names, confirms de
   await confirm.click();
   await expect(admin.getByRole('dialog')).toHaveCount(0);
   await expect(cards).toHaveText(['2', '1', '1']);
-  await expect(page.getByRole('heading', { name: 'Tài liệu đã bị xóa', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Tài liệu đã bị xóa', exact: true }),
+  ).toBeVisible();
   await expect(page.locator('.tiptap-editor')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Mở bản trên máy chủ', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Mở bản trên máy chủ', exact: true })).toHaveCount(
+    0,
+  );
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Tài liệu đã bị xóa', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Tài liệu đã bị xóa', exact: true }),
+  ).toBeVisible();
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true }).click();
   const file = await downloaded;
@@ -156,11 +258,14 @@ test('admin inventory requires a key, distinguishes duplicate names, confirms de
   const backup = await readFile(await file.path(), 'utf8');
   expect(backup).toContain(text);
   await admin.reload();
-  await expect(admin.getByLabel('Khóa quản trị', { exact: true })).toBeVisible();
-  await expect(admin.getByRole('table')).toHaveCount(0);
+  await expect(admin.getByRole('table')).toBeVisible();
+  await expect(admin.getByLabel('Tên đăng nhập', { exact: true })).toHaveCount(0);
 });
 
-test('a paused offline draft is preserved and cannot recreate a document after admin deletion', async ({ page, context }) => {
+test('a paused offline draft is preserved and cannot recreate a document after admin deletion', async ({
+  page,
+  browser,
+}) => {
   const id = crypto.randomUUID();
   await page.goto('/?doc=' + id);
   await page.locator('.tiptap-editor').fill('Nội dung ban đầu');
@@ -168,10 +273,9 @@ test('a paused offline draft is preserved and cannot recreate a document after a
   await page.locator('.status-btn.disconnect').click();
   const offlineText = 'Sửa offline cần được giữ riêng';
   await page.locator('.tiptap-editor').fill(offlineText);
-  const admin = await context.newPage();
+  const admin = await operatorPage(browser);
   await admin.goto('/admin');
-  await admin.getByLabel('Khóa quản trị', { exact: true }).fill(token);
-  await admin.getByRole('button', { name: 'Mở trang quản trị', exact: true }).click();
+  await signInAdmin(admin);
   await admin.getByRole('textbox', { name: 'Tìm tài liệu' }).fill(id);
   await admin.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
   await expect(admin.locator('tbody tr')).toHaveCount(1);
@@ -181,12 +285,16 @@ test('a paused offline draft is preserved and cannot recreate a document after a
   await expect(admin.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.tiptap-editor')).toHaveText(offlineText);
   await page.locator('.status-btn.reconnect').click();
-  await expect(page.getByRole('heading', { name: 'Tài liệu đã bị xóa', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Tài liệu đã bị xóa', exact: true }),
+  ).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Tải bản sao lưu 1 (.md)', exact: true }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/\.md$/);
   const backup = await readFile(await file.path(), 'utf8');
   expect(backup).toContain(offlineText);
-  expect((await page.request.get(runtime.server.httpURL + '/api/history?doc=' + id)).status()).toBe(410);
+  expect((await page.request.get(runtime.server.httpURL + '/api/history?doc=' + id)).status()).toBe(
+    410,
+  );
 });

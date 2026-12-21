@@ -23,7 +23,8 @@ export default function EditUserDialog({
   const [name, setName] = useState(user.name);
   const [newPassword, setNewPassword] = useState('');
   const trimmedName = name.trim();
-  const canSubmit = !busy && trimmedName.length > 0 && (trimmedName !== user.name || newPassword.length > 0);
+  const canSubmit =
+    !busy && trimmedName.length > 0 && (trimmedName !== user.name || newPassword.length > 0);
 
   return (
     <Dialog
@@ -35,8 +36,8 @@ export default function EditUserDialog({
     >
       <h2 id="admin-edit-user-title">Chỉnh sửa người dùng</h2>
       <p id="admin-edit-user-description">
-        Tài khoản: <strong>{user.email}</strong>. Nếu đặt lại mật khẩu mới, toàn bộ phiên đăng nhập hiện tại của người
-        dùng sẽ bị thu hồi.
+        Tài khoản: <strong>{user.email}</strong>. Nếu đặt lại mật khẩu mới, toàn bộ phiên đăng nhập
+        hiện tại của người dùng sẽ bị thu hồi.
       </p>
       <form
         className="admin-dialog-form"

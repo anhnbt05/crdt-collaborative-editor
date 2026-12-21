@@ -23,7 +23,7 @@ interface DownloadActionsProps {
 function DownloadActions({ backups, format, disabled, children }: DownloadActionsProps) {
   return (
     <div className="draft-recovery-actions">
-      {backups.map(backup => (
+      {backups.map((backup) => (
         <PanelActionButton key={backup.id} disabled={disabled} onClick={backup[format]}>
           {format === 'markdown'
             ? `Tải bản sao lưu ${backup.number} (.md)`
@@ -35,7 +35,14 @@ function DownloadActions({ backups, format, disabled, children }: DownloadAction
   );
 }
 
-export default function DraftRecovery({ docName, docTitle, session, appUpdate, open, onClose }: DraftRecoveryProps) {
+export default function DraftRecovery({
+  docName,
+  docTitle,
+  session,
+  appUpdate,
+  open,
+  onClose,
+}: DraftRecoveryProps) {
   const recovery = useDraftRecovery(session, docName, docTitle);
   const { backups, blocked, busy, message } = recovery;
   const error = recovery.error || appUpdate.error;
@@ -47,20 +54,29 @@ export default function DraftRecovery({ docName, docTitle, session, appUpdate, o
       hidden={!blocked && !open}
       className={blocked ? 'draft-recovery' : 'draft-recovery compact'}
     >
-      {blocked ? <h2>{message.title}</h2> : (
+      {blocked ? (
+        <h2>{message.title}</h2>
+      ) : (
         <Button variant="unstyled" className="draft-toggle" onClick={onClose}>
-          Bản sao lưu ({backups.length}) · Thu gọn
+          Bản sao lưu ({backups.length}). Thu gọn
         </Button>
       )}
       <p>{message.body}</p>
       <DownloadActions backups={backups} format="markdown" disabled={busy}>
         {recovery.canOpenServerCopy && (
-          <PanelActionButton disabled={busy || appUpdate.updating} onClick={recovery.openServerCopy}>
+          <PanelActionButton
+            disabled={busy || appUpdate.updating}
+            onClick={recovery.openServerCopy}
+          >
             Mở bản trên máy chủ
           </PanelActionButton>
         )}
         {recovery.canUpdate && (
-          <PanelActionButton primary disabled={busy || appUpdate.updating} onClick={() => void appUpdate.update()}>
+          <PanelActionButton
+            primary
+            disabled={busy || appUpdate.updating}
+            onClick={() => void appUpdate.update()}
+          >
             {appUpdate.updating ? 'Đang lưu và cập nhật…' : 'Cập nhật ứng dụng'}
           </PanelActionButton>
         )}

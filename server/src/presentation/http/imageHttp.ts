@@ -27,14 +27,33 @@ const IMAGE_ERROR_STATUS = {
 } as const;
 
 /** Runs behind the shared HTTP Origin/rate guards; storage stays independent of transport. */
-export function createImageHttpHandler({ images, versions, validateContract, access }: ImageHttpDependencies) {
+export function createImageHttpHandler({
+  images,
+  versions,
+  validateContract,
+  access,
+}: ImageHttpDependencies) {
   return async ({ request, response, instance }: onRequestPayload, url: URL): Promise<void> => {
     try {
       if (url.pathname.startsWith('/api/images/')) {
         requireHttpMethod(request, response, 'GET');
-        if (access && !access.roleForKey(url.pathname.split('/')[3], access.token(request.headers.cookie))) throw new RequestError(403, 'access-denied');
+        if (
+          access &&
+          !(await access.roleForKey(
+            url.pathname.split('/')[3],
+            access.token(request.headers.cookie),
+          ))
+        )
+          throw new RequestError(403, 'access-denied');
         const image = await images.load(url.pathname);
-        if (access && !access.roleForKey(url.pathname.split('/')[3], access.token(request.headers.cookie))) throw new RequestError(403, 'access-denied');
+        if (
+          access &&
+          !(await access.roleForKey(
+            url.pathname.split('/')[3],
+            access.token(request.headers.cookie),
+          ))
+        )
+          throw new RequestError(403, 'access-denied');
         response.writeHead(200, {
           'Content-Type': image.contentType,
           'Content-Length': image.bytes.length,
@@ -50,14 +69,16 @@ export function createImageHttpHandler({ images, versions, validateContract, acc
         const docId = url.searchParams.get('doc') || '';
         requireDocumentName(docId);
         const validateUpload = async () => {
-          access?.require(docId, access.token(request.headers.cookie), 'edit');
+          await access?.require(docId, access.token(request.headers.cookie), 'edit');
           const document = instance.documents.get(docId);
           if (!document || document.isLoading || versions.isRestoring(docId))
             throw new RequestError(409, 'open-document-required');
           validateContract(readContractParameters(url.searchParams), docId);
           await versions.ready(docId);
           const parameter = url.searchParams.get('restoreGeneration') || '';
-          const generation = /^(0|[1-9]\d*)$/.test(parameter) ? readRestoreGeneration(Number(parameter)) : null;
+          const generation = /^(0|[1-9]\d*)$/.test(parameter)
+            ? readRestoreGeneration(Number(parameter))
+            : null;
           if (generation === null) throw new RequestError(409, 'invalid-restore-generation');
           versions.requireGeneration(docId, generation);
         };
@@ -76,7 +97,8 @@ export function createImageHttpHandler({ images, versions, validateContract, acc
         replyJson(response, { src }, 201);
       }
     } catch (error) {
-      if (error instanceof ImageStorageError) throw new RequestError(IMAGE_ERROR_STATUS[error.reason], error.reason);
+      if (error instanceof ImageStorageError)
+        throw new RequestError(IMAGE_ERROR_STATUS[error.reason], error.reason);
       throw error;
     }
   };

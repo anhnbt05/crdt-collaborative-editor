@@ -17,12 +17,17 @@ async function register(page: Page, email: string, name: string) {
 }
 
 async function attachProtectedContext(context: BrowserContext, server: ServerRuntime['server']) {
-    await useCollaborationServer(context, server.webSocketURL);
-    await context.route('**/api/**', async (route) => {
+  await useCollaborationServer(context, server.webSocketURL);
+  await context.route(
+    (url) => url.pathname.startsWith('/api/'),
+    async (route) => {
       const source = new URL(route.request().url());
-      const response = await route.fetch({ url: `${server.httpURL}${source.pathname}${source.search}` });
+      const response = await route.fetch({
+        url: `${server.httpURL}${source.pathname}${source.search}`,
+      });
       await route.fulfill({ response });
-    });
+    },
+  );
 }
 
 test('account signup, private documents, invitation, viewer/editor changes and public link', async ({
@@ -30,12 +35,21 @@ test('account signup, private documents, invitation, viewer/editor changes and p
   page,
 }) => {
   const directory = await mkdtemp(join(tmpdir(), 'syncwrite-e2e-access-'));
-  const { server } = createServer({ port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
+  const { server } = createServer({
+    port: 0,
+    quiet: true,
+    stopOnSignals: false,
+    dataDirectory: directory,
+  });
   await server.listen();
   const collaborator = await browser.newContext();
   const guest = await browser.newContext();
   try {
-    await Promise.all([attachProtectedContext(page.context(), server), attachProtectedContext(collaborator, server), attachProtectedContext(guest, server)]);
+    await Promise.all([
+      attachProtectedContext(page.context(), server),
+      attachProtectedContext(collaborator, server),
+      attachProtectedContext(guest, server),
+    ]);
     await page.goto('/');
     await register(page, 'owner@example.com', 'Owner');
     await page.getByLabel('Tên tài liệu mới').fill('Tài liệu giới hạn');
@@ -61,8 +75,8 @@ test('account signup, private documents, invitation, viewer/editor changes and p
 
     await page.getByRole('button', { name: 'Chia sẻ tài liệu' }).click();
     await page.getByLabel('Thêm người qua email').fill('collaborator@example.com');
-    await page.getByLabel('Quyền collaborator').selectOption('commenter');
-    await page.getByRole('button', { name: 'Chia sẻ', exact: true }).click();
+    await page.getByLabel('Quyền người nhận').selectOption('commenter');
+    await page.getByRole('button', { name: 'Mời cộng tác', exact: true }).click();
     const invitation = await page.getByLabel('Liên kết lời mời').inputValue();
     await expect(page.getByText('Đang chờ xác nhận', { exact: false })).toBeVisible();
     await peer.goto(invitation);
@@ -70,9 +84,17 @@ test('account signup, private documents, invitation, viewer/editor changes and p
     await expect(peerEditor).toContainText('Nội dung riêng tư');
     await expect(peerEditor).not.toBeEditable();
     await expect(peerEditor.locator('.image-resize')).toHaveCount(0);
-    await expect.poll(() => peerEditor.locator('.document-image img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect
+      .poll(() =>
+        peerEditor
+          .locator('.document-image img')
+          .evaluate((image) => (image as HTMLImageElement).naturalWidth),
+      )
+      .toBeGreaterThan(0);
     await peer.getByRole('button', { name: 'Nhận xét', exact: true }).click();
-    await peer.getByRole('textbox', { name: 'Nhận xét', exact: true }).fill('Nhận xét của collaborator');
+    await peer
+      .getByRole('textbox', { name: 'Nhận xét', exact: true })
+      .fill('Nhận xét của collaborator');
     await peer.getByRole('button', { name: 'Gửi nhận xét' }).click();
     await expect(peer.getByText('Nhận xét của collaborator')).toBeVisible();
     await peer.getByRole('button', { name: 'Đóng', exact: true }).click();
@@ -99,7 +121,7 @@ test('account signup, private documents, invitation, viewer/editor changes and p
     await page.getByRole('button', { name: 'Quản lý tài khoản' }).click();
     await page.getByRole('button', { name: 'Đăng xuất' }).click();
     await expect(page.locator('.tiptap-editor')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Đăng nhập' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Chào mừng trở lại' })).toBeVisible();
     await page.getByLabel('Email', { exact: true }).fill('owner@example.com');
     await page.getByLabel('Mật khẩu', { exact: true }).fill('a');
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
@@ -111,9 +133,16 @@ test('account signup, private documents, invitation, viewer/editor changes and p
   }
 });
 
-test('an authenticated offline draft is quarantined when the server restores another generation', async ({ page }) => {
+test('an authenticated offline draft is quarantined when the server restores another generation', async ({
+  page,
+}) => {
   const directory = await mkdtemp(join(tmpdir(), 'syncwrite-e2e-access-restore-'));
-  const { server } = createServer({ port: 0, quiet: true, stopOnSignals: false, dataDirectory: directory });
+  const { server } = createServer({
+    port: 0,
+    quiet: true,
+    stopOnSignals: false,
+    dataDirectory: directory,
+  });
   await server.listen();
   try {
     await attachProtectedContext(page.context(), server);
@@ -126,7 +155,8 @@ test('an authenticated offline draft is quarantined when the server restores ano
     await editor.fill('Original');
     await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ');
     const doc = new URL(page.url()).searchParams.get('doc')!;
-    const entries = () => page.evaluate(async name => (await fetch(`/api/history?doc=${name}`)).json(), doc);
+    const entries = () =>
+      page.evaluate(async (name) => (await fetch(`/api/history?doc=${name}`)).json(), doc);
     await expect.poll(async () => (await entries()).length, { timeout: 10000 }).toBeGreaterThan(0);
     const id = (await entries())[0].id;
     await editor.fill('Live before restore');
@@ -134,14 +164,18 @@ test('an authenticated offline draft is quarantined when the server restores ano
     await page.getByRole('button', { name: 'Tạm ngắt đồng bộ' }).click();
     await editor.fill('Unsynced private draft');
     await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
-    const restored = await page.evaluate(async ({ doc, id, contract }) => {
-      const preview = await (await fetch(`/api/history/preview?doc=${doc}&id=${id}`)).json();
-      const response = await fetch('/api/history/restore', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName: doc, id, contract, precondition: preview.precondition }),
-      });
-      return response.status;
-    }, { doc, id, contract: CURRENT_CONTRACT });
+    const restored = await page.evaluate(
+      async ({ doc, id, contract }) => {
+        const preview = await (await fetch(`/api/history/preview?doc=${doc}&id=${id}`)).json();
+        const response = await fetch('/api/history/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ docName: doc, id, contract, precondition: preview.precondition }),
+        });
+        return response.status;
+      },
+      { doc, id, contract: CURRENT_CONTRACT },
+    );
     expect(restored).toBe(200);
     await page.getByRole('button', { name: 'Tiếp tục đồng bộ' }).click();
     await expect(page.getByRole('heading', { name: 'Tài liệu đã được khôi phục' })).toBeVisible();

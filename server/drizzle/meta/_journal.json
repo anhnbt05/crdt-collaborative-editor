@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797782890731,
+      "tag": "0000_verified_accounts_and_personal_workspaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797784022448,
+      "tag": "0001_delivery_indexes_and_document_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797855778291,
+      "tag": "0002_account_integrity_and_query_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797859284543,
+      "tag": "0003_account_administrators",
+      "breakpoints": true
+    }
+  ]
+}

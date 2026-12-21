@@ -58,25 +58,35 @@ export class DocumentAdminService {
       q.length > 200
     )
       throw new DocumentAdminError('invalid-admin-query');
-    const documents = entries
-      .map((entry) => {
-        const live = entry.docId ? sessions.findByDocumentId(entry.docId) : undefined;
-        return {
-          ...entry,
-          title: entry.deletedAt === null && live ? live.title || entry.title : entry.title,
-          owner: access?.ownerForKey(entry.storageKey) ?? null,
-          connectedUsers: entry.deletedAt === null ? (live?.connectedUsers ?? 0) : 0,
-        };
-      })
+    const documents = (
+      await Promise.all(
+        entries.map(async (entry) => {
+          const live = entry.docId ? sessions.findByDocumentId(entry.docId) : undefined;
+          return {
+            ...entry,
+            title: entry.deletedAt === null && live ? live.title || entry.title : entry.title,
+            owner: (await access?.ownerForKey(entry.storageKey)) ?? null,
+            connectedUsers: entry.deletedAt === null ? (live?.connectedUsers ?? 0) : 0,
+          };
+        }),
+      )
+    )
       .filter(
         (entry) =>
           (status === 'all' || (status === 'active') === (entry.deletedAt === null)) &&
           (!q ||
-            [entry.title, entry.docId || '', entry.storageKey, entry.owner?.name || '', entry.owner?.email || ''].some(
-              (value) => value.toLocaleLowerCase('vi').includes(q),
-            )),
+            [
+              entry.title,
+              entry.docId || '',
+              entry.storageKey,
+              entry.owner?.name || '',
+              entry.owner?.email || '',
+            ].some((value) => value.toLocaleLowerCase('vi').includes(q))),
       )
-      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.storageKey.localeCompare(b.storageKey));
+      .sort(
+        (a, b) =>
+          (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.storageKey.localeCompare(b.storageKey),
+      );
     const deletedCount = entries.filter((entry) => entry.deletedAt !== null).length;
     return {
       totalCreated: entries.length,
@@ -126,7 +136,9 @@ export class DocumentAdminService {
 
   private async activeStorageKeys(): Promise<Set<string>> {
     const entries = await this.dependencies.catalog.list();
-    return new Set(entries.filter((entry) => entry.deletedAt === null).map((entry) => entry.storageKey));
+    return new Set(
+      entries.filter((entry) => entry.deletedAt === null).map((entry) => entry.storageKey),
+    );
   }
 
   async listUsers(query: AdminUserQuery = {}): Promise<AdminUserList> {
@@ -146,14 +158,21 @@ export class DocumentAdminService {
     if (!access) {
       return { totalUsers: 0, activeSessionUsers: 0, totalMatches: 0, page, pageSize, users: [] };
     }
-    const allUsers = access.listUsers(await this.activeStorageKeys());
+    const allUsers = await access.listUsers(await this.activeStorageKeys());
     const filtered = allUsers
       .filter(
         (user) =>
           !q ||
-          [user.name, user.email, user.id].some((value) => value.toLocaleLowerCase('vi').includes(q)),
+          [user.name, user.email, user.id].some((value) =>
+            value.toLocaleLowerCase('vi').includes(q),
+          ),
       )
-      .sort((a, b) => b.ownedDocuments - a.ownedDocuments || a.name.localeCompare(b.name, 'vi') || a.email.localeCompare(b.email));
+      .sort(
+        (a, b) =>
+          b.ownedDocuments - a.ownedDocuments ||
+          a.name.localeCompare(b.name, 'vi') ||
+          a.email.localeCompare(b.email),
+      );
     return {
       totalUsers: allUsers.length,
       activeSessionUsers: allUsers.filter((user) => user.activeSessions > 0).length,
@@ -164,7 +183,10 @@ export class DocumentAdminService {
     };
   }
 
-  async updateUser(userId: string, body: { name?: unknown; newPassword?: unknown }): Promise<UpdateAdminUserResult> {
+  async updateUser(
+    userId: string,
+    body: { name?: unknown; newPassword?: unknown },
+  ): Promise<UpdateAdminUserResult> {
     if (!isUserId(userId)) throw new DocumentAdminError('invalid-user-id');
     const { access } = this.dependencies;
     if (!access) throw new DocumentAdminError('user-not-found');
@@ -172,18 +194,18 @@ export class DocumentAdminService {
     return { user };
   }
 
-  revokeUserSessions(userId: string): RevokeUserSessionsResult {
+  async revokeUserSessions(userId: string): Promise<RevokeUserSessionsResult> {
     if (!isUserId(userId)) throw new DocumentAdminError('invalid-user-id');
     const { access } = this.dependencies;
     if (!access) throw new DocumentAdminError('user-not-found');
-    return { revokedSessions: access.adminRevokeUserSessions(userId) };
+    return { revokedSessions: await access.adminRevokeUserSessions(userId) };
   }
 
   async deleteUser(userId: string, confirmation: unknown): Promise<DeleteUserResult> {
     if (!isUserId(userId)) throw new DocumentAdminError('invalid-user-id');
     const { access } = this.dependencies;
     if (!access) throw new DocumentAdminError('user-not-found');
-    access.adminDeleteUser(userId, confirmation, await this.activeStorageKeys());
+    await access.adminDeleteUser(userId, confirmation, await this.activeStorageKeys());
     return { deleted: true };
   }
 }

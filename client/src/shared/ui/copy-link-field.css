@@ -1,0 +1,45 @@
+.copy-link-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.copy-link-field > label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 550;
+}
+.copy-link-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--bg-paper);
+}
+.copy-link-control input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 8px 7px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  text-overflow: ellipsis;
+}
+.copy-link-control .ui-button {
+  flex-shrink: 0;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.copy-link-error {
+  color: var(--status-offline);
+  font-size: 12px;
+  line-height: 1.6;
+}
+@media (max-width: 380px) {
+  .copy-link-control .ui-button > span {
+    display: none;
+  }
+}

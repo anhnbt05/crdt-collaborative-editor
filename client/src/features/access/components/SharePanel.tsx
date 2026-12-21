@@ -1,157 +1,130 @@
-import { useEffect, useState } from 'react';
+import { Globe2, LockKeyhole, UserPlus } from 'lucide-react';
 import type { DocumentAccess, SharedRole } from '../../../../../shared/access';
-import { accessRequest } from '../../../shared/access/session';
 import Button from '../../../shared/ui/Button';
-import { roles, labels, docPath, errorMessage } from '../model/presentation';
+import FormField from '../../../shared/ui/FormField';
+import CopyLinkField from '../../../shared/ui/CopyLinkField';
+import FeedbackMessage from '../../../shared/ui/FeedbackMessage';
+import { labels, roles } from '../model/presentation';
+import { useDocumentSharing } from '../hooks/useDocumentSharing';
+import RoleSelect from './RoleSelect';
+import ShareMembers from './ShareMembers';
+import '../collaboration.css';
 
-export function SharePanel({ doc, access, url }: { doc: string; access: DocumentAccess; url: string }) {
-  const [data, setData] = useState(access);
-  const [invitation, setInvitation] = useState<{ email: string; url: string } | null>(null);
-  useEffect(() => {
-    setData(access);
-  }, [access]);
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<SharedRole>('viewer');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const save = async (body: { email?: string; role?: SharedRole | null; linkRole?: SharedRole | null }) => {
-    setBusy(true);
-    setError('');
-    try {
-      const result = await accessRequest<DocumentAccess>(docPath(doc, 'access'), body);
-      setData(result);
-      if (result.invitationToken && body.email) {
-        const link = new URL(url);
-        link.hash = new URLSearchParams({ invite: result.invitationToken }).toString();
-        setInvitation({ email: body.email, url: link.toString() });
-      } else setInvitation(null);
-      window.dispatchEvent(new Event('syncwrite-access-changed'));
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
+export function SharePanel({
+  doc,
+  access,
+  url,
+  documentTitle,
+}: {
+  doc: string;
+  access: DocumentAccess;
+  url: string;
+  documentTitle?: string;
+}) {
+  const state = useDocumentSharing(doc, access, url);
+  const { data, busy } = state;
+  const owner = data.role === 'owner';
+  const GeneralAccessIcon = data.linkRole ? Globe2 : LockKeyhole;
   return (
     <section className="access-card share-card">
-      <h2>Chia sẻ tài liệu</h2>
-      <p>Quyền của bạn · {labels[data.role]}</p>
-      {data.role === 'owner' && (
+      <header className="collaboration-heading">
+        <h2>Chia sẻ tài liệu</h2>
+        {documentTitle && <p title={documentTitle}>{documentTitle}</p>}
+      </header>
+      {state.error && <FeedbackMessage error>{state.error}</FeedbackMessage>}
+      {state.notice && <FeedbackMessage>{state.notice}</FeedbackMessage>}
+      {owner ? (
         <>
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save({ email, role });
+            className="share-invite-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void state.invite();
             }}
           >
-            <label>
-              Thêm người qua email
-              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
-            <select
-              aria-label="Quyền collaborator"
-              value={role}
-              onChange={(e) => setRole(e.target.value as SharedRole)}
-            >
-              {roles.map((r) => (
-                <option key={r} value={r}>
-                  {labels[r]}
-                </option>
-              ))}
-            </select>
-            <Button type="submit" disabled={busy}>
-              Chia sẻ
-            </Button>
-          </form>
-          {invitation && (
-            <div className="invitation-result">
-              <p>Lời mời được tạo. Gửi liên kết riêng này đến {invitation.email} để người nhận xác nhận quyền.</p>
-              <label>
-                Liên kết lời mời
-                <input readOnly value={invitation.url} onFocus={(e) => e.target.select()} />
-              </label>
-              <a
-                href={`mailto:${encodeURIComponent(invitation.email)}?subject=${encodeURIComponent('Lời mời cộng tác SyncWrite')}&body=${encodeURIComponent(invitation.url)}`}
-              >
-                Mở email để gửi lời mời
-              </a>
-              <Button
-                onClick={() =>
-                  void navigator.clipboard
-                    .writeText(invitation.url)
-                    .catch(() => setError('Hãy sao chép liên kết trong ô phía trên.'))
-                }
-              >
-                Sao chép lời mời
+            <FormField
+              label="Thêm người qua email"
+              type="email"
+              placeholder="ten@example.com"
+              autoComplete="off"
+              required
+              disabled={busy}
+              value={state.email}
+              onChange={(event) => state.setEmail(event.target.value)}
+            />
+            <div className="share-invite-options">
+              <RoleSelect
+                label="Quyền người nhận"
+                value={state.role}
+                disabled={busy}
+                onChange={(role) => role && state.setRole(role)}
+              />
+              <Button type="submit" variant="primary" disabled={busy || !state.email.trim()}>
+                <UserPlus size={16} aria-hidden="true" />
+                {busy ? 'Đang xử lý…' : 'Mời cộng tác'}
               </Button>
+            </div>
+            <label className="check-field">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={state.notify}
+                onChange={(event) => state.setNotify(event.target.checked)}
+              />
+              Thông báo cho người nhận
+            </label>
+          </form>
+          {state.invitation && (
+            <div className="invitation-result">
+              <FeedbackMessage>
+                {state.invitation.notification === 'queued'
+                  ? `Đã tạo lời mời cho ${state.invitation.email}. Email thông báo đang được gửi.`
+                  : `Đã tạo lời mời cho ${state.invitation.email}. Sao chép liên kết để gửi cho người nhận.`}
+              </FeedbackMessage>
+              <CopyLinkField
+                label="Liên kết lời mời"
+                value={state.invitation.url}
+                buttonLabel="Sao chép lời mời"
+              />
             </div>
           )}
-          <h3>Người có quyền truy cập</h3>
-          <p>
-            {data.owner?.name} · {data.owner?.email} · Chủ sở hữu
-          </p>
-          {data.collaborators?.map((c) => (
-            <div className="collaborator-row" key={c.account.id}>
-              <span>
-                {c.account.name}
-                <small>{c.account.email}</small>
-              </span>
+          <ShareMembers data={data} busy={busy} onChange={state.changeMember} />
+          <section className="share-general">
+            <GeneralAccessIcon size={20} aria-hidden="true" />
+            <div>
+              <h3>Quyền truy cập chung</h3>
               <select
+                className="role-select"
+                aria-label="Quyền truy cập chung"
                 disabled={busy}
-                aria-label={`Quyền của ${c.account.email}`}
-                value={c.role}
-                onChange={(e) =>
-                  void save({ email: c.account.email, role: (e.target.value || null) as SharedRole | null })
+                value={data.linkRole ?? ''}
+                onChange={(event) =>
+                  void state.changeLinkRole((event.target.value || null) as SharedRole | null)
                 }
               >
-                {roles.map((r) => (
-                  <option key={r} value={r}>
-                    {labels[r]}
+                <option value="">Chỉ người được mời</option>
+                {roles.map((role) => (
+                  <option key={role} value={role}>
+                    Có liên kết: {labels[role]}
                   </option>
                 ))}
-                <option value="">Xóa quyền</option>
               </select>
+              <p>
+                {data.linkRole
+                  ? 'Người có liên kết có thể mở tài liệu với quyền đã chọn.'
+                  : 'Chỉ người được cấp quyền mới có thể mở tài liệu.'}
+              </p>
             </div>
-          ))}
-          {data.invitations?.map((i) => (
-            <div key={i.email} className="collaborator-row">
-              <span>
-                {i.email}
-                <small>Đang chờ xác nhận · {labels[i.role]}</small>
-              </span>
-              <Button disabled={busy} onClick={() => void save({ email: i.email, role: null })}>
-                Hủy lời mời
-              </Button>
-            </div>
-          ))}
-          <h3>Quyền truy cập chung</h3>
-          <select
-            disabled={busy}
-            aria-label="Quyền truy cập chung"
-            value={data.linkRole ?? ''}
-            onChange={(e) => void save({ linkRole: (e.target.value || null) as SharedRole | null })}
-          >
-            <option value="">Restricted · Chỉ người được cấp quyền</option>
-            {roles.map((r) => (
-              <option key={r} value={r}>
-                Anyone with the link · {labels[r]}
-              </option>
-            ))}
-          </select>
+          </section>
         </>
+      ) : (
+        <p className="share-permission">
+          Quyền của bạn <span className="role-badge">{labels[data.role]}</span>
+        </p>
       )}
-      <label>
-        Liên kết
-        <input readOnly value={url} onFocus={(e) => e.target.select()} />
-      </label>
-      <Button
-        onClick={() =>
-          void navigator.clipboard.writeText(url).catch(() => setError('Hãy sao chép liên kết trong ô phía trên.'))
-        }
-      >
-        Sao chép liên kết
-      </Button>
-      {error && <p role="alert">{error}</p>}
+      <footer className="share-footer">
+        <CopyLinkField label="Liên kết" value={url} />
+      </footer>
     </section>
   );
 }

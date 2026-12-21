@@ -1,7 +1,10 @@
 import type { onRequestPayload } from '@hocuspocus/server';
 import type { AdminAccess } from './adminAccess';
 import type { DocumentAdminService } from '../../application/services/documentAdmin';
-import { DocumentAdminError, type DocumentAdminErrorReason } from '../../domain/documentAdminErrors';
+import {
+  DocumentAdminError,
+  type DocumentAdminErrorReason,
+} from '../../domain/documentAdminErrors';
 import { readJsonBody, RequestError } from '../security/requestSecurity';
 import { replyJson, requireHttpMethod } from './httpResponse';
 
@@ -19,16 +22,11 @@ const errorStatus: Record<DocumentAdminErrorReason, number> = {
 export function createAdminHttpHandler(
   access: AdminAccess,
   documents: DocumentAdminService,
-  accessChanged?: () => void,
+  accessChanged?: () => void | Promise<void>,
 ) {
   return async ({ request, response }: onRequestPayload, url: URL): Promise<void> => {
     if (!url.pathname.startsWith('/api/admin/')) return;
-    try {
-      access.require(request);
-    } catch (error) {
-      if (error instanceof RequestError && error.status === 401) response.setHeader('WWW-Authenticate', 'Bearer');
-      throw error;
-    }
+    const actor = await access.require(request);
     try {
       if (url.pathname === '/api/admin/documents') {
         requireHttpMethod(request, response, 'GET');
@@ -62,11 +60,13 @@ export function createAdminHttpHandler(
           }),
         );
       }
-      const revokeMatch = /^\/api\/admin\/users\/([a-f0-9-]{36})\/revoke-sessions$/i.exec(url.pathname);
+      const revokeMatch = /^\/api\/admin\/users\/([a-f0-9-]{36})\/revoke-sessions$/i.exec(
+        url.pathname,
+      );
       if (revokeMatch) {
         requireHttpMethod(request, response, 'POST');
-        const result = documents.revokeUserSessions(revokeMatch[1]);
-        accessChanged?.();
+        const result = await documents.revokeUserSessions(revokeMatch[1]);
+        await accessChanged?.();
         replyJson(response, result);
       }
       const userMatch = /^\/api\/admin\/users\/([a-f0-9-]{36})$/i.exec(url.pathname);
@@ -77,20 +77,22 @@ export function createAdminHttpHandler(
             name: body.name,
             newPassword: body.newPassword,
           });
-          accessChanged?.();
+          await accessChanged?.();
           replyJson(response, result);
         }
         if (request.method === 'DELETE') {
+          if (userMatch[1] === actor.id) throw new RequestError(409, 'admin-self-delete');
           const body = await readJsonBody(request);
           const result = await documents.deleteUser(userMatch[1], body.confirmation);
-          accessChanged?.();
+          await accessChanged?.();
           replyJson(response, result);
         }
         requireHttpMethod(request, response, 'PATCH');
       }
       throw new RequestError(404, 'not-found');
     } catch (error) {
-      if (error instanceof DocumentAdminError) throw new RequestError(errorStatus[error.reason], error.reason);
+      if (error instanceof DocumentAdminError)
+        throw new RequestError(errorStatus[error.reason], error.reason);
       throw error;
     }
   };

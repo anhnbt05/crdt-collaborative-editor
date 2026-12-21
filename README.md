@@ -12,13 +12,16 @@ Developed for **SE400 — CRDT and Local-First Architecture for Real-Time Collab
 
 Guides: [Use SyncWrite](docs/user-guide.md) · [PRs, Dependabot and release/image tags](docs/maintainer-guide.md) · [Azure quickstart](docs/azure-quickstart.md).
 
-> **Sandbox only:** participant names are display labels, not authenticated identities. Anyone who knows a document identifier can read, edit, change history metadata and restore that document. Use sample data only. Do not enter personal, confidential or regulated information.
+> **Source and deployment:** current source uses verified accounts, personal workspaces and document permissions backed by PostgreSQL. The hosted demo remains for sample data; check its build and deployment acceptance separately. See [account setup](docs/authentication.md).
 
 ## Features
 
+- Verified email/password accounts, Google sign-in and exactly one personal workspace per account.
+- Personal document lists, per-document roles/invitations, optional invitation notifications and owner deletion.
+- Workspace themes/backgrounds synchronized through Neon PostgreSQL.
 - Rich text: headings, lists, alignment, document fonts, font size and personal undo/redo.
 - UUID document links independent of titles, with legacy links preserved.
-- Operator page at `/admin`: document inventory, counts, search and deletion, enabled only with a server-side admin key.
+- Administrator page at `/admin`: account-based access to document inventory, counts, search, user management and deletion.
 - Paste clipboard images (PNG/JPEG/GIF/WebP, up to 5 MiB) with persistent server attachments and history support.
 - Real-time editing, collaborator cursors and connection status.
 - Local drafts that survive reload and offline editing, with explicit synchronization status.
@@ -34,18 +37,20 @@ Use **Node.js 22** (minimum 22.14.0) and **pnpm 10.34.1**. Use a current patched
 
 ```bash
 pnpm install --frozen-lockfile
+# Configure server/.env from server/.env.example first.
+pnpm --filter server db:migrate
 pnpm dev
 ```
 
-Open <http://127.0.0.1:5173>. Create a document and share its link, or try two tabs with the same document identifier:
+Configure Neon and the email sender using [account setup](docs/authentication.md) and [email/Google instructions](docs/email-and-google-setup.md). Open <http://127.0.0.1:5173>, register, confirm your email, then create a document from your personal workspace. Existing document URLs remain supported:
 
 ```text
 http://127.0.0.1:5173/?doc=725f5f96-a8d9-47db-9d14-61aa1df8f56f
 ```
 
-`pnpm dev:client` and `pnpm dev:server` start each service separately. The backend binds to `127.0.0.1:1234`. Vite proxies both `/api` and the `/collaboration` WebSocket endpoint; do not expose either development server to the Internet.
+`pnpm dev` starts the backend on `127.0.0.1:1234`, waits for its health endpoint, then starts Vite on port 5173. Keep this terminal running while using the application. Starting the command again detects the existing workspace session. Run `pnpm dev:stop` to close both services before starting again; terminating the coordinator also closes its managed children. Source, shared contracts and `server/.env` changes automatically restart the backend. A port occupied by another application produces a clear error without stopping that application. `pnpm dev:client` and `pnpm dev:server` remain available for separate terminals. Vite proxies both `/api` and the `/collaboration` WebSocket endpoint; do not expose either development server to the Internet.
 
-New documents use a fresh UUID as their collaboration key; their title lives in the shared Yjs `documentSettings.title` map. Display names remain in browser storage. Existing name-based links keep their original key so saved documents and drafts remain accessible.
+New documents use a fresh UUID as their collaboration key; their title lives in the shared Yjs `documentSettings.title` map and projects into the SQL document list. Account display names are stored server-side. Existing name-based links keep their original key so migrated documents and drafts remain accessible.
 
 ## Architecture
 
@@ -73,11 +78,18 @@ See [architecture](docs/architecture.md), [compatibility](docs/compatibility.md)
 
 The optional AI assistant runs separately from the editor backend. Follow
 [the AI quick start](ai/README.md) to configure Gemini and start the Python service
-on loopback port 8001. The development client includes a compact streaming chat
-panel; Redis is optional for temporary history. Local preview supports general
+on loopback port 8001. The legacy development shell includes a compact streaming chat
+panel; the new authenticated shell withholds it until its separate integration is complete. Redis is optional for temporary history. Local preview supports general
 chat and text the user pastes. Document retrieval and mutations remain disabled
 until authenticated, document-scoped backend APIs are implemented. The current
 production container does not include the Python service.
+
+SQL integration, workspace browser and deployment smoke checks require `TEST_DATABASE_URL`
+pointing to a dedicated test database. Apply the committed schema to that database first
+using `DATABASE_DIRECT_URL` and `pnpm --filter server db:migrate`. CI provisions PostgreSQL
+automatically. Tests use synthetic accounts and a fake mail sender; they do not load
+`server/.env` as their test configuration. SQL unit cases are skipped without
+`TEST_DATABASE_URL`; deployment smoke requires it explicitly.
 
 ```bash
 pnpm --filter tests exec playwright install chromium
@@ -105,14 +117,13 @@ Run load experiments only on an isolated environment you control. Raw JSON and M
 | `CRDT_ADDRESS` | `127.0.0.1` | Backend bind address |
 | `CRDT_PORT` | `1234` | Backend HTTP/WebSocket port |
 | `CRDT_DATA_DIR` | `data` relative to server working directory | Persistent state, contracts and history |
-| `CRDT_ADMIN_TOKEN` | unset (admin API disabled) | Random operator key, at least 32 characters; never set as a `VITE_*` variable |
 | `CRDT_PUBLIC_DEMO` | `false` | Enable extra demo limits and hide metrics |
 | `CRDT_ALLOWED_ORIGINS` | local browser origins in development | Comma-separated exact browser origins |
 | `VITE_COLLABORATION_URL` | `ws(s)://<current-host>/collaboration` | Optional build-time transport override |
 | `SITE_URL` | unset | Build-time public HTTPS origin for canonical, social URL and sitemap |
 | `APP_BUILD_ID` | Git commit plus `-dirty` when modified | Build identity shown in the application |
 
-Use [client](client/.env.example) and [server](server/.env.example) examples. The backend does not automatically load `.env`; export variables or use systemd's environment file. Never put secrets in `VITE_*`: those values are public browser code.
+Use [client](client/.env.example) and [server](server/.env.example) examples. The local backend loads `server/.env`; environment variables supplied by the parent process take precedence. Production uses the deployment environment file. Never put secrets in `VITE_*`: those values are public browser code.
 
 Authentication and document-level RBAC are enabled by default. Production startup requires explicit HTTPS allowed origins. See [Authentication and document permissions](docs/authentication.md) for accounts, sharing, access checks and migration of existing documents.
 
@@ -120,7 +131,7 @@ Server defaults include a 1 MiB WebSocket message limit, 64 KiB JSON body limit,
 
 Raw image uploads use `POST /api/images` with the document ID, current collaboration contract and restore generation. Images stay outside the CRDT payload under `CRDT_DATA_DIR/images/`; each document permits 100 distinct files or 50 MiB total. Back up that directory together with document state and history. Paste requires a connection; immutable image URLs are retained for historical snapshots. Deploy the client and server schema 3 together and apply the updated Nginx upload limit. See [compatibility](docs/compatibility.md) before upgrading or rolling back.
 
-For operator administration, set `CRDT_ADMIN_TOKEN` on the backend, restart it, and open `/admin`. The key stays in tab memory and travels in the Authorization header. This operator credential is independent of document accounts and roles. Deletion records a durable tombstone before closing collaborators and purging state, history, contract files and images. Offline drafts cannot recreate the deleted ID; device-local backups remain available. Include `document-catalog.json` in server backups and rollback/recovery plans. See [the operator guide](docs/admin.md).
+For system administration, migrate SQL and run `pnpm --filter server db:admin admin` to provision a username/password administrator. Open `/admin` and sign in; email and mail-provider setup are not required for this provisioned account. The application uses its normal HttpOnly session cookie and checks the current SQL system role for every admin request. Shared operator keys are no longer accepted. Deletion records a durable tombstone before closing collaborators and purging state, history, contract files and images. Offline drafts cannot recreate the deleted ID; device-local backups remain available. Include `document-catalog.json` in server backups and rollback/recovery plans. See [the operator guide](docs/admin.md).
 
 ## Build and deployment
 
@@ -142,4 +153,4 @@ Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md). Report vulne
 
 SyncWrite is [MIT licensed](LICENSE). Dependencies retain their own licenses, including SIL OFL for bundled fonts. Run `pnpm notices` after dependency updates; distributed builds include generated third-party notices at `/third-party-notices.txt`. See [upstream license provenance](third-party/README.md).
 
-Limitations: no authenticated document access, no end-to-end encryption, one backend instance with filesystem persistence, no automatic demo-data expiry, and no detailed formatting diff. Markdown export does not retain paragraph alignment. Browser-local drafts are not an off-device backup.
+Limitations: no end-to-end encryption, one backend instance with filesystem document persistence, no automatic demo-data expiry, and no detailed formatting diff. Markdown export does not retain paragraph alignment. Browser-local drafts are not an off-device backup. Google and email delivery require provider configuration; AI integration remains separate work.

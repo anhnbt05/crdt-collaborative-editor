@@ -21,16 +21,23 @@ for (const [license, packages] of Object.entries(licenses).sort(([a], [b]) => a.
     const files = (await readdir(directory))
       .filter((name) => /^(licen[cs]e|copying|notice)(\.|$)/i.test(name))
       .sort();
-    sections.push(`## ${dependency.name} (${dependency.versions.join(', ')})`, '', `License: ${license}`, '');
+    sections.push(
+      `## ${dependency.name} (${dependency.versions.join(', ')})`,
+      '',
+      `License: ${license}`,
+      '',
+    );
     if (files.length === 0) {
       const version = dependency.versions[0];
-      const fallback = dependency.name.startsWith('@hocuspocus/')
-        ? `hocuspocus-${version}.txt`
-        : dependency.name.startsWith('@tiptap/')
-          ? `tiptap-${version}.txt`
-          : dependency.name === 'punycode.js'
-            ? `punycode-${version}.txt`
-            : undefined;
+      const fallback = ['pg-types', 'pgpass', 'drizzle-orm'].includes(dependency.name)
+        ? `${dependency.name}-${version}.txt`
+        : dependency.name.startsWith('@hocuspocus/')
+          ? `hocuspocus-${version}.txt`
+          : dependency.name.startsWith('@tiptap/')
+            ? `tiptap-${version}.txt`
+            : dependency.name === 'punycode.js'
+              ? `punycode-${version}.txt`
+              : undefined;
       if (!fallback || dependency.versions.length !== 1)
         throw new Error(`Missing license text for ${dependency.name}; review before distribution.`);
       sections.push(await readFile(resolve('third-party/licenses', fallback), 'utf8'), '');
@@ -39,5 +46,8 @@ for (const [license, packages] of Object.entries(licenses).sort(([a], [b]) => a.
       sections.push(`### ${file}`, '', await readFile(join(directory, file), 'utf8'), '');
   }
 }
-await writeFile(resolve('client/public/third-party-notices.txt'), sections.join('\n').replace(/\r\n/g, '\n').trimEnd() + '\n');
+await writeFile(
+  resolve('client/public/third-party-notices.txt'),
+  sections.join('\n').replace(/\r\n/g, '\n').trimEnd() + '\n',
+);
 console.log('Updated client/public/third-party-notices.txt');
