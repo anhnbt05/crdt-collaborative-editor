@@ -5,7 +5,7 @@ import PasswordField from '../../../shared/ui/PasswordField';
 import googleLogo from '../assets/google-g.png';
 import { useAccountForm } from '../hooks/useAccountForm';
 import AccountSessions from './AccountSessions';
-import { credentialHints } from '../model/accountValidation';
+import { registrationPasswordHint } from '../model/accountValidation';
 import { credentialPolicy } from '../../../../../shared/credentials';
 import '../account.css';
 
@@ -86,7 +86,6 @@ export function AccountPanel({
               required
               disabled={busy}
               maxLength={credentialPolicy.email.maxLength}
-              hint={mode === 'login' ? credentialHints.identifier : undefined}
               autoCapitalize="none"
               spellCheck={false}
               value={form.identifier}
@@ -123,8 +122,8 @@ export function AccountPanel({
               maxLength={credentialPolicy.password.maxLength}
               hint={
                 mode === 'register' && session.features?.managedAuth
-                  ? credentialHints.newPassword
-                  : credentialHints.password
+                  ? registrationPasswordHint
+                  : undefined
               }
               value={form.password}
               autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
@@ -140,7 +139,6 @@ export function AccountPanel({
                 session.features?.managedAuth ? credentialPolicy.password.minLength : undefined
               }
               maxLength={credentialPolicy.password.maxLength}
-              hint={credentialHints.newPassword}
               required={mode === 'reset'}
               value={form.newPassword}
               autoComplete="new-password"

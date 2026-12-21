@@ -28,7 +28,8 @@ for (const theme of ['light', 'retro', 'pastel', 'dracula', 'dim', 'sunset']) {
     const identifier = page.getByLabel('Email hoặc username', { exact: true });
     const password = page.getByLabel('Mật khẩu', { exact: true });
     await expect(identifier).not.toHaveAttribute('aria-invalid', 'true');
-    await expect(feedback(identifier)).toContainText('3–30');
+    await expect(feedback(identifier)).toHaveCount(0);
+    await expect(feedback(password)).toHaveCount(0);
     await identifier.fill('ab');
     await expect(identifier).toHaveAttribute('aria-invalid', 'true');
     await expect(feedback(identifier)).toContainText('ít nhất 3');
@@ -70,7 +71,7 @@ for (const theme of ['light', 'retro', 'pastel', 'dracula', 'dim', 'sunset']) {
     await password.fill('a');
     await expect(identifier).not.toHaveAttribute('aria-invalid', 'true');
     await expect(password).not.toHaveAttribute('aria-invalid', 'true');
-    await expect(feedback(identifier)).not.toHaveClass('form-field-error');
+    await expect(feedback(identifier)).toHaveCount(0);
     expect(attempts).toBe(0);
   });
 }
@@ -120,6 +121,7 @@ test('registration validates email, display name and new-password length before 
   const password = page.getByLabel('Mật khẩu', { exact: true });
   await expect(password).not.toHaveAttribute('aria-invalid', 'true');
   await expect(feedback(password)).toContainText('8–256');
+  await expect(feedback(password)).not.toContainText(';');
   await email.fill('writer@');
   await name.fill(' ');
   await password.fill('short');

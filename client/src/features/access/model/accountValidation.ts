@@ -3,11 +3,7 @@ import { credentialPolicy, isUsername } from '../../../../../shared/credentials'
 export type AccountMode = 'login' | 'register' | 'verify-sent' | 'verify' | 'forgot' | 'reset';
 export type AccountField = 'identifier' | 'name' | 'password' | 'newPassword';
 
-export const credentialHints = {
-  identifier: `Username: ${credentialPolicy.username.minLength}–${credentialPolicy.username.maxLength} ký tự, gồm a–z, 0–9, _ hoặc .`,
-  password: `Tối đa ${credentialPolicy.password.maxLength} ký tự; phân biệt hoa/thường.`,
-  newPassword: `${credentialPolicy.password.minLength}–${credentialPolicy.password.maxLength} ký tự; không bắt buộc chữ hoa hay ký tự đặc biệt.`,
-};
+export const registrationPasswordHint = `${credentialPolicy.password.minLength}–${credentialPolicy.password.maxLength} ký tự. Không bắt buộc chữ hoa hay ký tự đặc biệt.`;
 
 export function emailError(value: string): string {
   const email = value.trim();

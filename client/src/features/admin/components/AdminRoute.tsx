@@ -9,7 +9,6 @@ import Button from '../../../shared/ui/Button';
 import { usePageMetadata } from '../../../shared/hooks/usePageMetadata';
 import AdminPage from './AdminPage';
 import '../../access/account.css';
-import { credentialHints } from '../../access/model/accountValidation';
 import { credentialPolicy } from '../../../../../shared/credentials';
 import '../styles/admin.css';
 
@@ -56,7 +55,6 @@ export default function AdminRoute() {
                   required
                   disabled={form.busy}
                   maxLength={credentialPolicy.email.maxLength}
-                  hint={credentialHints.identifier}
                   value={form.identifier}
                   onChange={(event) => form.setIdentifier(event.target.value)}
                 />
@@ -67,7 +65,6 @@ export default function AdminRoute() {
                   required
                   disabled={form.busy}
                   maxLength={credentialPolicy.password.maxLength}
-                  hint={credentialHints.password}
                   value={form.password}
                   onChange={(event) => form.setPassword(event.target.value)}
                 />
