@@ -110,7 +110,14 @@ export class RequestSecurity {
   checkRequest(request: IncomingMessage): void {
     if ((request.url?.length ?? 0) > 4096) throw new RequestError(414, 'url-too-long');
     this.checkOrigin(request, false);
-    if (request.headers['sec-fetch-site'] === 'cross-site') throw new RequestError(403, 'cross-site-request');
+    const googleCallbackNavigation =
+      request.method === 'GET' &&
+      request.url?.split('?', 1)[0] === '/api/auth/callback/google' &&
+      request.headers['sec-fetch-mode'] === 'navigate' &&
+      request.headers['sec-fetch-dest'] === 'document';
+    // Google returns via cross-site navigation; Better Auth still validates state and cookies.
+    if (request.headers['sec-fetch-site'] === 'cross-site' && !googleCallbackNavigation)
+      throw new RequestError(403, 'cross-site-request');
     if (/^\/api\/auth\/(?:register|login|account)(?:\?|$)/.test(request.url ?? '') && !this.authAttempts.allow(request.socket.remoteAddress ?? 'unknown'))
       throw new RequestError(429, 'authentication-rate-exceeded');
     if (!this.requests.allow(request.socket.remoteAddress ?? 'unknown'))

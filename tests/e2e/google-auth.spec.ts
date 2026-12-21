@@ -57,24 +57,56 @@ test('Google button completes the native callback and reuses the existing passwo
     );
     const context = await runtime.access.identity.auth.$context;
     const provider = context.socialProviders.find((candidate) => candidate.id === 'google')!;
+    let exchanges = 0;
     // Mock the provider network seam only; state, cookies, linking, SQL and the UI remain real.
-    provider.validateAuthorizationCode = async () => ({
-      accessToken: 'synthetic-google-access',
-      idToken: 'synthetic-google-id',
-      scopes: ['openid', 'email', 'profile'],
-    });
+    provider.validateAuthorizationCode = async () => {
+      exchanges += 1;
+      return {
+        accessToken: 'synthetic-google-access',
+        idToken: 'synthetic-google-id',
+        scopes: ['openid', 'email', 'profile'],
+      };
+    };
     provider.getUserInfo = async () => ({
       user: { email: email.toUpperCase(), emailVerified: true, name: 'Google display name' },
       data: { sub: `google-${userId}` },
     });
     await runtime.server.listen();
+    const invalidCallback = await page.request.get(
+      `${runtime.server.httpURL}/api/auth/callback/google?state=synthetic-invalid-state&code=synthetic-code`,
+      {
+        maxRedirects: 0,
+        headers: {
+          'sec-fetch-site': 'cross-site',
+          'sec-fetch-mode': 'navigate',
+          'sec-fetch-dest': 'document',
+        },
+      },
+    );
+    expect(invalidCallback.status()).toBe(302);
+    expect(new URL(invalidCallback.headers().location).searchParams.get('error')).toBeTruthy();
+    expect(invalidCallback.headers()['set-cookie'] || '').not.toContain('session_token=');
+    expect(exchanges).toBe(0);
     await page.route(
       (url) => url.pathname.startsWith('/api/'),
       async (route) => {
         const url = new URL(route.request().url());
+        const callback = url.pathname === '/api/auth/callback/google';
+        if (callback) expect(route.request().isNavigationRequest()).toBe(true);
         const response = await route.fetch({
           url: runtime.server.httpURL + url.pathname + url.search,
           maxRedirects: 0,
+          // APIRequestContext replay does not synthesize browser navigation metadata.
+          headers: {
+            ...(await route.request().allHeaders()),
+            ...(callback
+              ? {
+                  'sec-fetch-site': 'cross-site',
+                  'sec-fetch-mode': 'navigate',
+                  'sec-fetch-dest': 'document',
+                }
+              : {}),
+          },
         });
         await route.fulfill({ response });
       },
@@ -114,6 +146,7 @@ test('Google button completes the native callback and reuses the existing passwo
     expect(binding.access_token).toBeTruthy();
     expect(binding.access_token).not.toBe('synthetic-google-access');
     expect(binding.id_token).toBeNull();
+    expect(exchanges).toBe(1);
   } finally {
     await runtime.server.destroy();
     try {
