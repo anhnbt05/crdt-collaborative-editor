@@ -43,6 +43,9 @@
 .form-field .has-trailing input {
   padding-right: 50px;
 }
+.form-field .has-trailing input::-ms-reveal {
+  display: none;
+}
 .form-field small {
   color: var(--text-muted);
   font-weight: 400;
