@@ -74,6 +74,12 @@ export function usePersonalWorkspace() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const noticeDuration = 5000;
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), noticeDuration);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
   const { setTheme } = useTheme();
   const savedTheme = query.data?.workspace.theme;
   useEffect(() => {
@@ -139,6 +145,7 @@ export function usePersonalWorkspace() {
     busy,
     error: error || (documentQuery.error ? errorMessage(documentQuery.error) : ''),
     notice,
+    noticeDuration,
     remove: (id: string) =>
       perform(
         () => removeDocument(id),

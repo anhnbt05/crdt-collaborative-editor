@@ -325,9 +325,24 @@ export class PostgresAccessService implements AccessService {
           subject: `${owner.name} mời bạn cộng tác trên SyncWrite`,
           content: actionEmail(
             'Bạn nhận được lời mời cộng tác',
-            `${owner.name} mời bạn tham gia tài liệu “${doc.title}”. Hãy đăng nhập bằng ${email} đã xác minh để nhận lời mời.`,
+            `${owner.name} mời bạn cùng làm việc trên một tài liệu.`,
             'Mở lời mời',
             url.toString(),
+            {
+              details: [
+                { label: 'Tài liệu', value: doc.title },
+                {
+                  label: 'Quyền',
+                  value: {
+                    viewer: 'Người xem',
+                    commenter: 'Người nhận xét',
+                    editor: 'Người chỉnh sửa',
+                  }[body.role as SharedRole],
+                },
+                { label: 'Gửi đến', value: email },
+              ],
+              note: 'Lời mời có hiệu lực trong 7 ngày. Hãy đăng nhập bằng đúng email nhận lời mời và xác minh email để tiếp tục.',
+            },
           ),
         });
         queued = true;

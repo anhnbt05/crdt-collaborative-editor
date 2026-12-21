@@ -1,4 +1,6 @@
 .feedback-message {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: flex-start;
   gap: 9px;
@@ -10,6 +12,24 @@
   font-size: 12px;
   line-height: 1.7;
   overflow-wrap: anywhere;
+}
+.feedback-message-timer {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: currentColor;
+  transform-origin: left;
+  animation: feedback-countdown var(--feedback-duration) linear forwards;
+}
+@keyframes feedback-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feedback-message-timer {
+    animation: none;
+  }
 }
 .feedback-message > svg {
   flex-shrink: 0;

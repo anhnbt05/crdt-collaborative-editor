@@ -150,7 +150,9 @@ export default function WorkspaceHome({
         {(state.error || state.notice) && (
           <div className="workspace-feedback">
             {state.error && <FeedbackMessage error>{state.error}</FeedbackMessage>}
-            {state.notice && <FeedbackMessage>{state.notice}</FeedbackMessage>}
+            {state.notice && (
+              <FeedbackMessage durationMs={state.noticeDuration}>{state.notice}</FeedbackMessage>
+            )}
           </div>
         )}
         {personal && (
