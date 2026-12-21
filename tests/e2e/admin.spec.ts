@@ -94,36 +94,23 @@ test.afterEach(async () => {
   for (const context of operatorContexts.splice(0)) await context.close();
 });
 
-test('admin header controls stay aligned on desktop and mobile in light and dark themes', async ({
-  page,
-}, testInfo) => {
+test('admin header keeps logout reachable on desktop and mobile', async ({ page }, testInfo) => {
   await page.goto('/admin');
   await signInAdmin(page);
   await expect(page.getByRole('table')).toBeVisible();
-  const theme = page.getByRole('button', { name: 'Chọn chủ đề giao diện', exact: true });
-  const lock = page.getByRole('button', { name: 'Đăng xuất', exact: true });
+  const header = page.locator('.admin-header');
+  const logout = header.getByRole('button', { name: 'Đăng xuất', exact: true });
+  await expect(header.getByRole('button')).toHaveCount(1);
   for (const width of [1280, 375, 320]) {
     await page.setViewportSize({ width, height: 812 });
-    for (const name of ['Light', 'Dim']) {
-      await theme.click();
-      await page.getByRole('option', { name: new RegExp(`^${name}`) }).click();
-      const themeBounds = await theme.boundingBox();
-      const lockBounds = await lock.boundingBox();
-      expect(themeBounds).not.toBeNull();
-      expect(lockBounds).not.toBeNull();
-      expect(Math.abs(themeBounds!.y - lockBounds!.y)).toBeLessThanOrEqual(1);
-      expect(themeBounds!.height).toBe(lockBounds!.height);
-      expect(themeBounds!.height).toBeGreaterThanOrEqual(width < 700 ? 44 : 36);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-        true,
-      );
-      await page.screenshot({
-        path: testInfo.outputPath(`admin-${width}-${name}.png`),
-        fullPage: true,
-      });
-    }
+    await expect(logout).toBeInViewport();
+    expect((await logout.boundingBox())!.height).toBeGreaterThanOrEqual(width < 700 ? 44 : 36);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: testInfo.outputPath('admin-' + width + '.png'), fullPage: true });
   }
-  await lock.click();
+  await logout.click();
   await expect(page.getByLabel('Email hoặc username', { exact: true })).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
 });
@@ -214,6 +201,15 @@ test('admin inventory requires a signed-in account, distinguishes duplicate name
   await expect(cards).toHaveText(['2', '2', '0']);
   await expect(admin.getByRole('cell', { name: first, exact: true })).toBeVisible();
   await expect(admin.getByRole('cell', { name: second, exact: true })).toBeVisible();
+  for (const name of ['Người đang mở', 'Nội dung đã lưu', 'Trạng thái', 'Thao tác']) {
+    const column = admin.getByRole('columnheader', { name, exact: true });
+    await expect(column).toHaveCSS('text-align', 'center');
+    const index = await column.evaluate((cell) => (cell as HTMLTableCellElement).cellIndex);
+    await expect(admin.locator('tbody tr').first().getByRole('cell').nth(index)).toHaveCSS(
+      'text-align',
+      'center',
+    );
+  }
   expect(
     await admin.evaluate(() =>
       [JSON.stringify(localStorage), JSON.stringify(sessionStorage)].join(' '),

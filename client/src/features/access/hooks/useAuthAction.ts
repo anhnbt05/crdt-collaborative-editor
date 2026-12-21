@@ -11,6 +11,6 @@ function subscribe(changed: () => void) {
 }
 function snapshot() {
   const params = new URLSearchParams(window.location.hash.slice(1));
-  return params.has('verify') || params.has('reset') ? window.location.hash : '';
+  return params.has('verify') ? window.location.hash : '';
 }
 export const useAuthAction = () => useSyncExternalStore(subscribe, snapshot);

@@ -421,47 +421,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         await pool.end();
       }
     }, 30_000);
-    it('recovers a password through an email button and revokes old sessions', async () => {
-      const owner = await signup('Password recovery');
-      const response = await request('/api/auth/request-password-reset', '', {
+    it('rejects self-service password recovery without generating email or revoking sessions', async () => {
+      const owner = await signup('No self-service recovery');
+      const mailCount = mailbox.filter((message) => message.to === owner.email).length;
+      const requestReset = await request('/api/auth/request-password-reset', '', {
         email: owner.email,
       });
-      expect(response.status).toBe(200);
-      await vi.waitFor(async () => {
-        await runtime.mail.flush();
-        expect(
-          mailbox.some(
-            (message) => message.to === owner.email && message.subject.includes('Đặt lại'),
-          ),
-        ).toBe(true);
-      });
-      const message = mailbox.find(
-        (mail) => mail.to === owner.email && mail.subject.includes('Đặt lại'),
-      )!;
-      const url = new URL(message.html.match(/href="([^"]+)"/)![1].replaceAll('&amp;', '&'));
-      const token = new URLSearchParams(url.hash.slice(1)).get('reset');
-      const changed = await request('/api/auth/reset-password', '', {
-        token,
+      expect(requestReset.status).toBe(404);
+      const reset = await request('/api/auth/reset-password', '', {
+        token: 'synthetic-token',
         newPassword: 'Updated-synthetic-password-123',
       });
-      expect(changed.status).toBe(200);
-      expect((await request('/api/workspace', owner.cookie)).status).toBe(401);
-      expect(
-        (
-          await request('/api/auth/sign-in/email', '', {
-            email: owner.email,
-            password,
-          })
-        ).status,
-      ).toBe(401);
-      const login = await runtime.access.identity.auth.api.signInEmail({
-        body: {
-          email: owner.email,
-          password: 'Updated-synthetic-password-123',
-        },
-        asResponse: true,
-      });
-      expect(login.status).toBe(200);
+      expect(reset.status).toBe(404);
+      expect((await request('/api/auth/reset-password/synthetic-token')).status).toBe(404);
+      await runtime.mail.flush();
+      expect(mailbox.filter((message) => message.to === owner.email)).toHaveLength(mailCount);
+      expect((await request('/api/workspace', owner.cookie)).status).toBe(200);
     }, 30_000);
     it('updates operator-managed credentials atomically, including accounts without a local password', async () => {
       const owner = await signup('Operator-managed account');

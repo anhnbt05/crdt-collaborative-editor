@@ -26,14 +26,14 @@ export function managedAuthHttp(identity: ManagedAuth, db: Database) {
       ['/api/auth/session', '/api/auth/account'].includes(url.pathname)
     )
       return;
-    // Verification/reset must never pretend to send mail when no sender exists.
+    if (/^\/api\/auth\/(?:request-password-reset|reset-password)(?:\/|$)/.test(url.pathname)) {
+      response.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      response.end(JSON.stringify({ error: 'not-found' }));
+      throw undefined;
+    }
     if (
       !identity.mailConfigured &&
-      [
-        '/api/auth/sign-up/email',
-        '/api/auth/send-verification-email',
-        '/api/auth/request-password-reset',
-      ].includes(url.pathname)
+      ['/api/auth/sign-up/email', '/api/auth/send-verification-email'].includes(url.pathname)
     ) {
       response.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       response.end(JSON.stringify({ error: 'email-not-configured' }));

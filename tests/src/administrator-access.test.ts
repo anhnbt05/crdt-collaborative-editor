@@ -134,6 +134,19 @@ it.skipIf(!enabled)(
     const session = await (await request('/api/auth/session', cookie)).json();
     expect(session.account).toMatchObject({ id: administratorId, username, systemRole: 'admin' });
     expect(session.features.email).toBe(false);
+    expect(session).not.toHaveProperty('workspace');
+    expect((await request('/api/workspace', cookie)).status).toBe(403);
+    expect((await request('/api/workspace/documents', cookie)).status).toBe(403);
+    expect(
+      (await request('/api/documents', cookie, { title: 'Admin workspace guard' })).status,
+    ).toBe(403);
+    expect(
+      (
+        await database.pool.query('select id from syncwrite.workspaces where owner_id=$1', [
+          administratorId,
+        ])
+      ).rowCount,
+    ).toBe(0);
     expect((await request('/api/admin/documents', cookie)).status).toBe(200);
     expect((await request('/api/admin/users', cookie)).status).toBe(200);
     expect(

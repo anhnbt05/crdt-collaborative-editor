@@ -30,7 +30,7 @@ import {
 } from '../database/schema';
 import type { ManagedAuth } from './managedAuth';
 import { actionEmail } from '../mail/templates';
-import { requireAccount } from '../../application/services/requireAccount';
+import { requireAccount, requireWorkspaceAccount } from '../../application/services/requireAccount';
 import { ensurePersonalWorkspace } from '../persistence/personalWorkspace';
 import { commentPage } from '../persistence/commentPages';
 import type { CommentQuery } from '../../../../shared/workspace';
@@ -139,7 +139,7 @@ export class PostgresAccessService implements AccessService {
     return requireAccount(this, cookie);
   }
   async create(cookie: string, title = 'Tài liệu chưa đặt tên') {
-    const owner = await requireAccount(this, cookie);
+    const owner = await requireWorkspaceAccount(this, cookie);
     const workspace = await ensurePersonalWorkspace(this.db, owner);
     const id = randomUUID();
     await this.db.insert(documents).values({

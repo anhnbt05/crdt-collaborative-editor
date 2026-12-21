@@ -1,7 +1,7 @@
 import { credentialPolicy, isUsername } from '../../../../../shared/credentials';
 
-export type AccountMode = 'login' | 'register' | 'verify-sent' | 'verify' | 'forgot' | 'reset';
-export type AccountField = 'identifier' | 'name' | 'password' | 'newPassword';
+export type AccountMode = 'login' | 'register' | 'verify-sent' | 'verify';
+export type AccountField = 'identifier' | 'name' | 'password';
 
 export const registrationPasswordHint = `${credentialPolicy.password.minLength}–${credentialPolicy.password.maxLength} ký tự. Không bắt buộc chữ hoa hay ký tự đặc biệt.`;
 
@@ -42,28 +42,22 @@ export function signInErrors(identifier: string, password: string) {
 
 export function accountFieldErrors(input: {
   mode: AccountMode;
-  signedIn: boolean;
   managed: boolean;
   identifier: string;
   name: string;
   password: string;
-  newPassword: string;
 }): Partial<Record<AccountField, string>> {
-  const { mode, signedIn, managed, identifier, name, password, newPassword } = input;
-  if (mode === 'verify' || mode === 'verify-sent') return {};
-  if (mode === 'forgot') return { identifier: emailError(identifier) };
-  if (mode === 'reset') return { newPassword: passwordError(newPassword, managed) };
-  if (mode === 'login' && !signedIn) return signInErrors(identifier, password);
+  const { mode, managed, identifier, name, password } = input;
+  if (mode === 'login') return signInErrors(identifier, password);
+  if (mode !== 'register') return {};
+  const displayName = name.trim();
   return {
-    ...(!signedIn ? { identifier: emailError(identifier) } : {}),
-    name: !name.trim()
+    identifier: emailError(identifier),
+    name: !displayName
       ? 'Vui lòng nhập tên hiển thị.'
-      : name.trim().length > credentialPolicy.name.maxLength
-        ? `Tên hiển thị tối đa ${credentialPolicy.name.maxLength} ký tự.`
+      : displayName.length > credentialPolicy.name.maxLength
+        ? 'Tên hiển thị tối đa 80 ký tự.'
         : '',
-    ...(!signedIn || newPassword
-      ? { password: passwordError(password, !signedIn && managed) }
-      : {}),
-    ...(signedIn && newPassword ? { newPassword: passwordError(newPassword, managed) } : {}),
+    password: passwordError(password, managed),
   };
 }

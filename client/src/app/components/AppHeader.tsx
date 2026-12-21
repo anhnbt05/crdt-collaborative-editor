@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Link2, MessageSquareText, Pencil, UserRound } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Link2,
+  LogOut,
+  MessageSquareText,
+  Pencil,
+  UserRound,
+} from 'lucide-react';
 import ThemePicker from '../../shared/theme/ThemePicker';
 import AppVersion from './AppVersion';
 import type { useAppUpdate } from '../hooks/useAppUpdate';
@@ -18,7 +26,8 @@ interface AppHeaderProps {
   onGoHome: () => void;
   onCopyShareUrl: () => string;
   onAccount?: () => void;
-  onAdmin?: () => void;
+  onLogout?: () => void;
+  loggingOut?: boolean;
   onShare?: () => void;
   onComments?: () => void;
   appUpdate: ReturnType<typeof useAppUpdate>;
@@ -35,7 +44,8 @@ export default function AppHeader({
   onCopyShareUrl,
   appUpdate,
   onAccount,
-  onAdmin,
+  onLogout,
+  loggingOut,
   onShare,
   onComments,
   showThemePicker = true,
@@ -187,12 +197,20 @@ export default function AppHeader({
       </div>
 
       <div className="header-right">
-        {onAdmin && (
-          <Button variant="header" onClick={onAdmin}>
-            Quản trị
+        {onLogout && (
+          <Button
+            variant="header"
+            onClick={onLogout}
+            disabled={loggingOut}
+            aria-label="Đăng xuất"
+            title="Đăng xuất"
+          >
+            <LogOut size={15} aria-hidden="true" />
+            <span className="header-action-label">Đăng xuất</span>
           </Button>
         )}
         {!authenticationPage &&
+          !onLogout &&
           (editingUser ? (
             <form
               className="inline-edit-form"

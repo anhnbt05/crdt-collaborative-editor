@@ -125,6 +125,8 @@ export function usePersonalWorkspace() {
     section,
     setSection: (value: WorkspaceSection) => {
       changeSection(value);
+      setNotice('');
+      setError('');
       resetPages();
     },
     search,

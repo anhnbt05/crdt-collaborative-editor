@@ -23,7 +23,9 @@ export function createAccessHttpHandler(
         enabled: !!access,
         account,
         ...(features ? { features } : {}),
-        ...(account && preferences ? { workspace: await preferences(token) } : {}),
+        ...(account && account.systemRole !== 'admin' && preferences
+          ? { workspace: await preferences(token) }
+          : {}),
       });
     }
     if (!access) return;

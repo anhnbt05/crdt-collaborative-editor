@@ -7,3 +7,9 @@ export async function requireAccount(accounts: AccountReader, token: string) {
   if (!account) throw new RequestError(401, 'login-required');
   return account;
 }
+
+export async function requireWorkspaceAccount(accounts: AccountReader, token: string) {
+  const account = await requireAccount(accounts, token);
+  if (account.systemRole === 'admin') throw new RequestError(403, 'access-denied');
+  return account;
+}

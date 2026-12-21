@@ -26,14 +26,14 @@ export default function AdminDocumentTable({
             <th scope="col">Người sở hữu</th>
             <th scope="col">ID tài liệu</th>
             <th scope="col">Thời gian</th>
-            <th scope="col" className="admin-numeric">
+            <th scope="col" className="admin-numeric admin-centered">
               Người đang mở
             </th>
-            <th scope="col" className="admin-numeric">
+            <th scope="col" className="admin-numeric admin-centered">
               Nội dung đã lưu
             </th>
-            <th scope="col">Trạng thái</th>
-            <th scope="col">Thao tác</th>
+            <th scope="col" className="admin-centered">Trạng thái</th>
+            <th scope="col" className="admin-centered">Thao tác</th>
           </tr>
         </thead>
         <tbody>
@@ -58,13 +58,13 @@ export default function AdminDocumentTable({
                 <small>Tạo: {date(document.createdAt)}</small>
                 <small>Cập nhật: {date(document.updatedAt)}</small>
               </td>
-              <td className="admin-numeric">{document.connectedUsers}</td>
-              <td className="admin-numeric">
+              <td className="admin-numeric admin-centered">{document.connectedUsers}</td>
+              <td className="admin-numeric admin-centered">
                 {document.stateBytes < 1024
                   ? `${document.stateBytes} B`
                   : `${numberFormat.format(document.stateBytes / 1024)} KiB`}
               </td>
-              <td>
+              <td className="admin-centered">
                 <span
                   className={`admin-status ${document.deletedAt === null ? 'is-active' : document.purgedAt === null ? 'is-pending' : 'is-deleted'}`}
                 >
@@ -75,7 +75,7 @@ export default function AdminDocumentTable({
                       : 'Đã xóa'}
                 </span>
               </td>
-              <td>
+              <td className="admin-centered">
                 {(document.deletedAt === null || document.purgedAt === null) && (
                   <Button variant="danger" disabled={busy} onClick={() => onDelete(document)}>
                     <Trash2 size={14} aria-hidden="true" />

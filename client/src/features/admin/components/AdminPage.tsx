@@ -3,7 +3,6 @@ import { FileText, LogOut, RefreshCw, Search, Users } from 'lucide-react';
 import type { AdminDocument, AdminUser } from '../../../../../shared/documentAdmin';
 import { useDocumentAdmin } from '../hooks/useDocumentAdmin';
 import { usePageMetadata } from '../../../shared/hooks/usePageMetadata';
-import ThemePicker from '../../../shared/theme/ThemePicker';
 import LoadingStatus from '../../../shared/components/LoadingStatus';
 import Button from '../../../shared/ui/Button';
 import Pagination from '../../../shared/ui/Pagination';
@@ -41,14 +40,13 @@ export default function AdminPage() {
     <div className="admin-shell">
       <header className="admin-header">
         <div className="admin-brand">
-          <a href="/" aria-label="Trang bắt đầu SyncWrite">
+          <div className="admin-brand-name">
             <BrandLogo className="admin-brand-logo" />
             <span>SyncWrite</span>
-          </a>
+          </div>
           <span>Quản trị</span>
         </div>
         <div className="admin-header-actions">
-          <ThemePicker triggerVariant="secondary" />
           <Button
             className="admin-lock-button"
             aria-label="Đăng xuất"

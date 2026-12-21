@@ -9,12 +9,10 @@ import {
 
 const registration = {
   mode: 'register' as const,
-  signedIn: false,
   managed: true,
   identifier: 'writer@example.com',
   name: 'Người viết',
   password: 'Test1234',
-  newPassword: '',
 };
 
 describe('shared account validation', () => {
@@ -53,26 +51,12 @@ describe('shared account validation', () => {
     );
     expect(accountFieldErrors({ ...registration, password: 'a' }).password).not.toBe('');
   });
-  it('checks only fields used by registration, verification and recovery', () => {
+  it('checks only fields used by registration and verification', () => {
     expect(Object.values(accountFieldErrors(registration)).filter(Boolean)).toEqual([]);
     expect(accountFieldErrors({ ...registration, identifier: 'admin' }).identifier).not.toBe('');
     expect(accountFieldErrors({ ...registration, name: ' ' }).name).not.toBe('');
     expect(
       accountFieldErrors({ ...registration, mode: 'verify', identifier: '', password: '' }),
     ).toEqual({});
-    expect(accountFieldErrors({ ...registration, mode: 'forgot', identifier: 'writer@' })).toEqual({
-      identifier: emailError('writer@'),
-    });
-    expect(
-      accountFieldErrors({ ...registration, mode: 'reset', newPassword: 'short' }).newPassword,
-    ).not.toBe('');
-  });
-  it('requires the current password only when an account changes its password', () => {
-    const profile = { ...registration, signedIn: true, mode: 'login' as const, password: '' };
-    expect(Object.values(accountFieldErrors(profile)).filter(Boolean)).toEqual([]);
-    expect(accountFieldErrors({ ...profile, newPassword: 'Test5678' }).password).not.toBe('');
-    expect(
-      accountFieldErrors({ ...profile, newPassword: 'short', password: 'old' }).newPassword,
-    ).not.toBe('');
   });
 });

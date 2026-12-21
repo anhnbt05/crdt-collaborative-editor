@@ -1,6 +1,6 @@
 # Accounts, personal workspaces and document permissions
 
-The application entry point uses Better Auth and PostgreSQL. Every account has exactly one personal workspace; collaborators are managed per document. New documents receive server-generated UUIDs, Restricted access and one Owner. Yjs content/history, restore generations, attachments and durable deletion tombstones retain their existing formats.
+The application entry point uses Better Auth and PostgreSQL. Every verified regular account has one personal workspace. System administrators use the administration dashboard. Collaborators are managed per document. New documents receive server-generated UUIDs, Restricted access and one Owner. Yjs content/history, restore generations, attachments and durable deletion tombstones retain their existing formats.
 
 ## Setup
 
@@ -17,13 +17,13 @@ Configure SMTP or a verified-domain transactional sender and Google OAuth using 
 
 ## Account lifecycle
 
-Register with email, display name and an 8–256 character password. Registration sends a message with an **Xác nhận email** button and does not create an authenticated application session. The button opens an application confirmation screen. After confirming, the account can sign in. Verification links expire after one hour; the login screen supports resending them. Password recovery also uses an expiring email action and revokes existing sessions after a successful reset.
+Register with email, display name and an 8–256 character password. Registration sends a message with an **Xác nhận email** button and does not create an authenticated application session. The button opens an application confirmation screen. After confirming, the account can sign in. Verification links expire after one hour; the login screen supports resending them.
 
-Both login forms accept **Email hoặc username**. An identifier containing `@` uses native email sign-in; other identifiers use native username sign-in. Registration and email recovery still require email. Usernames are currently operator-provisioned administrator identities, with 3–30 ASCII letters, digits, `_` or `.`, a unique lowercase stored value, and an 8–256 character case-sensitive password without a composition requirement. No password is embedded in the application. Administrators signing in from the main form can open **Quản trị** in the header.
+Both login forms accept **Email hoặc username**. An identifier containing `@` uses native email sign-in; other identifiers use native username sign-in. Registration requires email. Usernames are currently operator-provisioned administrator identities, with 3–30 ASCII letters, digits, `_` or `.`, a unique lowercase stored value, and an 8–256 character case-sensitive password without a composition requirement. No password is embedded in the application. Administrators signing in from the main form can open **Quản trị** in the header.
 
 Password requirements appear only on the registration form. Login forms show field feedback only when validation finds an error. Format errors update while typing or after blur, with a red border, red inline note and linked accessible description; untouched fields start neutral. Submitting an invalid form focuses its first invalid input and sends no authentication request. Editing clears stale server errors, and changing form mode resets validation visibility. New passwords enforce the minimum length; sign-in only checks presence and maximum length so previously imported short passwords can still be authenticated by the server. Account existence, password correctness and privileges remain server checks performed on submission.
 
-**Tiếp tục với Google** uses the configured Google provider and requires a verified provider email. It does not request Gmail access. A verified Google email matching an already verified password account automatically links Google to that same user ID. The existing workspace, documents, roles, password and chosen profile remain unchanged; repeated Google sign-ins reuse that identity. Both emails must be verified before the first link, and different email addresses cannot be linked. An unverified local registration must complete its confirmation link first. The account dialog supports profile/password changes, active-session listing, signing out other devices and signing out the current device.
+**Tiếp tục với Google** uses the configured Google provider and requires a verified provider email. It does not request Gmail access. A verified Google email matching an already verified password account automatically links Google to that same user ID. The existing workspace, documents, roles, password and chosen profile remain unchanged; repeated Google sign-ins reuse that identity. Both emails must be verified before the first link, and different email addresses cannot be linked. An unverified local registration must complete its confirmation link first. The header provides sign-out. An administrator can reset a user password through account administration.
 
 Better Auth owns password hashing, OAuth validation, verification tokens and signed session cookies. Production cookies are HttpOnly and Secure; SameSite=Lax permits the Google redirect flow. The application retains its Origin/body/rate guards and the library's authentication limits. Browser credentials stay in cookies, not local storage. Account changes clear private HTTP query caches. Existing offline editor drafts keep their separate account/document scope.
 
@@ -58,7 +58,6 @@ The same policies protect REST and WebSocket access. Session/role changes invali
 | `/api/auth/session` | Application account, capabilities and personal appearance preferences |
 | `/api/auth/sign-up/email`, `/sign-in/email`, `/sign-in/social` under `/api/auth` | Native Better Auth registration and sign-in |
 | `/api/auth/verify-email`, `/send-verification-email` | Confirmation and resend |
-| `/api/auth/request-password-reset`, `/reset-password` | Recovery actions |
 | `/api/auth/list-sessions`, `/revoke-other-sessions`, `/sign-out` | Session management |
 | `/api/auth/account` | Application profile/password updates |
 | `/api/workspace` | Read dashboard or update appearance using its revision |

@@ -11,7 +11,7 @@ import { CommentsPanel } from '../features/access/components/CommentsPanel';
 import { useDocumentAccess } from '../features/access/hooks/useDocumentAccess';
 import { useAccessSession } from '../shared/access/session';
 import { canEdit } from '../../../shared/access';
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ThemeProvider } from '../shared/theme/ThemeContext';
 import { useSessionParams } from './hooks/useSessionParams';
 import AppHeader from './components/AppHeader';
@@ -21,6 +21,8 @@ import Welcome from '../features/home/components/Welcome';
 import AssistantPanel from '../features/ai/components/AssistantPanel';
 import DemoNotice from './components/DemoNotice';
 import { usePageMetadata } from '../shared/hooks/usePageMetadata';
+import { useSignOut } from '../features/access/hooks/useSignOut';
+import FeedbackMessage from '../shared/ui/FeedbackMessage';
 
 const Editor = lazy(() => import('../features/editor/components/Editor'));
 const AdminRoute = lazy(() => import('../features/admin/components/AdminRoute'));
@@ -60,6 +62,14 @@ function Workspace() {
       throw new Error('Tài liệu đã thay đổi. Hãy thử cập nhật lại.');
   }, [docName]);
   const appUpdate = useAppUpdate(beforeReload);
+  const logout = useSignOut(async () => {
+    await reloadGuard.current?.();
+    setPanel(null);
+  });
+  const openingAdmin = session.account?.systemRole === 'admin' && !docName;
+  useEffect(() => {
+    if (openingAdmin) window.location.replace('/admin');
+  }, [openingAdmin]);
   const visibleTitle = role ? docTitle : 'Tài liệu';
   usePageMetadata(docName, visibleTitle);
   const assistant = aiEnabled && !session.features?.managedAuth && <AssistantPanel />;
@@ -67,6 +77,8 @@ function Workspace() {
   const signingIn =
     session.enabled &&
     (!!authAction || (!session.account && (!docName || (!!documentAccess && !role))));
+
+  if (openingAdmin) return <LoadingStatus>Đang mở trang quản trị…</LoadingStatus>;
 
   return (
     <div
@@ -82,17 +94,15 @@ function Workspace() {
         onSwitchDoc={switchDoc}
         onGoHome={() => switchDoc('')}
         onCopyShareUrl={buildShareUrl}
-        onAccount={session.enabled ? () => setPanel('account') : undefined}
-        onAdmin={
-          session.account?.systemRole === 'admin'
-            ? () => window.location.assign('/admin')
-            : undefined
-        }
+        onAccount={session.enabled && !session.account ? () => setPanel('account') : undefined}
+        onLogout={session.account && !signingIn ? logout.submit : undefined}
+        loggingOut={logout.busy}
         onShare={session.enabled && role ? () => setPanel('share') : undefined}
         onComments={session.enabled && role ? () => setPanel('comments') : undefined}
         appUpdate={appUpdate}
       />
       <main className="app-main">
+        {logout.error && <FeedbackMessage error>{logout.error}</FeedbackMessage>}
         {(!session.features?.managedAuth || session.features.publicDemo) && (
           <DemoNotice authenticated={session.enabled} />
         )}
@@ -173,10 +183,7 @@ function Workspace() {
             <X size={19} aria-hidden="true" />
           </Button>
           {panel === 'account' ? (
-            <AccountPanel
-              onClose={() => setPanel(null)}
-              beforeLogout={() => reloadGuard.current?.() ?? Promise.resolve()}
-            />
+            <AccountPanel onSignedIn={() => setPanel(null)} />
           ) : (
             documentAccess?.access &&
             (panel === 'share' ? (

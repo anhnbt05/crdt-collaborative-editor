@@ -126,26 +126,6 @@ export function createManagedAuth(
         hash: async (password: string): Promise<string> => hashPassword(password),
         verify: verifyStoredPassword,
       },
-      revokeSessionsOnPasswordReset: true,
-      async sendResetPassword({ user, token }) {
-        if (user.email.endsWith('@accounts.syncwrite.invalid'))
-          throw new APIError('BAD_REQUEST', {
-            message: 'Use the administrator recovery tool',
-            code: 'username-recovery-required',
-          });
-        const url = new URL(baseURL);
-        url.hash = new URLSearchParams({ reset: token }).toString();
-        await mail.enqueue({
-          to: user.email,
-          subject: 'Đặt lại mật khẩu SyncWrite',
-          ...actionEmail(
-            'Đặt lại mật khẩu',
-            'Bạn vừa yêu cầu đặt lại mật khẩu. Liên kết này chỉ có hiệu lực trong thời gian ngắn.',
-            'Đặt lại mật khẩu',
-            url.toString(),
-          ),
-        });
-      },
     },
     emailVerification: {
       sendOnSignUp: true,

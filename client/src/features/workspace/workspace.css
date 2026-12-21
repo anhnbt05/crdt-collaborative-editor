@@ -330,7 +330,25 @@
 .workspace-settings {
   display: grid;
   gap: 20px;
-  max-width: 760px;
+  width: 100%;
+}
+.workspace-feedback {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.workspace-page-description {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.workspace-page-heading > .workspace-read-notifications {
+  display: inline-flex;
+}
+.workspace-notification-copy {
+  flex: 1;
+  min-width: 0;
 }
 .workspace-settings-card {
   background: var(--bg-paper);

@@ -8,7 +8,7 @@ const errorMessages: Record<string, string> = {
   USERNAME_TOO_LONG: 'Tên đăng nhập tối đa 30 ký tự.',
   'username-managed': 'Tên đăng nhập quản trị được tạo bởi người vận hành hệ thống.',
   'username-recovery-required':
-    'Tài khoản này không dùng email khôi phục. Hãy liên hệ người vận hành để đặt lại mật khẩu.',
+    'Tài khoản quản trị đăng nhập bằng username và mật khẩu.',
   'origin-not-allowed':
     'Địa chỉ trang hiện tại không khớp cấu hình đăng nhập. Khi chạy local, hãy mở http://127.0.0.1:5173 rồi thử lại.',
   INVALID_ORIGIN:
@@ -43,7 +43,7 @@ const errorMessages: Record<string, string> = {
   EMAIL_NOT_VERIFIED: 'Bạn cần xác nhận email trước khi đăng nhập.',
   INVALID_EMAIL_OR_PASSWORD: 'Email hoặc mật khẩu không chính xác.',
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
-    'Email này đã được đăng ký. Hãy đăng nhập hoặc đặt lại mật khẩu.',
+    'Email này đã được đăng ký. Hãy đăng nhập bằng tài khoản hiện có.',
   PASSWORD_TOO_SHORT: 'Mật khẩu cần ít nhất 8 ký tự.',
   PASSWORD_TOO_LONG: 'Mật khẩu tối đa 256 ký tự.',
   INVALID_TOKEN: 'Liên kết không hợp lệ hoặc đã hết hạn. Hãy yêu cầu một email mới.',
@@ -51,7 +51,7 @@ const errorMessages: Record<string, string> = {
   account_not_linked:
     'Email này đã có tài khoản. Hãy xác nhận email đã đăng ký trước khi tiếp tục với Google.',
   unable_to_link_account:
-    'Email này đã có tài khoản. Hãy đăng nhập bằng email và mật khẩu hoặc đặt lại mật khẩu.',
+    'Email này đã có tài khoản. Hãy đăng nhập bằng email và mật khẩu.',
   email_not_verified: 'Bạn cần xác nhận email trước khi đăng nhập.',
   access_denied: 'Bạn đã hủy đăng nhập Google. Bạn có thể thử lại hoặc dùng email.',
   TOO_MANY_REQUESTS: 'Bạn thao tác quá nhanh. Vui lòng đợi một chút rồi thử lại.',

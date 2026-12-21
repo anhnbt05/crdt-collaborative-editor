@@ -17,6 +17,7 @@ import Button from '../../../shared/ui/Button';
 import Pagination from '../../../shared/ui/Pagination';
 import Dialog from '../../../shared/ui/Dialog';
 import EmptyState from '../../../shared/ui/EmptyState';
+import FeedbackMessage from '../../../shared/ui/FeedbackMessage';
 import LoadingStatus from '../../../shared/components/LoadingStatus';
 import DocumentActions from '../../../shared/components/DocumentActions';
 import { useDialogFocus } from '../../../shared/hooks/useDialogFocus';
@@ -122,6 +123,11 @@ export default function WorkspaceHome({
         <header className="workspace-page-heading">
           <div>
             <h1>{title}</h1>
+            {state.section === 'notifications' && (
+              <p className="workspace-page-description">
+                Lời mời cộng tác tài liệu được gửi đến bạn.
+              </p>
+            )}
           </div>
           {personal && (
             <Button variant="primary" onClick={() => setDialog('create')}>
@@ -129,16 +135,23 @@ export default function WorkspaceHome({
               Tài liệu mới
             </Button>
           )}
+          {state.section === 'notifications' && unread > 0 && (
+            <Button
+              className="workspace-read-notifications"
+              variant="ghost"
+              disabled={state.busy}
+              onClick={() => void state.markRead()}
+            >
+              <Check size={16} aria-hidden="true" />
+              Đánh dấu tất cả đã đọc
+            </Button>
+          )}
         </header>
-        {state.error && (
-          <p className="form-error" role="alert">
-            {state.error}
-          </p>
-        )}
-        {state.notice && (
-          <p className="form-notice" role="status">
-            {state.notice}
-          </p>
+        {(state.error || state.notice) && (
+          <div className="workspace-feedback">
+            {state.error && <FeedbackMessage error>{state.error}</FeedbackMessage>}
+            {state.notice && <FeedbackMessage>{state.notice}</FeedbackMessage>}
+          </div>
         )}
         {personal && (
           <>
@@ -254,11 +267,6 @@ export default function WorkspaceHome({
           ))}
         {state.section === 'notifications' && (
           <>
-            {unread > 0 && (
-              <Button variant="ghost" disabled={state.busy} onClick={() => void state.markRead()}>
-                Đánh dấu tất cả đã đọc
-              </Button>
-            )}
             {notifications.length ? (
               <div className="workspace-invitation-list">
                 {notifications.map((n) => (
@@ -266,20 +274,24 @@ export default function WorkspaceHome({
                     key={n.id}
                     className={`workspace-invitation ${n.read ? '' : 'is-unread'}`}
                   >
-                    <Bell size={20} aria-hidden="true" />
-                    <div>
+                    <span className="workspace-list-icon">
+                      <Bell size={20} aria-hidden="true" />
+                    </span>
+                    <div className="workspace-notification-copy">
                       <h2>{n.title}</h2>
                       <small>{new Date(n.createdAt).toLocaleDateString('vi')}</small>
                     </div>
-                    <Button variant="ghost" onClick={() => state.setSection('invitations')}>
-                      Xem lời mời
-                    </Button>
+                    {invitations.some((invitation) => invitation.documentId === n.documentId) && (
+                      <Button variant="ghost" onClick={() => state.setSection('invitations')}>
+                        Xem lời mời
+                      </Button>
+                    )}
                   </article>
                 ))}
               </div>
             ) : (
-              <EmptyState icon={<Bell size={30} />} title="Bạn đã cập nhật mọi thứ">
-                <p>Thông báo cộng tác sẽ xuất hiện ở đây.</p>
+              <EmptyState icon={<Bell size={30} />} title="Chưa có thông báo">
+                <p>Thông báo xuất hiện khi người mời cộng tác bật gửi thông báo.</p>
               </EmptyState>
             )}
           </>

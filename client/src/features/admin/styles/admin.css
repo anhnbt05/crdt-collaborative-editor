@@ -3,7 +3,6 @@
   font-family: 'Segoe UI', system-ui, sans-serif;
 }
 
-/* Application bar and shared controls use the same metrics, including ThemePicker. */
 .admin-header {
   display: flex;
   align-items: center;
@@ -21,7 +20,7 @@
   align-items: center;
   gap: 12px;
 }
-.admin-brand a {
+.admin-brand-name {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -45,12 +44,6 @@
 .admin-header-actions {
   gap: 8px;
   flex-shrink: 0;
-}
-.admin-header-actions .theme-picker-wrapper {
-  display: flex;
-}
-.admin-header .theme-popover {
-  color: var(--text-primary);
 }
 .admin-page {
   max-width: 1440px;
@@ -251,6 +244,9 @@
   margin-top: 2px;
   color: var(--text-secondary);
   white-space: nowrap;
+}
+.admin-table .admin-centered {
+  text-align: center;
 }
 .admin-numeric {
   text-align: right;

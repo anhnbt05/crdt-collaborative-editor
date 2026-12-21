@@ -125,6 +125,14 @@ test('verified onboarding, personal workspace, appearance, invitations and owner
     await page.getByRole('button', { name: 'Dracula', exact: true }).click();
     await page.getByRole('button', { name: 'Oải hương', exact: true }).click();
     await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+    const settings = page.locator('.workspace-settings');
+    const feedback = page.getByRole('status').filter({ hasText: 'Đã lưu workspace của bạn.' });
+    await expect(feedback).toBeVisible();
+    const settingsBounds = (await settings.boundingBox())!;
+    const feedbackBounds = (await feedback.boundingBox())!;
+    expect(settingsBounds.width).toBeGreaterThan(760);
+    expect(settingsBounds.x).toBeCloseTo(feedbackBounds.x, 0);
+    expect(settingsBounds.width).toBeCloseTo(feedbackBounds.width, 0);
     await expect(page.locator('.workspace-home')).toHaveClass(/workspace-bg-lavender/);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dracula');
     await expect(page.getByText('Góc viết của tôi', { exact: true })).toBeVisible();

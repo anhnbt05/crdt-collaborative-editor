@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { hashNewPassword } from '../security/passwordCompatibility';
 import type { Database } from './connection';
-import { account, session, user, workspaces } from './schema';
+import { account, session, user } from './schema';
 import { credentialPolicy, isUsername } from '../../../../shared/credentials';
 
 /** Trusted operator provisioning only. Public authentication never accepts system roles/usernames. */
@@ -43,9 +43,6 @@ export async function provisionAdministrator(
         username,
         systemRole: 'admin',
       });
-      await tx
-        .insert(workspaces)
-        .values({ id: randomUUID(), ownerId: id, name: 'Workspace quản trị' });
     }
     await tx
       .insert(account)

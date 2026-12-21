@@ -92,10 +92,7 @@ test('administrator signs in by username without email, retains its session on r
     await page.getByLabel('Email hoặc username', { exact: true }).fill(username);
     await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-    await expect(
-      page.getByRole('heading', { name: 'Tài liệu của tôi', exact: true }),
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Quản trị', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin$/);
     await expect(page.getByRole('table')).toBeVisible();
   } finally {
     await runtime.server.destroy();

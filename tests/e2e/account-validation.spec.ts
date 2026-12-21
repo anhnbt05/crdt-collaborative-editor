@@ -143,26 +143,19 @@ test('registration validates email, display name and new-password length before 
   ]);
 });
 
-test('recovery and reset use the same inline feedback and clear errors when switching modes', async ({
+test('login omits password recovery and clears inline errors when switching forms', async ({
   page,
 }) => {
-  await page.route('**/api/auth/reset-password', (route) => route.fulfill({ json: {} }));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Quên mật khẩu?', exact: true }).click();
-  const email = page.getByLabel('Email', { exact: true });
-  await email.fill('writer');
-  await expect(email).toHaveAttribute('aria-invalid', 'true');
-  await page.getByRole('button', { name: 'Về đăng nhập', exact: true }).click();
-  await expect(page.getByLabel('Email hoặc username', { exact: true })).not.toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Quên mật khẩu?', exact: true })).toHaveCount(0);
+  await page.getByLabel('Email hoặc username', { exact: true }).fill('ab');
+  await expect(page.getByLabel('Email hoặc username', { exact: true })).toHaveAttribute(
     'aria-invalid',
     'true',
   );
-  await page.goto('/#reset=synthetic-token');
-  const password = page.getByLabel('Mật khẩu mới', { exact: true });
-  await password.fill('short');
-  await expect(password).toHaveAttribute('aria-invalid', 'true');
-  await password.fill('Test1234');
-  await expect(password).not.toHaveAttribute('aria-invalid', 'true');
-  await page.getByRole('button', { name: 'Lưu mật khẩu mới', exact: true }).click();
-  await expect(page.getByText('Đã cập nhật mật khẩu. Hãy đăng nhập lại.')).toBeVisible();
+  await page.getByRole('button', { name: 'Tạo tài khoản mới', exact: true }).click();
+  await expect(page.getByLabel('Email', { exact: true })).not.toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
 });

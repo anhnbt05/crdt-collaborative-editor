@@ -17,7 +17,7 @@ The Neon pooled URL belongs in `DATABASE_URL`; the direct URL belongs in `DATABA
 
 Some managed school/work accounts, security-key-only configurations and Advanced Protection accounts do not offer app passwords. See [Google's account requirements](https://support.google.com/accounts/answer/185833). Gmail SMTP is a small-project option with provider sending limits; a verified-domain transactional provider can replace it through the existing mail adapter.
 
-Without a configured sender, the application rejects verification/reset delivery requests and notified invitations instead of pretending to send them. Silent invitations can still be created by an authenticated owner. Verification and password-reset requests always require email delivery; the invitation notification checkbox does not disable account verification.
+Without a configured sender, the application rejects verification requests and notified invitations instead of pretending to send them. Silent invitations can still be created by an authenticated owner. Account verification requires email delivery independently of the invitation notification setting.
 
 ## Google OAuth client
 

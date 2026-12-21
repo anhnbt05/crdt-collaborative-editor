@@ -63,13 +63,6 @@
   background: var(--accent-soft);
   color: var(--accent-text);
 }
-.account-card .auth-forgot {
-  display: flex;
-  margin: 8px -8px 0 auto;
-  min-height: 36px;
-  padding: 7px 8px;
-  font-size: 12px;
-}
 .auth-alternative {
   display: flex;
   align-items: center;
@@ -176,29 +169,6 @@
   flex-shrink: 0;
   margin-top: 3px;
 }
-.account-card .account-logout {
-  margin-top: 20px;
-  width: 100%;
-}
-.account-sessions {
-  margin-top: 26px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border-subtle);
-}
-.account-session {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 0;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-.account-session small {
-  display: block;
-  color: var(--text-muted);
-  font-size: 10px;
-  margin-top: 3px;
-}
 .access-dialog .access-card.account-card {
   border: none;
   border-radius: 0;
@@ -277,12 +247,6 @@
     min-height: 44px;
     padding-top: 10px;
     padding-bottom: 10px;
-  }
-  .is-auth-page .auth-forgot {
-    min-height: 32px;
-    margin-top: 0;
-    padding-top: 5px;
-    padding-bottom: 5px;
   }
   .is-auth-page .auth-alternative {
     margin: 12px 0;

@@ -10,7 +10,7 @@ import { isThemeId } from '../../../../shared/themes';
 import type { WorkspaceAccess, WorkspaceService } from '../../application/ports/workspace';
 import { RequestError } from '../../domain/requestError';
 import type { Database } from '../database/connection';
-import { requireAccount } from '../../application/services/requireAccount';
+import { requireWorkspaceAccount } from '../../application/services/requireAccount';
 import { ensurePersonalWorkspace } from './personalWorkspace';
 import { documentStorageKey } from './documentStorageKey';
 import { workspaceDocuments } from './workspaceDocuments';
@@ -39,7 +39,7 @@ export class PostgresWorkspaceService implements WorkspaceService {
     private readonly access: WorkspaceAccess,
   ) {}
   private async currentWorkspace(cookie: string) {
-    const owner = await requireAccount(this.access, cookie);
+    const owner = await requireWorkspaceAccount(this.access, cookie);
     const workspace = await ensurePersonalWorkspace(this.db, owner);
     return { owner, workspace };
   }
@@ -50,7 +50,7 @@ export class PostgresWorkspaceService implements WorkspaceService {
     return (await this.currentWorkspace(cookie)).workspace.id;
   }
   async documents(cookie: string, query: WorkspaceDocumentQuery) {
-    const owner = await requireAccount(this.access, cookie);
+    const owner = await requireWorkspaceAccount(this.access, cookie);
     return workspaceDocuments(this.db, owner.id, query);
   }
   async overview(cookie: string, includeDocuments = true): Promise<WorkspaceOverview> {
@@ -139,7 +139,7 @@ export class PostgresWorkspaceService implements WorkspaceService {
     return workspaceOf(updated);
   }
   async acceptInvitation(cookie: string, id: string, accept: boolean) {
-    const actor = await requireAccount(this.access, cookie);
+    const actor = await requireWorkspaceAccount(this.access, cookie);
     await this.db.transaction(async (tx) => {
       const [invitation] = await tx
         .delete(invitations)
@@ -170,7 +170,7 @@ export class PostgresWorkspaceService implements WorkspaceService {
     this.access.invalidate();
   }
   async readNotifications(cookie: string) {
-    const actor = await requireAccount(this.access, cookie);
+    const actor = await requireWorkspaceAccount(this.access, cookie);
     await this.db
       .update(notifications)
       .set({ read: true })

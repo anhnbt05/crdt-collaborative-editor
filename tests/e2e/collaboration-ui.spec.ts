@@ -165,6 +165,21 @@ test('failed comments preserve the draft and Ctrl+Enter sends it once on retry',
   await expect(page.locator('.comment-entry')).toHaveCount(3);
 });
 
+test('workspace notifications describe invitations and open the invitation inbox', async ({
+  page,
+}) => {
+  await mockCollaborationUi(page, 'light');
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Thông báo/ }).click();
+  const notifications = page.getByRole('region', { name: 'Thông báo', exact: true });
+  await expect(
+    notifications.getByText('Lời mời cộng tác tài liệu được gửi đến bạn.'),
+  ).toBeVisible();
+  await expect(notifications.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' })).toBeVisible();
+  await notifications.getByRole('button', { name: 'Xem lời mời' }).click();
+  await expect(page.getByRole('heading', { name: 'Lời mời', exact: true })).toBeVisible();
+});
+
 test('viewers can read comments and copy links without invitation or write controls', async ({
   page,
 }) => {

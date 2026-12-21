@@ -8,10 +8,7 @@ import {
 import {
   clearAuthAction,
   googleSignIn,
-  requestPasswordReset,
   resendVerification,
-  resetPassword,
-  signOut,
   submitIdentity,
   verifyEmail,
 } from '../api/authApi';
@@ -24,17 +21,14 @@ import {
 } from '../model/accountValidation';
 import { useFieldValidation } from '../../../shared/hooks/useFieldValidation';
 
-export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promise<void>) {
+export function useAccountForm(onSignedIn?: () => void) {
   const { session, setSession } = useAccessSession();
   const authAction = useAuthAction();
   const action = new URLSearchParams(authAction.slice(1));
-  const [mode, setMode] = useState<AccountMode>(
-    action.has('verify') ? 'verify' : action.has('reset') ? 'reset' : 'login',
-  );
+  const [mode, setMode] = useState<AccountMode>(action.has('verify') ? 'verify' : 'login');
   const [identifier, setIdentifier] = useState('');
-  const [name, setName] = useState(session.account?.name || '');
+  const [name, setName] = useState('');
   const [password, setPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(() => {
     const code = new URLSearchParams(window.location.search).get('error');
@@ -44,18 +38,15 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
   const validation = useFieldValidation<AccountField>(
     accountFieldErrors({
       mode,
-      signedIn: !!session.account,
       managed: !!session.features?.managedAuth,
       identifier,
       name,
       password,
-      newPassword,
     }),
-    `${mode}:${!!session.account}`,
+    mode,
   );
   useEffect(() => {
-    if (authAction)
-      setMode(new URLSearchParams(authAction.slice(1)).has('verify') ? 'verify' : 'reset');
+    if (authAction) setMode('verify');
   }, [authAction]);
   const run = async (task: () => Promise<void>) => {
     if (busy) return;
@@ -82,30 +73,6 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
         setNotice('Email đã được xác nhận. Bạn có thể đăng nhập.');
         return;
       }
-      if (mode === 'forgot') {
-        await requestPasswordReset(identifier);
-        setNotice('Nếu email đã được đăng ký, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.');
-        return;
-      }
-      if (mode === 'reset') {
-        await resetPassword(action.get('reset') || '', newPassword);
-        clearAuthAction();
-        await refresh();
-        setMode('login');
-        setNotice('Đã cập nhật mật khẩu. Hãy đăng nhập lại.');
-        return;
-      }
-      if (session.account) {
-        await accessRequest('auth/account', {
-          name,
-          ...(newPassword ? { password, newPassword } : {}),
-        });
-        await refresh();
-        setNewPassword('');
-        setPassword('');
-        setNotice('Đã lưu thông tin tài khoản.');
-        return;
-      }
       await submitIdentity(session, mode === 'register' ? 'register' : 'login', {
         name,
         identifier,
@@ -117,7 +84,7 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
         return;
       }
       await refresh();
-      onClose?.();
+      onSignedIn?.();
     });
   };
   return {
@@ -147,12 +114,6 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
       validation.touch('password');
       setError('');
     },
-    newPassword,
-    setNewPassword: (value: string) => {
-      setNewPassword(value);
-      validation.touch('newPassword');
-      setError('');
-    },
     busy,
     error,
     notice,
@@ -162,13 +123,6 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
       run(async () => {
         await resendVerification(identifier);
         setNotice('Đã yêu cầu gửi lại email. Hãy kiểm tra cả thư mục spam.');
-      }),
-    logout: () =>
-      run(async () => {
-        await beforeLogout?.();
-        await signOut(session);
-        await refresh();
-        onClose?.();
       }),
     login: () => {
       clearAuthAction();
