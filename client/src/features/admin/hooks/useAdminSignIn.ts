@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { accessRequest, useAccessSession, type Session } from '../../../shared/access/session';
-import { signOut } from '../../access/api/authApi';
+import { signInWithIdentifier, signOut } from '../../access/api/authApi';
 import { errorMessage } from '../../access/model/presentation';
 
 export function useAdminSignIn() {
   const { session, setSession } = useAccessSession();
-  const [username, setUsername] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -23,16 +23,16 @@ export function useAdminSignIn() {
   }
   return {
     session,
-    username,
+    identifier,
     password,
-    setUsername,
+    setIdentifier,
     setPassword,
     busy,
     error,
     submit: (event: FormEvent) => {
       event.preventDefault();
       return run(async () => {
-        await accessRequest('auth/sign-in/username', { username: username.trim(), password });
+        await signInWithIdentifier(identifier, password);
         setPassword('');
         setSession(await accessRequest<Session>('auth/session'));
       });

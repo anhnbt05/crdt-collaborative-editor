@@ -15,7 +15,7 @@ test('administrator signs in by username without email, retains its session on r
   test.skip(!process.env.TEST_DATABASE_URL, 'Requires the isolated SQL test database');
   test.setTimeout(45_000);
   const username = `admin_${randomUUID().slice(0, 8)}`;
-  const password = 'Synthetic-browser-admin-123';
+  const password = 'Test1234';
   const directory = await mkdtemp(join(tmpdir(), 'syncwrite-admin-browser-'));
   const { db, pool } = connectDatabase(process.env.TEST_DATABASE_URL!);
   const actor = await provisionAdministrator(db, { username, password });
@@ -54,7 +54,7 @@ test('administrator signs in by username without email, retains its session on r
     ).toBeVisible();
     await expect(page.getByLabel('Email', { exact: true })).toHaveCount(0);
     await expect(page.getByLabel('Khóa quản trị', { exact: true })).toHaveCount(0);
-    await page.getByLabel('Tên đăng nhập', { exact: true }).fill(username);
+    await page.getByLabel('Email hoặc username', { exact: true }).fill(username);
     await page.getByLabel('Mật khẩu', { exact: true }).fill('wrong-password');
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(page.getByRole('alert')).toContainText(
@@ -88,6 +88,15 @@ test('administrator signs in by username without email, retains its session on r
       page.getByRole('heading', { name: 'Đăng nhập quản trị', exact: true }),
     ).toBeVisible();
     await expect(page.getByRole('table')).toHaveCount(0);
+    await page.goto('/');
+    await page.getByLabel('Email hoặc username', { exact: true }).fill(username);
+    await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Tài liệu của tôi', exact: true }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Quản trị', exact: true }).click();
+    await expect(page.getByRole('table')).toBeVisible();
   } finally {
     await runtime.server.destroy();
     try {

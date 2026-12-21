@@ -26,7 +26,7 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
   const [mode, setMode] = useState<Mode>(
     action.has('verify') ? 'verify' : action.has('reset') ? 'reset' : 'login',
   );
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [name, setName] = useState(session.account?.name || '');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -65,7 +65,7 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
         return;
       }
       if (mode === 'forgot') {
-        await requestPasswordReset(email);
+        await requestPasswordReset(identifier);
         setNotice('Nếu email đã được đăng ký, bạn sẽ nhận được hướng dẫn đặt lại mật khẩu.');
         return;
       }
@@ -90,7 +90,7 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
       }
       await submitIdentity(session, mode === 'register' ? 'register' : 'login', {
         name,
-        email,
+        identifier,
         password,
       });
       setPassword('');
@@ -110,8 +110,8 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
       setError('');
       setNotice('');
     },
-    email,
-    setEmail,
+    identifier,
+    setIdentifier,
     name,
     setName,
     password,
@@ -125,7 +125,7 @@ export function useAccountForm(onClose?: () => void, beforeLogout?: () => Promis
     google: () => run(googleSignIn),
     resend: () =>
       run(async () => {
-        await resendVerification(email);
+        await resendVerification(identifier);
         setNotice('Đã yêu cầu gửi lại email. Hãy kiểm tra cả thư mục spam.');
       }),
     logout: () =>

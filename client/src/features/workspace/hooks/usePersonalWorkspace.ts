@@ -40,12 +40,14 @@ export function usePersonalWorkspace() {
   };
   const personal = section === 'mine' || section === 'shared';
   useEffect(() => {
+    const next = search.trim();
+    if (next === term) return;
     const timer = window.setTimeout(() => {
-      setTerm(search.trim());
+      setTerm(next);
       resetPages();
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, term]);
   const documentQuery = useQuery({
     queryKey: ['workspace', userId, 'documents', section, term, sort, cursors[page]],
     queryFn: ({ signal }) =>

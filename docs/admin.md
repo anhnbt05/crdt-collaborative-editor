@@ -1,6 +1,6 @@
 # Account-based administration
 
-Open `/admin` and sign in with the provisioned administrator username and password. A normal account is denied administration even if it owns documents. An existing valid administrator session opens the dashboard directly and survives page reload. Sign-out revokes that session through the normal account flow.
+Both the main login form and `/admin` accept an email or username. Provisioned administrators use their username and password; after signing in from the main form, choose **Quản trị** in the header. A normal account is denied administration even if it owns documents. An existing valid administrator session opens the dashboard directly and survives page reload. Sign-out revokes that session through the normal account flow.
 
 ## Provision and recover an administrator
 
@@ -17,7 +17,7 @@ The CLI generates a random password and prints it once when it creates the accou
 pnpm --filter server db:admin admin --reset-password
 ```
 
-An operator can supply a password through the temporary `SYNCWRITE_ADMIN_PASSWORD` environment variable (12–256 characters), rather than through command-line arguments. Remove the variable after use. There is no committed/default password, environment key or browser key-entry flow.
+An operator can supply a password through the temporary `SYNCWRITE_ADMIN_PASSWORD` environment variable (8–256 characters), rather than through command-line arguments. Remove the variable after use. Usernames are unique, normalized to lowercase, and contain 3–30 ASCII letters, digits, underscores or dots. Passwords are case-sensitive and have no uppercase/symbol composition requirement. There is no committed/default password, environment key or browser key-entry flow.
 
 The standalone image includes the same tool at `server/dist/provision-admin.mjs`. Run it as a supervised one-off using the production environment's direct database connection. Do not put credential output into CI logs. Provisioning does not send email or require a mail provider. These trusted username identities have an internal non-routable address to satisfy the auth library's required schema; ordinary registrations retain email confirmation. Mail-based verification/recovery is blocked for internal identities; recovery uses this tool.
 

@@ -122,7 +122,7 @@ test('account signup, private documents, invitation, viewer/editor changes and p
     await page.getByRole('button', { name: 'Đăng xuất' }).click();
     await expect(page.locator('.tiptap-editor')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Chào mừng trở lại' })).toBeVisible();
-    await page.getByLabel('Email', { exact: true }).fill('owner@example.com');
+    await page.getByLabel('Email hoặc username', { exact: true }).fill('owner@example.com');
     await page.getByLabel('Mật khẩu', { exact: true }).fill('a');
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(ownerEditor).toBeEditable();

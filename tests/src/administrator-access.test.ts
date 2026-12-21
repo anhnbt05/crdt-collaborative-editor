@@ -206,6 +206,22 @@ it.skipIf(!enabled)(
 );
 
 it.skipIf(!enabled)(
+  'rejects invalid username and password bounds before provisioning',
+  async () => {
+    for (const value of ['ab', 'a'.repeat(31), 'with space', 'with@sign', 'tên']) {
+      await expect(
+        provisionAdministrator(database.db, { username: value, password }),
+      ).rejects.toThrow('invalid-admin-username');
+    }
+    for (const value of ['', '1234567', 'a'.repeat(257)]) {
+      await expect(
+        provisionAdministrator(database.db, { username, password: value }),
+      ).rejects.toThrow('invalid-admin-password');
+    }
+  },
+);
+
+it.skipIf(!enabled)(
   'preserves the password on repeated provisioning and explicitly resets credentials while revoking sessions',
   async () => {
     const cookie = await login(password, true);

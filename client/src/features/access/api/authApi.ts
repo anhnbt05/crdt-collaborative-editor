@@ -2,17 +2,22 @@ import { accessRequest, AccessError, type Session } from '../../../shared/access
 import { httpClient } from '../../../shared/http/httpClient';
 import type { Account } from '../../../../../shared/access';
 
+export function signInWithIdentifier(identifier: string, password: string) {
+  const value = identifier.trim();
+  const field = value.includes('@') ? 'email' : 'username';
+  return accessRequest<{ user: Account }>(`auth/sign-in/${field}`, { [field]: value, password });
+}
+
 export async function submitIdentity(
   session: Session,
   mode: 'login' | 'register',
-  body: { email: string; name: string; password: string },
+  body: { identifier: string; name: string; password: string },
 ) {
+  const account = { email: body.identifier.trim(), name: body.name, password: body.password };
   if (!session.features?.managedAuth)
-    return accessRequest<{ account: Account }>(`auth/${mode}`, body);
-  return accessRequest<{ user: Account }>(
-    mode === 'register' ? 'auth/sign-up/email' : 'auth/sign-in/email',
-    body,
-  );
+    return accessRequest<{ account: Account }>(`auth/${mode}`, account);
+  if (mode === 'register') return accessRequest<{ user: Account }>('auth/sign-up/email', account);
+  return signInWithIdentifier(body.identifier, body.password);
 }
 export async function googleSignIn() {
   const callback = new URL(window.location.href);

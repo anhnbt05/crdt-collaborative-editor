@@ -12,7 +12,7 @@ import { useCollaborationServer } from './helpers/collaboration';
 
 const password = 'synthetic-admin-password-123';
 async function signInAdmin(page: Page, value = password) {
-  await page.getByLabel('Tên đăng nhập', { exact: true }).fill('admin');
+  await page.getByLabel('Email hoặc username', { exact: true }).fill('admin');
   await page.getByLabel('Mật khẩu', { exact: true }).fill(value);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 }
@@ -124,7 +124,7 @@ test('admin header controls stay aligned on desktop and mobile in light and dark
     }
   }
   await lock.click();
-  await expect(page.getByLabel('Tên đăng nhập', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Email hoặc username', { exact: true })).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
 });
 
@@ -259,7 +259,7 @@ test('admin inventory requires a signed-in account, distinguishes duplicate name
   expect(backup).toContain(text);
   await admin.reload();
   await expect(admin.getByRole('table')).toBeVisible();
-  await expect(admin.getByLabel('Tên đăng nhập', { exact: true })).toHaveCount(0);
+  await expect(admin.getByLabel('Email hoặc username', { exact: true })).toHaveCount(0);
 });
 
 test('a paused offline draft is preserved and cannot recreate a document after admin deletion', async ({

@@ -36,7 +36,7 @@ export function AccountPanel({
             ? `@${session.account.username}`
             : session.account?.email
           : mode === 'verify-sent'
-            ? `Email xác nhận đã được gửi đến ${form.email}. Nhấn nút “Xác nhận email” trong thư để tiếp tục.`
+            ? `Email xác nhận đã được gửi đến ${form.identifier}. Nhấn nút “Xác nhận email” trong thư để tiếp tục.`
             : mode === 'verify'
               ? 'Xác nhận địa chỉ email để bắt đầu sử dụng workspace của bạn.'
               : mode === 'register'
@@ -75,13 +75,16 @@ export function AccountPanel({
         <form onSubmit={(e) => void form.submit(e)}>
           {!signedIn && !action && (
             <FormField
-              label="Email"
-              type="email"
-              placeholder="ban@example.com"
+              label={mode === 'login' ? 'Email hoặc username' : 'Email'}
+              type={mode === 'login' ? 'text' : 'email'}
+              placeholder={mode === 'login' ? 'Email hoặc username' : 'ban@example.com'}
               required
-              value={form.email}
-              autoComplete="email"
-              onChange={(e) => form.setEmail(e.target.value)}
+              maxLength={254}
+              autoCapitalize="none"
+              spellCheck={false}
+              value={form.identifier}
+              autoComplete={mode === 'login' ? 'username' : 'email'}
+              onChange={(e) => form.setIdentifier(e.target.value)}
             />
           )}
           {(signedIn || mode === 'register') && (
@@ -139,9 +142,7 @@ export function AccountPanel({
                       : mode === 'reset'
                         ? 'Lưu mật khẩu mới'
                         : 'Đăng nhập'}
-            {busy && (
-              <LoaderCircle size={17} className="auth-spinner" aria-hidden="true" />
-            )}
+            {busy && <LoaderCircle size={17} className="auth-spinner" aria-hidden="true" />}
           </Button>
         </form>
       )}

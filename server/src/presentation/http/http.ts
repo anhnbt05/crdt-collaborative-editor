@@ -26,6 +26,7 @@ import { createAdminHttpHandler } from './adminHttp';
 
 const identityMutations = new Set([
   '/api/auth/sign-in/email',
+  '/api/auth/sign-in/username',
   '/api/auth/sign-out',
   '/api/auth/change-password',
   '/api/auth/reset-password',

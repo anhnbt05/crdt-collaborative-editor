@@ -46,15 +46,14 @@ export default function AdminRoute() {
               )}
               <form onSubmit={(event) => void form.submit(event)}>
                 <FormField
-                  label="Tên đăng nhập"
+                  label="Email hoặc username"
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
                   required
-                  minLength={3}
-                  maxLength={30}
-                  value={form.username}
-                  onChange={(event) => form.setUsername(event.target.value)}
+                  maxLength={254}
+                  value={form.identifier}
+                  onChange={(event) => form.setIdentifier(event.target.value)}
                 />
                 <PasswordField
                   label="Mật khẩu"

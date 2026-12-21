@@ -11,7 +11,7 @@ export async function provisionAdministrator(
 ) {
   const username = input.username.trim().toLowerCase();
   if (!/^[a-z0-9_.]{3,30}$/.test(username)) throw new Error('invalid-admin-username');
-  if (input.password.length < 12 || input.password.length > 256)
+  if (input.password.length < 8 || input.password.length > 256)
     throw new Error('invalid-admin-password');
   const password = await hashNewPassword(input.password);
   return db.transaction(async (tx) => {

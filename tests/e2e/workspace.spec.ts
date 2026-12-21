@@ -69,7 +69,7 @@ test('verified onboarding, personal workspace, appearance, invitations and owner
     await page.goto(confirmation);
     await page.getByRole('button', { name: 'Xác nhận email', exact: true }).click();
     await expect(page.getByText('Email đã được xác nhận. Bạn có thể đăng nhập.')).toBeVisible();
-    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('Email hoặc username', { exact: true }).fill(email);
     await page.getByLabel('Mật khẩu', { exact: true }).fill('Browser-password-123');
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(

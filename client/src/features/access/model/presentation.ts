@@ -5,6 +5,7 @@ const errorMessages: Record<string, string> = {
   INVALID_USERNAME_OR_PASSWORD: 'Tên đăng nhập hoặc mật khẩu không chính xác.',
   INVALID_USERNAME: 'Tên đăng nhập chỉ gồm chữ, số, dấu gạch dưới và dấu chấm.',
   USERNAME_TOO_SHORT: 'Tên đăng nhập cần ít nhất 3 ký tự.',
+  USERNAME_TOO_LONG: 'Tên đăng nhập tối đa 30 ký tự.',
   'username-managed': 'Tên đăng nhập quản trị được tạo bởi người vận hành hệ thống.',
   'username-recovery-required':
     'Tài khoản này không dùng email khôi phục. Hãy liên hệ người vận hành để đặt lại mật khẩu.',
@@ -44,6 +45,7 @@ const errorMessages: Record<string, string> = {
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
     'Email này đã được đăng ký. Hãy đăng nhập hoặc đặt lại mật khẩu.',
   PASSWORD_TOO_SHORT: 'Mật khẩu cần ít nhất 8 ký tự.',
+  PASSWORD_TOO_LONG: 'Mật khẩu tối đa 256 ký tự.',
   INVALID_TOKEN: 'Liên kết không hợp lệ hoặc đã hết hạn. Hãy yêu cầu một email mới.',
   TOKEN_EXPIRED: 'Liên kết đã hết hạn. Hãy yêu cầu một email mới.',
   account_not_linked:
