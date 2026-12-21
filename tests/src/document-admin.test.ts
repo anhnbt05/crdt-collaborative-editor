@@ -426,7 +426,7 @@ it('waits for an in-flight save and prevents a later debounced save from recreat
   ).toBeNull();
 });
 
-it('shows document owners and supports admin user management', async () => {
+it('lists document owners, rejects removed user actions and deletes only users without active documents', async () => {
   const runtime = await start({ authentication: true });
   const base = runtime.server.httpURL;
   const registerResponse = await fetch(base + '/api/auth/register', {
@@ -482,15 +482,18 @@ it('shows document owners and supports admin user management', async () => {
     headers: { ...authorization, 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'Tên Mới', newPassword: 'new-password-456' }),
   });
-  expect(patchResponse.status).toBe(200);
-  expect(await patchResponse.json()).toMatchObject({
-    user: { id: account.id, name: 'Tên Mới', activeSessions: 0 },
+  expect(patchResponse.status).toBe(405);
+  expect(patchResponse.headers.get('allow')).toBe('DELETE');
+  const revokeResponse = await fetch(base + '/api/admin/users/' + account.id + '/revoke-sessions', {
+    method: 'POST',
+    headers: authorization,
   });
+  expect(revokeResponse.status).toBe(404);
 
-  const sessionAfterReset = await (
+  const sessionAfterRejectedActions = await (
     await fetch(base + '/api/auth/session', { headers: { Cookie: cookie } })
   ).json();
-  expect(sessionAfterReset).toEqual({ enabled: true, account: null });
+  expect(sessionAfterRejectedActions).toMatchObject({ enabled: true, account });
 
   const blockedDelete = await fetch(base + '/api/admin/users/' + account.id, {
     method: 'DELETE',

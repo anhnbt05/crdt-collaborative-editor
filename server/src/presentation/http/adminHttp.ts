@@ -60,34 +60,14 @@ export function createAdminHttpHandler(
           }),
         );
       }
-      const revokeMatch = /^\/api\/admin\/users\/([a-f0-9-]{36})\/revoke-sessions$/i.exec(
-        url.pathname,
-      );
-      if (revokeMatch) {
-        requireHttpMethod(request, response, 'POST');
-        const result = await documents.revokeUserSessions(revokeMatch[1]);
-        await accessChanged?.();
-        replyJson(response, result);
-      }
       const userMatch = /^\/api\/admin\/users\/([a-f0-9-]{36})$/i.exec(url.pathname);
       if (userMatch) {
-        if (request.method === 'PATCH') {
-          const body = await readJsonBody(request);
-          const result = await documents.updateUser(userMatch[1], {
-            name: body.name,
-            newPassword: body.newPassword,
-          });
-          await accessChanged?.();
-          replyJson(response, result);
-        }
-        if (request.method === 'DELETE') {
-          if (userMatch[1] === actor.id) throw new RequestError(409, 'admin-self-delete');
-          const body = await readJsonBody(request);
-          const result = await documents.deleteUser(userMatch[1], body.confirmation);
-          await accessChanged?.();
-          replyJson(response, result);
-        }
-        requireHttpMethod(request, response, 'PATCH');
+        requireHttpMethod(request, response, 'DELETE');
+        if (userMatch[1] === actor.id) throw new RequestError(409, 'admin-self-delete');
+        const body = await readJsonBody(request);
+        const result = await documents.deleteUser(userMatch[1], body.confirmation);
+        await accessChanged?.();
+        replyJson(response, result);
       }
       throw new RequestError(404, 'not-found');
     } catch (error) {

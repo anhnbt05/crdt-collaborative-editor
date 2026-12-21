@@ -37,12 +37,6 @@ export interface AccessService extends AccountReader {
   ): Awaitable<unknown>;
   ownerForKey(key: string): Awaitable<Account | null>;
   listUsers(activeStorageKeys: Set<string>): Awaitable<AdminUser[]>;
-  adminUpdateUser(
-    userId: string,
-    body: { name?: unknown; newPassword?: unknown },
-    activeStorageKeys: Set<string>,
-  ): Promise<AdminUser>;
-  adminRevokeUserSessions(userId: string): Awaitable<number>;
   adminDeleteUser(
     userId: string,
     confirmation: unknown,

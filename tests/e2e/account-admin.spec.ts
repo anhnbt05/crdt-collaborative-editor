@@ -73,6 +73,16 @@ test('administrator signs in by username without email, retains its session on r
     await page.getByRole('button', { name: 'Người dùng', exact: true }).click();
     const row = page.locator(`tr[data-user-id="${actor.id}"]`);
     await expect(row).toContainText(`@${username}`);
+    await expect(row).not.toContainText(actor.id);
+    await expect(row.getByRole('button')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Sửa', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Đăng xuất phiên', exact: true })).toHaveCount(0);
+    for (const name of ['Tài liệu sở hữu', 'Đang cộng tác', 'Phiên đăng nhập', 'Thao tác']) {
+      const column = page.getByRole('columnheader', { name, exact: true });
+      await expect(column).toHaveCSS('text-align', 'center');
+      const index = await column.evaluate((cell) => (cell as HTMLTableCellElement).cellIndex);
+      await expect(row.getByRole('cell').nth(index)).toHaveCSS('text-align', 'center');
+    }
     await expect(row.getByRole('button', { name: 'Xóa', exact: true })).toBeDisabled();
     await pool.query("update syncwrite.users set system_role='user' where id=$1", [actor.id]);
     await page.getByRole('button', { name: 'Tải lại danh sách', exact: true }).click();

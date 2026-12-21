@@ -11,7 +11,6 @@ import AdminDocumentTable from './AdminDocumentTable';
 import AdminUserTable from './AdminUserTable';
 import DeleteDocumentDialog from './DeleteDocumentDialog';
 import DeleteUserDialog from './DeleteUserDialog';
-import EditUserDialog from './EditUserDialog';
 import '../styles/admin.css';
 
 type AdminTab = 'documents' | 'users';
@@ -23,18 +22,16 @@ export default function AdminPage() {
   const [search, setSearch] = useState('');
   const [userSearch, setUserSearch] = useState('');
   const [selected, setSelected] = useState<AdminDocument | null>(null);
-  const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [deletingUser, setDeletingUser] = useState<AdminUser | null>(null);
 
   const closeDialog = () => setSelected(null);
   const closeUserDialogs = () => {
-    setEditingUser(null);
     setDeletingUser(null);
     admin.clearError();
   };
   const data = admin.data;
   const usersData = admin.usersData;
-  const hasOpenDialog = Boolean(selected || editingUser || deletingUser);
+  const hasOpenDialog = Boolean(selected || deletingUser);
 
   return (
     <div className="admin-shell">
@@ -66,7 +63,7 @@ export default function AdminPage() {
             <p className="admin-description">
               {activeTab === 'documents'
                 ? 'Quản lý tài liệu và chủ sở hữu trên máy chủ.'
-                : 'Quản lý tài khoản, phiên đăng nhập và quyền sở hữu.'}
+                : 'Danh sách tài khoản và quyền sở hữu tài liệu.'}
             </p>
           </div>
           <Button
@@ -230,13 +227,6 @@ export default function AdminPage() {
                       currentUserId={admin.currentUserId}
                       users={usersData.users}
                       busy={admin.userMutating}
-                      onEdit={(user) => {
-                        admin.clearError();
-                        setEditingUser(user);
-                      }}
-                      onRevokeSessions={(user) => {
-                        void admin.revokeUserSessions(user);
-                      }}
                       onDelete={(user) => {
                         admin.clearError();
                         setDeletingUser(user);
@@ -273,19 +263,6 @@ export default function AdminPage() {
           onConfirm={(confirmation) => {
             void admin.remove(selected, confirmation).then((removed) => {
               if (removed) closeDialog();
-            });
-          }}
-        />
-      )}
-      {editingUser && (
-        <EditUserDialog
-          user={editingUser}
-          busy={admin.userMutating}
-          error={admin.error}
-          onClose={closeUserDialogs}
-          onConfirm={(body) => {
-            void admin.updateUser(editingUser, body).then((updated) => {
-              if (updated) closeUserDialogs();
             });
           }}
         />

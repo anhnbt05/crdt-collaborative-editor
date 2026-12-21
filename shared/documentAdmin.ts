@@ -58,14 +58,6 @@ export interface AdminUserList {
   users: AdminUser[];
 }
 
-export interface UpdateAdminUserResult {
-  user: AdminUser;
-}
-
-export interface RevokeUserSessionsResult {
-  revokedSessions: number;
-}
-
 export interface DeleteUserResult {
   deleted: true;
 }

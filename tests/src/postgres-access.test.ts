@@ -100,6 +100,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       });
       const mail = mailbox.find((m) => m.to === email)!;
       expect(mail?.html).toContain('>Xác nhận email</a>');
+      expect(mail.html).toContain('role="presentation"');
+      expect(mail.text).toContain(`Email\n${email}`);
+      expect(mail.text).toContain('Hiệu lực\n1 giờ');
+      expect(mail.text).toContain('Nếu bạn không tạo tài khoản SyncWrite');
       const verification = new URL(mail.html.match(/href="([^"]+)"/)![1].replaceAll('&amp;', '&'));
       const token = new URLSearchParams(verification.hash.slice(1)).get('verify')!;
       expect(
@@ -437,44 +441,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       await runtime.mail.flush();
       expect(mailbox.filter((message) => message.to === owner.email)).toHaveLength(mailCount);
       expect((await request('/api/workspace', owner.cookie)).status).toBe(200);
-    }, 30_000);
-    it('updates operator-managed credentials atomically, including accounts without a local password', async () => {
-      const owner = await signup('Operator-managed account');
-      await expect(
-        runtime.access.adminUpdateUser(
-          owner.id,
-          { name: 'Must not be saved', newPassword: 'short' },
-          new Set(),
-        ),
-      ).rejects.toThrow('invalid-password');
-      const { pool } = connectDatabase(process.env.TEST_DATABASE_URL!);
-      try {
-        expect(
-          (await pool.query('select name from syncwrite.users where id = $1', [owner.id])).rows[0]
-            .name,
-        ).toBe('Operator-managed account');
-        await pool.query('delete from syncwrite.accounts where user_id = $1 and provider_id = $2', [
-          owner.id,
-          'credential',
-        ]);
-      } finally {
-        await pool.end();
-      }
-      const updated = await runtime.access.adminUpdateUser(
-        owner.id,
-        {
-          name: 'Updated account',
-          newPassword: 'Operator-updated-password-123',
-        },
-        new Set(),
-      );
-      expect(updated.name).toBe('Updated account');
-      expect((await request('/api/workspace', owner.cookie)).status).toBe(401);
-      const login = await runtime.access.identity.auth.api.signInEmail({
-        body: { email: owner.email, password: 'Operator-updated-password-123' },
-        asResponse: true,
-      });
-      expect(login.status).toBe(200);
     }, 30_000);
     it('paginates owned/shared lists and comments without duplicates at sub-millisecond timestamp boundaries', async () => {
       const owner = await signup('Paged owner');

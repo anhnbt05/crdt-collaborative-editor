@@ -7,8 +7,6 @@ import {
   AdminApiError,
   deleteAdminDocument,
   deleteAdminUser,
-  revokeAdminUserSessions,
-  updateAdminUser,
   type AdminFilters,
   type AdminUserFilters,
 } from '../api/adminApi';
@@ -154,18 +152,6 @@ export function useDocumentAdmin(activeTab: 'documents' | 'users' = 'documents')
           ? 'Đã xóa tài liệu khỏi cộng tác. Một số file chưa dọn xong; chọn bộ lọc Đã xóa để thử dọn lại.'
           : 'Đã xóa tài liệu, lịch sử và ảnh trên máy chủ.';
       }),
-    updateUser: (user: AdminUser, body: { name?: string; newPassword?: string }) =>
-      perform(async (signal) => {
-        await updateAdminUser(user, body, signal);
-        return body.newPassword
-          ? `Đã cập nhật tài khoản ${user.name} và thu hồi các phiên đăng nhập cũ.`
-          : `Đã cập nhật tên hiển thị cho ${user.name}.`;
-      }, true),
-    revokeUserSessions: (user: AdminUser) =>
-      perform(async (signal) => {
-        const result = await revokeAdminUserSessions(user, signal);
-        return `Đã đăng xuất ${result.revokedSessions} phiên của ${user.name}.`;
-      }, true),
     deleteUser: (user: AdminUser, confirmation: string) =>
       perform(async (signal) => {
         await deleteAdminUser(user, confirmation, signal);

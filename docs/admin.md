@@ -25,7 +25,7 @@ The system role is stored in `users.system_role`, separate from document roles. 
 
 ## Inventory and deletion
 
-The dashboard lists recorded document creations, active/deleted documents, ownership and users. Search, status filters and pagination retain their existing behavior. Same-title documents remain separate by ID. Operators can update user display names/passwords and revoke sessions.
+The dashboard lists recorded document creations, active/deleted documents, ownership and users. Search, status filters and pagination retain their existing behavior. Same-title documents remain separate by ID. User rows show names and email addresses or usernames, with document and active-session counts. The only user-row action is deletion. User-editing and session-revocation APIs are not exposed by the dashboard. Administrator credential recovery remains available through the trusted operator CLI.
 
 Deleting a document requires its exact ID (or displayed storage key for legacy records). The service records a durable tombstone before closing collaborators and purging Yjs state, history, contracts and images. A partial file cleanup can be retried; stale clients cannot recreate the deleted ID. Device-local drafts and downloaded backups remain on their devices.
 

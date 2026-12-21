@@ -347,12 +347,6 @@
   border-color: var(--accent);
   color: #fff;
 }
-.admin-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
 .admin-link-button {
   padding: 0;
   border: 0;
@@ -362,11 +356,6 @@
   font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
-}
-.admin-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 .admin-shell :focus-visible,
 .admin-dialog :focus-visible {

@@ -145,9 +145,16 @@ export function createManagedAuth(
           subject: 'Xác nhận email của bạn trên SyncWrite',
           ...actionEmail(
             'Xác nhận email của bạn',
-            'Nhấn nút bên dưới để xác nhận địa chỉ email và bắt đầu workspace của bạn. Liên kết có hiệu lực trong 1 giờ.',
+            'Xác nhận địa chỉ email để hoàn tất đăng ký và bắt đầu sử dụng workspace của bạn.',
             'Xác nhận email',
             url.toString(),
+            {
+              details: [
+                { label: 'Email', value: user.email },
+                { label: 'Hiệu lực', value: '1 giờ' },
+              ],
+              note: 'Nhấn “Xác nhận email” để hoàn tất. Nếu bạn không tạo tài khoản SyncWrite, hãy bỏ qua email này.',
+            },
           ),
         });
       },

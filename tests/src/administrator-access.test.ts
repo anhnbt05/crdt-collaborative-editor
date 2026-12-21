@@ -110,6 +110,33 @@ afterAll(async () => {
 });
 
 it.skipIf(!enabled)(
+  'rejects removed user-editing and session-revocation actions without changing the user or session',
+  async () => {
+    const cookie = await login(password, true);
+    const patch = await request(
+      '/api/admin/users/' + administratorId,
+      cookie,
+      { name: 'Must not be saved', newPassword: 'Must-not-be-saved-123' },
+      'PATCH',
+    );
+    expect(patch.status).toBe(405);
+    expect(patch.headers.get('allow')).toBe('DELETE');
+    const revoke = await request(
+      '/api/admin/users/' + administratorId + '/revoke-sessions',
+      cookie,
+      {},
+    );
+    expect(revoke.status).toBe(404);
+    const session = await (await request('/api/auth/session', cookie)).json();
+    expect(session.account).toMatchObject({ id: administratorId, name: 'Quản trị viên' });
+    expect((await request('/api/admin/users', cookie)).status).toBe(200);
+    const unchangedPassword = await login(password, true);
+    await request('/api/auth/sign-out', unchangedPassword, {});
+    await request('/api/auth/sign-out', cookie, {});
+  },
+);
+
+it.skipIf(!enabled)(
   'authenticates a provisioned administrator by username without mail and rejects bearer keys, anonymous and ordinary users',
   async () => {
     expect((await request('/api/admin/documents')).status).toBe(401);

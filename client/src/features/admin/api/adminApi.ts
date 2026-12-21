@@ -7,8 +7,6 @@ import type {
   AdminUserList,
   DeleteDocumentResult,
   DeleteUserResult,
-  RevokeUserSessionsResult,
-  UpdateAdminUserResult,
 } from '../../../../../shared/documentAdmin';
 
 export interface AdminFilters {
@@ -43,11 +41,7 @@ export class AdminApiError extends Error {
                     ? 'Không tìm thấy người dùng này.'
                     : reason === 'user-has-active-documents'
                       ? 'Người dùng vẫn đang sở hữu tài liệu đang hoạt động. Hãy xóa các tài liệu đó trước.'
-                      : reason === 'invalid-name'
-                        ? 'Tên hiển thị không hợp lệ (1–80 ký tự).'
-                        : reason === 'invalid-password'
-                          ? 'Mật khẩu mới không hợp lệ (1–256 ký tự).'
-                          : 'Không thực hiện được yêu cầu. Hãy kiểm tra kết nối và thử lại.',
+                      : 'Không thực hiện được yêu cầu. Hãy kiểm tra kết nối và thử lại.',
     );
   }
 }
@@ -95,25 +89,6 @@ export function listAdminUsers(filters: AdminUserFilters, signal: AbortSignal) {
     pageSize: '25',
   });
   return request<AdminUserList>('/api/admin/users?' + parameters, signal);
-}
-
-export function updateAdminUser(
-  user: AdminUser,
-  body: { name?: string; newPassword?: string },
-  signal: AbortSignal,
-) {
-  return request<UpdateAdminUserResult>('/api/admin/users/' + user.id, signal, {
-    method: 'PATCH',
-    json: body,
-  });
-}
-
-export function revokeAdminUserSessions(user: AdminUser, signal: AbortSignal) {
-  return request<RevokeUserSessionsResult>(
-    '/api/admin/users/' + user.id + '/revoke-sessions',
-    signal,
-    { method: 'POST' },
-  );
 }
 
 export function deleteAdminUser(user: AdminUser, confirmation: string, signal: AbortSignal) {

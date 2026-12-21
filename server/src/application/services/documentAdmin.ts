@@ -3,8 +3,6 @@ import type {
   AdminUserList,
   DeleteDocumentResult,
   DeleteUserResult,
-  RevokeUserSessionsResult,
-  UpdateAdminUserResult,
 } from '../../../../shared/documentAdmin';
 import type { AccessService } from '../ports/access';
 import type { DocumentCatalogPort } from '../ports/documentCatalog';
@@ -181,24 +179,6 @@ export class DocumentAdminService {
       pageSize,
       users: filtered.slice((page - 1) * pageSize, page * pageSize),
     };
-  }
-
-  async updateUser(
-    userId: string,
-    body: { name?: unknown; newPassword?: unknown },
-  ): Promise<UpdateAdminUserResult> {
-    if (!isUserId(userId)) throw new DocumentAdminError('invalid-user-id');
-    const { access } = this.dependencies;
-    if (!access) throw new DocumentAdminError('user-not-found');
-    const user = await access.adminUpdateUser(userId, body, await this.activeStorageKeys());
-    return { user };
-  }
-
-  async revokeUserSessions(userId: string): Promise<RevokeUserSessionsResult> {
-    if (!isUserId(userId)) throw new DocumentAdminError('invalid-user-id');
-    const { access } = this.dependencies;
-    if (!access) throw new DocumentAdminError('user-not-found');
-    return { revokedSessions: await access.adminRevokeUserSessions(userId) };
   }
 
   async deleteUser(userId: string, confirmation: unknown): Promise<DeleteUserResult> {

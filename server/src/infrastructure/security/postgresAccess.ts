@@ -1,6 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, gt, inArray, isNull } from 'drizzle-orm';
-import { hashPassword } from 'better-auth/crypto';
 import { credentialPolicy } from '../../../../shared/credentials';
 import {
   roleAllows,
@@ -18,7 +17,6 @@ import { DocumentAdminError } from '../../domain/documentAdminErrors';
 import { documentStorageKey } from '../persistence/documentStorageKey';
 import type { Database } from '../database/connection';
 import {
-  account as credentials,
   comments,
   documentMembers,
   documents,
@@ -437,54 +435,6 @@ export class PostgresAccessService implements AccessService {
       ).length,
       activeSessions: sessions.filter((s) => s.userId === u.id).length,
     }));
-  }
-  async adminUpdateUser(
-    id: string,
-    body: { name?: unknown; newPassword?: unknown },
-    activeKeys: Set<string>,
-  ) {
-    if (!(await this.db.select().from(user).where(eq(user.id, id))).length)
-      throw new DocumentAdminError('user-not-found');
-    const name = body.name === undefined ? undefined : displayName(body.name);
-    let password: string | undefined;
-    if (body.newPassword) {
-      if (
-        typeof body.newPassword !== 'string' ||
-        body.newPassword.length < credentialPolicy.password.minLength ||
-        body.newPassword.length > credentialPolicy.password.maxLength
-      )
-        throw new RequestError(400, 'invalid-password');
-      password = await hashPassword(body.newPassword);
-    }
-    await this.db.transaction(async (tx) => {
-      if (name !== undefined)
-        await tx.update(user).set({ name, updatedAt: new Date() }).where(eq(user.id, id));
-      if (password) {
-        await tx
-          .insert(credentials)
-          .values({
-            id: randomUUID(),
-            accountId: id,
-            userId: id,
-            providerId: 'credential',
-            password,
-          })
-          .onConflictDoUpdate({
-            target: [credentials.providerId, credentials.accountId],
-            set: { password, updatedAt: new Date() },
-          });
-        await tx.delete(session).where(eq(session.userId, id));
-      }
-    });
-    this.invalidate();
-    return (await this.listUsers(activeKeys)).find((u) => u.id === id)!;
-  }
-  async adminRevokeUserSessions(id: string) {
-    if (!(await this.db.select().from(user).where(eq(user.id, id))).length)
-      throw new DocumentAdminError('user-not-found');
-    const deleted = await this.db.delete(session).where(eq(session.userId, id)).returning();
-    this.invalidate();
-    return deleted.length;
   }
   async adminDeleteUser(id: string, confirmation: unknown, activeKeys: Set<string>) {
     const [existing] = await this.db.select().from(user).where(eq(user.id, id));
