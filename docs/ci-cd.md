@@ -37,6 +37,8 @@ ghcr.io/anhnbt05/crdt-collaborative-editor:sha-<full-source-sha>
 ghcr.io/anhnbt05/crdt-collaborative-editor@sha256:<digest>
 ```
 
+Publication retries GHCR blob-unavailable errors up to four times with 5/10/15-second delays, always using the same tested image. Authentication and other failures stop immediately. The publisher pulls the resulting immutable digest and checks its image ID against the tested image before exposing outputs to provenance attestation and deployment. Exhausted retries or an image mismatch fail the job.
+
 SHA tags are convenient names and can change on rerun; **deployment uses the digest**. A GitHub build-provenance attestation binds that digest to the source/workflow. Before deployment, `gh attestation verify` enforces the repository, workflow file, `refs/heads/main`, source SHA and GitHub-hosted builder. The OCI revision label and embedded `release.json` are also checked on the VM; labels alone are not signatures.
 
 PR/fork runs cannot publish or request the deployment identity. No `pull_request_target`, untrusted `workflow_run` artifact handoff, registry PAT on the VM or repository self-hosted runner is used. Only the publisher has package/attestation write permissions. CI can cancel obsolete PR runs; main runs are serialized and are not interrupted during activation. The VM also uses a deployment lock.

@@ -61,3 +61,13 @@ test('main retains its delivery policy while PRs and a disabled activation switc
     assert.match(step, /if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/);
   }
 });
+
+test('publishing verifies the transferred image, runs the registry publisher and keeps provenance', () => {
+  assert.match(jobs.publish, /actions\/checkout@/);
+  assert.ok(jobs.publish.indexOf('actions/checkout@') < jobs.publish.indexOf('actions/download-artifact@'));
+  assert.match(jobs.publish, /sha256sum -c image.tar.gz.sha256/);
+  assert.match(jobs.publish, /docker load --input image.tar.gz/);
+  assert.match(jobs.publish, /id: push\s+run: node scripts\/publish-image.mjs/);
+  assert.match(jobs.publish, /actions\/attest-build-provenance@/);
+  assert.match(jobs.publish, /packages: write/);
+});
