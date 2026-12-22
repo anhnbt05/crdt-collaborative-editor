@@ -93,6 +93,7 @@ test('administrator signs in by username without email, retains its session on r
     await pool.query("update syncwrite.users set system_role='admin' where id=$1", [actor.id]);
     await page.reload();
     await expect(page.getByRole('table')).toBeVisible();
+    await page.getByRole('button', { name: `Tài khoản của ${actor.name}`, exact: true }).click();
     await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
     await expect(
       page.getByRole('heading', { name: 'Đăng nhập quản trị', exact: true }),

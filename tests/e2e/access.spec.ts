@@ -118,6 +118,7 @@ test('account signup, private documents, invitation, viewer/editor changes and p
     await general.selectOption('');
     await expect(anonymous.getByRole('alert')).toContainText('chưa có quyền');
     await page.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await page.getByRole('button', { name: 'Tài khoản của Owner', exact: true }).click();
     await page.getByRole('button', { name: 'Đăng xuất' }).click();
     await expect(page.locator('.tiptap-editor')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Chào mừng trở lại' })).toBeVisible();

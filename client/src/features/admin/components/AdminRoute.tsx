@@ -15,7 +15,7 @@ import '../styles/admin.css';
 export default function AdminRoute() {
   const form = useAdminSignIn();
   usePageMetadata('admin', 'Quản trị hệ thống');
-  if (form.session.account?.systemRole === 'admin') return <AdminPage />;
+  if (form.session.account?.systemRole === 'admin') return <AdminPage account={form.session.account} />;
   return (
     <div className="app-shell is-home is-auth-page">
       <header className="app-header">
