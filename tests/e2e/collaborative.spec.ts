@@ -42,9 +42,14 @@ test.describe('Collaborative Editing E2E', () => {
     await page1.keyboard.type('Hello from Alice via CRDT!');
 
     // Wait for WebSocket sync
-    await expect.poll(async () => {
-      return getEditorContent(page2);
-    }, { timeout: 10000, intervals: [500] }).toContain('Hello from Alice via CRDT!');
+    await expect
+      .poll(
+        async () => {
+          return getEditorContent(page2);
+        },
+        { timeout: 10000, intervals: [500] },
+      )
+      .toContain('Hello from Alice via CRDT!');
 
     const content2 = await getEditorContent(page2);
     expect(content2).toContain('Hello from Alice via CRDT!');
@@ -53,9 +58,14 @@ test.describe('Collaborative Editing E2E', () => {
     await page2.locator('.tiptap-editor').click();
     await page2.keyboard.type(' And Bob replies!');
 
-    await expect.poll(async () => {
-      return getEditorContent(page1);
-    }, { timeout: 10000, intervals: [500] }).toContain('And Bob replies!');
+    await expect
+      .poll(
+        async () => {
+          return getEditorContent(page1);
+        },
+        { timeout: 10000, intervals: [500] },
+      )
+      .toContain('And Bob replies!');
 
     await ctx1.close();
     await ctx2.close();
@@ -152,7 +162,9 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(disconnectBtn).toBeVisible({ timeout: 5000 });
   });
 
-  test('IndexedDB offline edit survives reload and re-syncs with concurrent tab edits', async ({ browser }) => {
+  test('IndexedDB offline edit survives reload and re-syncs with concurrent tab edits', async ({
+    browser,
+  }) => {
     const docName = `reload-offline-${Date.now()}`;
     const ctx1 = await browser.newContext();
     const ctx2 = await browser.newContext();
@@ -171,14 +183,22 @@ test.describe('Collaborative Editing E2E', () => {
 
     await page2.locator('.tiptap-editor').click();
     await page2.keyboard.type(' Bob edited while Alice was offline');
-    await expect.poll(() => getEditorContent(page2), { timeout: 10000 }).toContain('Bob edited while Alice was offline');
+    await expect
+      .poll(() => getEditorContent(page2), { timeout: 10000 })
+      .toContain('Bob edited while Alice was offline');
     await expect(page1.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
 
     await page1.reload();
     await page1.waitForSelector('.tiptap-editor', { timeout: 15000 });
-    await expect.poll(() => getEditorContent(page1), { timeout: 15000 }).toContain('Alice offline before reload');
-    await expect.poll(() => getEditorContent(page1), { timeout: 15000 }).toContain('Bob edited while Alice was offline');
-    await expect.poll(() => getEditorContent(page2), { timeout: 15000 }).toContain('Alice offline before reload');
+    await expect
+      .poll(() => getEditorContent(page1), { timeout: 15000 })
+      .toContain('Alice offline before reload');
+    await expect
+      .poll(() => getEditorContent(page1), { timeout: 15000 })
+      .toContain('Bob edited while Alice was offline');
+    await expect
+      .poll(() => getEditorContent(page2), { timeout: 15000 })
+      .toContain('Alice offline before reload');
 
     await ctx1.close();
     await ctx2.close();
@@ -227,11 +247,15 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
 
     await page.locator('.doc-switcher-trigger').click();
-    await expect(page.getByText('Dán liên kết cộng tác hoặc nhập mã đầy đủ', { exact: false })).toBeVisible();
+    await expect(
+      page.getByText('Dán liên kết cộng tác hoặc nhập mã đầy đủ', { exact: false }),
+    ).toBeVisible();
     await page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu', exact: true }).fill('   ');
     await expect(page.getByRole('button', { name: 'Mở tài liệu', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: 'Tạo tài liệu mới', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Tên tài liệu mới', exact: true }).fill('Kế hoạch nhóm');
+    await page
+      .getByRole('textbox', { name: 'Tên tài liệu mới', exact: true })
+      .fill('Kế hoạch nhóm');
     await page.getByRole('button', { name: 'Tạo tài liệu', exact: true }).click();
     const created = new URL(page.url()).searchParams.get('doc');
     expect(created).toMatch(/^[0-9a-f-]{36}$/);
@@ -239,7 +263,9 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(page.locator('.tiptap-editor')).toHaveText('');
 
     await page.locator('.doc-switcher-trigger').click();
-    await page.getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu', exact: true }).fill(`  ${original}  `);
+    await page
+      .getByRole('textbox', { name: 'Liên kết hoặc mã tài liệu', exact: true })
+      .fill(`  ${original}  `);
     await page.getByRole('button', { name: 'Mở tài liệu', exact: true }).click();
     await expect(page.locator('.doc-switcher-trigger')).toHaveText(original);
     await expect(page.locator('.tiptap-editor')).toHaveText('Nội dung tài liệu ban đầu');
@@ -248,12 +274,20 @@ test.describe('Collaborative Editing E2E', () => {
   test('sao chép liên kết cộng tác giữ tên tài liệu và bỏ tên người dùng', async ({ page }) => {
     const name = `share-${Date.now()}`;
     await page.goto(`${BASE_URL}?doc=${name}&user=Alice`);
-    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: async (url: string) => { sessionStorage.setItem('copied-url', url); } },
-    }));
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (url: string) => {
+            sessionStorage.setItem('copied-url', url);
+          },
+        },
+      }),
+    );
     await page.getByRole('button', { name: 'Sao chép liên kết cộng tác', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Đã sao chép liên kết', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Đã sao chép liên kết', exact: true }),
+    ).toBeVisible();
     const copied = new URL((await page.evaluate(() => sessionStorage.getItem('copied-url')))!);
     expect(copied.searchParams.get('doc')).toBe(name);
     expect(copied.searchParams.has('user')).toBe(false);
@@ -306,13 +340,21 @@ test.describe('Collaborative Editing E2E', () => {
       };
     });
     await page.locator('.tiptap-editor').fill('Lần ghi đầu');
-    await expect.poll(() => page.evaluate(() =>
-      (window as unknown as { localSaveTest: { completions: unknown[] } }).localSaveTest.completions.length,
-    )).toBeGreaterThan(0);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { localSaveTest: { completions: unknown[] } }).localSaveTest
+              .completions.length,
+        ),
+      )
+      .toBeGreaterThan(0);
     await expect(page.locator('.local-save-status')).toHaveText('Đang lưu trên thiết bị…');
     await page.locator('.tiptap-editor').fill('Chỉnh sửa tiếp khi đang ghi');
     await page.evaluate(() => {
-      const state = (window as unknown as { localSaveTest: { mode: string; completions: Array<() => void> } }).localSaveTest;
+      const state = (
+        window as unknown as { localSaveTest: { mode: string; completions: Array<() => void> } }
+      ).localSaveTest;
       state.mode = 'abort';
       state.completions.splice(0).forEach((complete) => complete());
     });
@@ -332,10 +374,14 @@ test.describe('Collaborative Editing E2E', () => {
     await page.goto(`${BASE_URL}?doc=connection-intent-${Date.now()}&user=Alice`);
     await expect(page.locator('.sync-badge')).toHaveText('Đã đồng bộ');
     await context.setOffline(true);
-    await expect(page.locator('.status-indicator')).toHaveText('Mất mạng · Tự kết nối lại khi có mạng');
+    await expect(page.locator('.status-indicator')).toHaveText(
+      'Mất mạng. Tự kết nối lại khi có mạng',
+    );
     await expect(page.getByText('Đã đồng bộ', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Đang ngoại tuyến', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Đang ngoại tuyến', exact: true })).toBeDisabled();
+    await expect(
+      page.getByRole('button', { name: 'Đang ngoại tuyến', exact: true }),
+    ).toBeDisabled();
     await page.locator('.tiptap-editor').fill('Chỉnh sửa khi mất mạng');
     await expect(page.locator('.local-save-status')).toHaveText('Đã lưu trên thiết bị');
     await context.setOffline(false);
@@ -365,19 +411,31 @@ test.describe('Collaborative Editing E2E', () => {
     await expect.poll(() => getEditorContent(observer)).toBe('Original content');
 
     const historyUrl = `${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`;
-    await expect.poll(async () => {
-      const response = await author.request.get(historyUrl);
-      return (await response.json() as unknown[]).length;
-    }, { timeout: 10000 }).toBeGreaterThan(0);
-    const [original] = await (await author.request.get(historyUrl)).json() as Array<{ id: string }>;
+    await expect
+      .poll(
+        async () => {
+          const response = await author.request.get(historyUrl);
+          return ((await response.json()) as unknown[]).length;
+        },
+        { timeout: 10000 },
+      )
+      .toBeGreaterThan(0);
+    const [original] = (await (await author.request.get(historyUrl)).json()) as Array<{
+      id: string;
+    }>;
 
     await author.locator('.tiptap-editor').click();
     await author.keyboard.type(' newer');
     await expect.poll(() => getEditorContent(observer)).toContain('newer');
 
     await author.getByRole('button', { name: 'Lịch sử phiên bản' }).click();
-    await selectHistoryVersion(author.getByRole('dialog', { name: 'Lịch sử phiên bản' }), original.id);
-    await expect(author.frameLocator('.history-preview iframe').locator('body')).toContainText('Original content');
+    await selectHistoryVersion(
+      author.getByRole('dialog', { name: 'Lịch sử phiên bản' }),
+      original.id,
+    );
+    await expect(author.frameLocator('.history-preview iframe').locator('body')).toContainText(
+      'Original content',
+    );
     await author.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
     await author.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
     await expect.poll(() => getEditorContent(author)).toBe('Original content');
@@ -429,18 +487,28 @@ test.describe('Collaborative Editing E2E', () => {
     await openEditor(page1, 'Alice');
     await openEditor(page2, 'Bob');
 
-    await expect.poll(async () => {
-      return page2.locator('.status-bar .avatar[title="Alice"]').count();
-    }, { timeout: 10000 }).toBe(1);
+    await expect
+      .poll(
+        async () => {
+          return page2.locator('.status-bar .avatar[title="Alice"]').count();
+        },
+        { timeout: 10000 },
+      )
+      .toBe(1);
 
     await page1.locator('.user-pill').click();
     await page1.getByLabel('Tên hiển thị của bạn').fill('Minh');
     await page1.getByRole('button', { name: 'Lưu' }).click();
 
     await expect(page1.locator('.user-pill')).toContainText('Minh');
-    await expect.poll(async () => {
-      return page2.locator('.status-bar .avatar[title="Minh"]').count();
-    }, { timeout: 10000 }).toBe(1);
+    await expect
+      .poll(
+        async () => {
+          return page2.locator('.status-bar .avatar[title="Minh"]').count();
+        },
+        { timeout: 10000 },
+      )
+      .toBe(1);
 
     await ctx1.close();
     await ctx2.close();
@@ -460,8 +528,10 @@ test.describe('Collaborative Editing E2E', () => {
     await author.keyboard.type('Shared font');
 
     const history = async () => {
-      const response = await author.request.get(`${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`);
-      return await response.json() as Array<{ id: string }>;
+      const response = await author.request.get(
+        `${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`,
+      );
+      return (await response.json()) as Array<{ id: string }>;
     };
     const historyCount = async () => (await history()).length;
     await expect.poll(historyCount, { timeout: 15000 }).toBe(1);
@@ -470,8 +540,13 @@ test.describe('Collaborative Editing E2E', () => {
     await author.getByRole('button', { name: 'Chọn phông chữ tài liệu' }).click();
     await author.getByRole('option', { name: /Spectral/i }).click();
     await expect(reader.locator('.font-picker-value')).toHaveText('Spectral');
-    await expect.poll(() => reader.locator('.tiptap-editor')
-      .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).toContain('spectral');
+    await expect
+      .poll(() =>
+        reader
+          .locator('.tiptap-editor')
+          .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase()),
+      )
+      .toContain('spectral');
     await expect.poll(historyCount, { timeout: 15000 }).toBe(2);
 
     await reader.reload();
@@ -479,17 +554,32 @@ test.describe('Collaborative Editing E2E', () => {
     await reader.getByRole('button', { name: 'Lịch sử phiên bản' }).click();
     const panel = reader.getByRole('dialog', { name: 'Lịch sử phiên bản' });
     await panel.locator('.history-version').first().click();
-    await expect.poll(() => panel.frameLocator('iframe').locator('body')
-      .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).toContain('spectral');
-    const loadedFonts = await panel.frameLocator('iframe').locator('body').evaluate(async () => {
-      const faces = await document.fonts.load('16px Spectral', 'Tiếng Việt có dấu');
-      return faces.map((face) => face.status);
-    });
+    await expect
+      .poll(() =>
+        panel
+          .frameLocator('iframe')
+          .locator('body')
+          .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase()),
+      )
+      .toContain('spectral');
+    const loadedFonts = await panel
+      .frameLocator('iframe')
+      .locator('body')
+      .evaluate(async () => {
+        const faces = await document.fonts.load('16px Spectral', 'Tiếng Việt có dấu');
+        return faces.map((face) => face.status);
+      });
     expect(loadedFonts.length).toBeGreaterThan(0);
     expect(loadedFonts.every((status) => status === 'loaded')).toBe(true);
     await selectHistoryVersion(panel, original.id);
-    await expect.poll(() => panel.frameLocator('iframe').locator('body')
-      .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase())).not.toContain('spectral');
+    await expect
+      .poll(() =>
+        panel
+          .frameLocator('iframe')
+          .locator('body')
+          .evaluate((element) => getComputedStyle(element).fontFamily.toLowerCase()),
+      )
+      .not.toContain('spectral');
     await panel.getByRole('button', { name: 'Khôi phục phiên bản này' }).click();
     await reader.getByRole('button', { name: 'Xác nhận khôi phục', exact: true }).click();
     await expect(author.locator('.font-picker-value')).toHaveText('Mặc định');
@@ -498,7 +588,9 @@ test.describe('Collaborative Editing E2E', () => {
     await secondContext.close();
   });
 
-  test('căn lề đoạn văn và tiêu đề đồng bộ giữa các client, giữ trong lịch sử', async ({ browser }) => {
+  test('căn lề đoạn văn và tiêu đề đồng bộ giữa các client, giữ trong lịch sử', async ({
+    browser,
+  }) => {
     const docName = `alignment-${Date.now()}`;
     const authorContext = await browser.newContext();
     const readerContext = await browser.newContext();
@@ -519,7 +611,10 @@ test.describe('Collaborative Editing E2E', () => {
       ['Căn trái', 'left'],
     ] as const) {
       await author.getByRole('button', { name: label }).click();
-      await expect(author.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
+      await expect(author.getByRole('button', { name: label })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
       await expect(reader.locator('.tiptap-editor p')).toHaveCSS('text-align', cssValue);
     }
 
@@ -530,13 +625,19 @@ test.describe('Collaborative Editing E2E', () => {
     await expect(reader.locator('.tiptap-editor h1')).toHaveCSS('text-align', 'center');
 
     const latestPreview = async () => {
-      const response = await author.request.get(`${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`);
-      const id = (await response.json() as Array<{ id: string }>)[0]?.id;
+      const response = await author.request.get(
+        `${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`,
+      );
+      const id = ((await response.json()) as Array<{ id: string }>)[0]?.id;
       if (!id) return '';
-      const preview = await reader.request.get(`${BASE_URL}/api/history/preview?doc=${encodeURIComponent(docName)}&id=${id}`);
-      return (await preview.json() as { html: string }).html;
+      const preview = await reader.request.get(
+        `${BASE_URL}/api/history/preview?doc=${encodeURIComponent(docName)}&id=${id}`,
+      );
+      return ((await preview.json()) as { html: string }).html;
     };
-    await expect.poll(latestPreview, { timeout: 15000 }).toContain('<h1 style="text-align:center">');
+    await expect
+      .poll(latestPreview, { timeout: 15000 })
+      .toContain('<h1 style="text-align:center">');
 
     await author.locator('.tiptap-editor h1').click();
     await author.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
@@ -546,7 +647,10 @@ test.describe('Collaborative Editing E2E', () => {
     await author.locator('.tiptap-editor p').click();
     await author.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
     for (const label of ['Căn trái', 'Căn giữa', 'Căn phải', 'Căn đều hai bên']) {
-      await expect(author.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+      await expect(author.getByRole('button', { name: label })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
     }
     await authorContext.close();
     await readerContext.close();
@@ -585,10 +689,18 @@ test.describe('Collaborative Editing E2E', () => {
     await page1.locator('.status-btn.reconnect').click();
     await page2.locator('.status-btn.reconnect').click();
 
-    await expect.poll(() => page1.locator('.tiptap-editor strong').count(), { timeout: 10000 }).toBeGreaterThan(0);
-    await expect.poll(() => page1.locator('.tiptap-editor em').count(), { timeout: 10000 }).toBeGreaterThan(0);
-    await expect.poll(() => page2.locator('.tiptap-editor strong').count(), { timeout: 10000 }).toBeGreaterThan(0);
-    await expect.poll(() => page2.locator('.tiptap-editor em').count(), { timeout: 10000 }).toBeGreaterThan(0);
+    await expect
+      .poll(() => page1.locator('.tiptap-editor strong').count(), { timeout: 10000 })
+      .toBeGreaterThan(0);
+    await expect
+      .poll(() => page1.locator('.tiptap-editor em').count(), { timeout: 10000 })
+      .toBeGreaterThan(0);
+    await expect
+      .poll(() => page2.locator('.tiptap-editor strong').count(), { timeout: 10000 })
+      .toBeGreaterThan(0);
+    await expect
+      .poll(() => page2.locator('.tiptap-editor em').count(), { timeout: 10000 })
+      .toBeGreaterThan(0);
 
     await ctx1.close();
     await ctx2.close();
@@ -628,7 +740,11 @@ test.describe('Collaborative Editing E2E', () => {
     await page2.locator('.status-btn.reconnect').click();
 
     await expect.poll(() => getEditorContent(page1), { timeout: 10000 }).toContain('XYZ');
-    await expect.poll(async () => (await getEditorContent(page1)) === (await getEditorContent(page2)), { timeout: 10000 }).toBe(true);
+    await expect
+      .poll(async () => (await getEditorContent(page1)) === (await getEditorContent(page2)), {
+        timeout: 10000,
+      })
+      .toBe(true);
 
     await ctx1.close();
     await ctx2.close();
@@ -679,20 +795,32 @@ test.describe('Collaborative Editing E2E', () => {
     await expect.poll(() => getEditorContent(observer)).toBe('Sized text');
     await author.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
     await author.getByRole('button', { name: 'Tăng cỡ chữ' }).click();
-    await expect(author.locator('.tiptap-editor span[style*="font-size: 17px"]')).toContainText('Sized text');
-    await expect(observer.locator('.tiptap-editor span[style*="font-size: 17px"]')).toContainText('Sized text');
+    await expect(author.locator('.tiptap-editor span[style*="font-size: 17px"]')).toContainText(
+      'Sized text',
+    );
+    await expect(observer.locator('.tiptap-editor span[style*="font-size: 17px"]')).toContainText(
+      'Sized text',
+    );
 
     await author.reload();
-    await expect(author.locator('.tiptap-editor span[style*="font-size: 17px"]')).toContainText('Sized text');
+    await expect(author.locator('.tiptap-editor span[style*="font-size: 17px"]')).toContainText(
+      'Sized text',
+    );
     await author.locator('.tiptap-editor').click();
     await author.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
     await author.getByRole('button', { name: 'Giảm cỡ chữ' }).click();
-    await expect(author.locator('.tiptap-editor span[style*="font-size: 16px"]')).toContainText('Sized text');
-    await expect(observer.locator('.tiptap-editor span[style*="font-size: 16px"]')).toContainText('Sized text');
+    await expect(author.locator('.tiptap-editor span[style*="font-size: 16px"]')).toContainText(
+      'Sized text',
+    );
+    await expect(observer.locator('.tiptap-editor span[style*="font-size: 16px"]')).toContainText(
+      'Sized text',
+    );
     await context.close();
   });
 
-  test('lịch sử tự cập nhật sau khi bản lưu đầu tiên và các bản tiếp theo hoàn tất', async ({ page }) => {
+  test('lịch sử tự cập nhật sau khi bản lưu đầu tiên và các bản tiếp theo hoàn tất', async ({
+    page,
+  }) => {
     await page.goto(`${BASE_URL}?user=Alice&doc=history-auto-refresh-${Date.now()}`);
     const editor = page.locator('.tiptap-editor');
     await expect(editor).toBeVisible();
@@ -713,7 +841,9 @@ test.describe('Collaborative Editing E2E', () => {
     await page.keyboard.type('Phiên bản đầu');
 
     const history = async () => {
-      const response = await page.request.get(`${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`);
+      const response = await page.request.get(
+        `${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`,
+      );
       return response.json() as Promise<Array<{ id: string; authors: string[] }>>;
     };
     await expect.poll(async () => (await history()).length, { timeout: 15000 }).toBe(1);
@@ -723,7 +853,9 @@ test.describe('Collaborative Editing E2E', () => {
     await page.getByRole('button', { name: /Đổi tên hiển thị/ }).click();
     await page.getByRole('textbox', { name: 'Tên hiển thị của bạn' }).fill('Alicia');
     await page.getByRole('textbox', { name: 'Tên hiển thị của bạn' }).press('Enter');
-    await expect.poll(async () => (await history())[0].authors, { timeout: 10000 }).toEqual(['Alicia']);
+    await expect
+      .poll(async () => (await history())[0].authors, { timeout: 10000 })
+      .toEqual(['Alicia']);
 
     await page.locator('.tiptap-editor').click();
     await page.keyboard.press('End');
@@ -736,24 +868,41 @@ test.describe('Collaborative Editing E2E', () => {
     await selectHistoryVersion(panel, first.id);
     await expect(panel.frameLocator('iframe').locator('body')).toContainText('Phiên bản đầu');
     await expect(panel.frameLocator('iframe').locator('body')).not.toContainText('nội dung mới');
-    const defaultPreviewFonts = await panel.frameLocator('iframe').locator('body').evaluate(async () => {
-      const faces = await document.fonts.load('16px "Plus Jakarta Sans"', 'Tiếng Việt có dấu');
-      return faces.map(face => face.status);
-    });
+    const defaultPreviewFonts = await panel
+      .frameLocator('iframe')
+      .locator('body')
+      .evaluate(async () => {
+        const faces = await document.fonts.load('16px "Plus Jakarta Sans"', 'Tiếng Việt có dấu');
+        return faces.map((face) => face.status);
+      });
     expect(defaultPreviewFonts.length).toBeGreaterThan(0);
-    expect(defaultPreviewFonts.every(status => status === 'loaded')).toBe(true);
+    expect(defaultPreviewFonts.every((status) => status === 'loaded')).toBe(true);
     await page.getByRole('button', { name: 'Chọn chủ đề giao diện' }).click();
     await page.getByRole('option', { name: /Dracula/ }).click();
-    const paperColor = await panel.locator('.history-preview-frame').evaluate((element) => getComputedStyle(element).backgroundColor);
-    await expect.poll(() => panel.frameLocator('iframe').locator('body')
-      .evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(paperColor);
+    const paperColor = await panel
+      .locator('.history-preview-frame')
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
+    await expect
+      .poll(() =>
+        panel
+          .frameLocator('iframe')
+          .locator('body')
+          .evaluate((element) => getComputedStyle(element).backgroundColor),
+      )
+      .toBe(paperColor);
     await panel.getByRole('button', { name: 'Xem toàn trang' }).click();
     const modal = page.getByRole('dialog', { name: /Bản xem trước \(Chỉ xem\)/ });
     await expect(modal).toBeVisible();
     await expect(modal.locator('.history-modal-title')).toContainText('Chỉ xem');
     await expect(modal.frameLocator('iframe').locator('body')).toContainText('Phiên bản đầu');
-    await expect.poll(() => modal.frameLocator('iframe').locator('body')
-      .evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(paperColor);
+    await expect
+      .poll(() =>
+        modal
+          .frameLocator('iframe')
+          .locator('body')
+          .evaluate((element) => getComputedStyle(element).backgroundColor),
+      )
+      .toBe(paperColor);
     await page.keyboard.press('Escape');
     await expect(modal).toBeHidden();
     await expect(panel.getByRole('button', { name: 'Xem toàn trang' })).toBeFocused();
@@ -773,7 +922,9 @@ test.describe('Collaborative Editing E2E', () => {
     await alice.waitForSelector('.tiptap-editor');
     await bob.waitForSelector('.tiptap-editor');
     const history = async () => {
-      const response = await alice.request.get(`${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`);
+      const response = await alice.request.get(
+        `${BASE_URL}/api/history?doc=${encodeURIComponent(docName)}`,
+      );
       return response.json() as Promise<Array<{ authors: string[] }>>;
     };
 
@@ -789,7 +940,8 @@ test.describe('Collaborative Editing E2E', () => {
     await alice.getByRole('button', { name: /Đổi tên hiển thị/ }).click();
     await alice.getByRole('textbox', { name: 'Tên hiển thị của bạn' }).fill('Alicia');
     await alice.getByRole('textbox', { name: 'Tên hiển thị của bạn' }).press('Enter');
-    await expect.poll(async () => (await history()).map((entry) => entry.authors), { timeout: 10000 })
+    await expect
+      .poll(async () => (await history()).map((entry) => entry.authors), { timeout: 10000 })
       .toEqual([['Bob'], ['Alicia']]);
     await context.close();
   });

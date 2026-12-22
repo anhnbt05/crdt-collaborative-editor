@@ -44,12 +44,15 @@ export default function DeleteUserDialog({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!busy && !blockedByDocs && confirmation.trim().toLowerCase() === expected) onConfirm(confirmation);
+          if (!busy && !blockedByDocs && confirmation.trim().toLowerCase() === expected)
+            onConfirm(confirmation);
         }}
       >
         {!blockedByDocs && (
           <>
-            <label htmlFor="admin-delete-user-confirmation">Nhập lại email bên dưới để xác nhận</label>
+            <label htmlFor="admin-delete-user-confirmation">
+              Nhập lại email bên dưới để xác nhận
+            </label>
             <code className="admin-confirmation-id">{expected}</code>
             <input
               id="admin-delete-user-confirmation"

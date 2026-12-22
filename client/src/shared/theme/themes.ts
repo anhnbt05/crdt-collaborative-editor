@@ -1,10 +1,6 @@
-export type ThemeId =
-  | 'light'
-  | 'retro'
-  | 'pastel'
-  | 'dracula'
-  | 'dim'
-  | 'sunset';
+import type { ThemeId } from '../../../../shared/themes';
+export type { ThemeId } from '../../../../shared/themes';
+export { isThemeId } from '../../../../shared/themes';
 
 export interface ThemeDefinition {
   id: ThemeId;

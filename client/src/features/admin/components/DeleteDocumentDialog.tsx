@@ -36,8 +36,8 @@ export default function DeleteDocumentDialog({
         <strong>{adminDocumentTitle(document)}</strong>
       </p>
       <p id="admin-delete-description">
-        Nội dung, lịch sử và ảnh sẽ bị xóa khỏi máy chủ. Liên kết cũ không mở lại được tài liệu. Bản nháp trên thiết bị
-        vẫn được giữ.
+        Nội dung, lịch sử và ảnh sẽ bị xóa khỏi máy chủ. Liên kết cũ không mở lại được tài liệu. Bản
+        nháp trên thiết bị vẫn được giữ.
       </p>
       <form
         onSubmit={(event) => {

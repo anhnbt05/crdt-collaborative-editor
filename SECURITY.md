@@ -11,7 +11,7 @@ Include the affected commit/build, environment, minimal sample-data reproduction
 ## Trust model
 
 - Documents default to Restricted access with an Owner, explicit collaborator grants and optional link access. The server validates session cookies for account identity and checks permissions on REST and WebSocket operations. See [authentication and RBAC](docs/authentication.md).
-- The optional operator inventory/deletion API requires a separate backend admin key. Origin validation reduces cross-site browser attacks. Account identity comes from authenticated sessions.
+- The administrator inventory/deletion API requires an authenticated account with a current SQL administrator role. Origin validation reduces cross-site browser attacks. Account identity comes from authenticated sessions.
 - HTTPS protects traffic in transit to the proxy. The server and anyone with host/disk access can read persisted documents and history. IndexedDB can be read by scripts executing on the same origin and by the device's user.
 - Server restore checkpoints and generations protect against accidental concurrent/stale restores. They do not authorize the caller.
 
@@ -23,7 +23,7 @@ Nginx adds TLS, security headers/CSP, per-IP rate and connection limits, private
 
 The application limiter deliberately ignores forwarded IP headers. Behind the single proxy its HTTP quota is shared across the instance; Nginx enforces per-IP quotas. The included deployment is for one VM and is not a distributed rate limiter.
 
-Operator administration is disabled without `CRDT_ADMIN_TOKEN`. Configured keys must be at least 32 characters and should be generated randomly; compare uses fixed-length digests and `timingSafeEqual`. The UI keeps the key only in tab memory and sends it in the Authorization header over the existing HTTPS boundary. This shared operator credential has no individual identity, account recovery or per-user audit attribution. Rotation requires backend restart. The inventory/DELETE endpoints use the same Origin/rate controls and no-store/noindex responses. Durable deletion tombstones fence stale clients and are included in server backups; local drafts and off-host copies are not remotely erased.
+System administration requires a valid account session and the current SQL `system_role='admin'`; bearer operator keys are not accepted. Administrator checks bypass the bounded document/account caches, so subsequent privileged requests observe session revocation and role changes. Trusted operator provisioning creates username/password administrator identities without requiring mailbox setup; public signup/profile requests cannot grant system roles or provision usernames. These identities use an internal non-routable address solely for the auth library's required schema; mail recovery is blocked and credential recovery uses the operator tool. Credentials use the established password adapter and native HttpOnly session cookies. Resetting administrator credentials through the tool revokes existing sessions. The inventory/DELETE endpoints retain Origin/rate controls, no-store/noindex responses and confirmation requirements. An administrator cannot delete their currently authenticated account. Durable deletion tombstones fence stale clients and are included in server backups; local drafts and off-host copies are not remotely erased.
 
 ## Residual risks and deployment gate
 

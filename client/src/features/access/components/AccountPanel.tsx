@@ -1,112 +1,145 @@
-import { useState, type FormEvent } from 'react';
-import type { Account } from '../../../../../shared/access';
-import { accessRequest, useAccessSession } from '../../../shared/access/session';
+import { CheckCircle2, LoaderCircle } from 'lucide-react';
 import Button from '../../../shared/ui/Button';
-import { errorMessage } from '../model/presentation';
+import FormField from '../../../shared/ui/FormField';
+import PasswordField from '../../../shared/ui/PasswordField';
+import googleLogo from '../assets/google-g.png';
+import { useAccountForm } from '../hooks/useAccountForm';
+import { registrationPasswordHint } from '../model/accountValidation';
+import { credentialPolicy } from '../../../../../shared/credentials';
+import '../account.css';
 
-export function AccountPanel({ onClose, beforeLogout }: { onClose?: () => void; beforeLogout?: () => Promise<void> }) {
-  const { session, setSession } = useAccessSession();
-  const [register, setRegister] = useState(false);
-  const [email, setEmail] = useState('');
-  const [name, setName] = useState(session.account?.name ?? '');
-  const [password, setPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const result = await accessRequest<{ account: Account }>(
-        session.account ? 'auth/account' : register ? 'auth/register' : 'auth/login',
-        session.account ? { name, ...(newPassword ? { password, newPassword } : {}) } : { email, name, password },
-      );
-      setSession({ enabled: true, account: result.account });
-      onClose?.();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
+export function AccountPanel({ onSignedIn }: { onSignedIn?: () => void }) {
+  const form = useAccountForm(onSignedIn);
+  const { session, mode, busy } = form;
+  const registering = mode === 'register';
+  const verifying = mode === 'verify';
+  const requiresNewPassword = registering && session.features?.managedAuth;
+  const title = registering
+    ? 'Tạo không gian của bạn'
+    : mode === 'login'
+      ? 'Chào mừng trở lại'
+      : 'Xác nhận email';
   return (
-    <section className="access-card">
-      <h2>{session.account ? 'Tài khoản' : register ? 'Đăng ký' : 'Đăng nhập'}</h2>
-      <form onSubmit={submit}>
-        {session.account ? (
-          <p>{session.account.email}</p>
-        ) : (
-          <label>
-            Email
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-            />
-          </label>
-        )}
-        {(register || session.account) && (
-          <label>
-            Tên hiển thị
-            <input required value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
-          </label>
-        )}
-        {(!session.account || newPassword) && (
-          <label>
-            {session.account ? 'Mật khẩu hiện tại' : 'Mật khẩu'}
-            <input
-              type="password"
-              required
-              maxLength={256}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={register ? 'new-password' : 'current-password'}
-            />
-          </label>
-        )}
-        {session.account && (
-          <label>
-            Mật khẩu mới (tùy chọn)
-            <input
-              type="password"
-              maxLength={256}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              autoComplete="new-password"
-            />
-          </label>
-        )}
-        <Button disabled={busy} type="submit">
-          {session.account ? 'Lưu thay đổi' : register ? 'Tạo tài khoản' : 'Đăng nhập'}
-        </Button>
-      </form>
-      {!session.account && (
-        <Button onClick={() => setRegister(!register)}>{register ? 'Đã có tài khoản' : 'Tạo tài khoản mới'}</Button>
+    <section className="access-card account-card">
+      <h2>{title}</h2>
+      {mode === 'verify-sent' && (
+        <p className="account-description">
+          Email xác nhận đã được gửi đến {form.identifier}. Nhấn nút “Xác nhận email” trong thư để
+          tiếp tục.
+        </p>
       )}
-      {session.account && (
-        <Button
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await beforeLogout?.();
-              await accessRequest('auth/logout', {});
-              setSession({ enabled: true, account: null });
-              onClose?.();
-            } catch (cause) {
-              setError(errorMessage(cause));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          Đăng xuất
-        </Button>
+      {form.notice && (
+        <p className="form-notice" role="status">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          {form.notice}
+        </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {form.error && (
+        <div className="form-error" role="alert">
+          <p>{form.error}</p>
+          {form.error.includes('xác nhận') && mode === 'login' && (
+            <Button disabled={busy} onClick={() => void form.resend()}>
+              Gửi lại email xác nhận
+            </Button>
+          )}
+        </div>
+      )}
+      {mode === 'verify-sent' ? (
+        <div className="verification-next">
+          <p>Bạn chưa nhận được thư? Kiểm tra spam hoặc yêu cầu gửi lại.</p>
+          <Button disabled={busy} onClick={() => void form.resend()}>
+            Gửi lại email xác nhận
+          </Button>
+          <Button variant="ghost" onClick={form.login}>
+            Về đăng nhập
+          </Button>
+        </div>
+      ) : (
+        <form noValidate onSubmit={(e) => void form.submit(e)}>
+          {!verifying && (
+            <FormField
+              {...form.field('identifier')}
+              label={mode === 'login' ? 'Email hoặc username' : 'Email'}
+              type={mode === 'login' ? 'text' : 'email'}
+              placeholder={mode === 'login' ? 'Email hoặc username' : 'ban@example.com'}
+              required
+              disabled={busy}
+              maxLength={credentialPolicy.email.maxLength}
+              autoCapitalize="none"
+              spellCheck={false}
+              value={form.identifier}
+              autoComplete={mode === 'login' ? 'username' : 'email'}
+              onChange={(e) => form.setIdentifier(e.target.value)}
+            />
+          )}
+          {registering && (
+            <FormField
+              {...form.field('name')}
+              label="Tên hiển thị"
+              required
+              disabled={busy}
+              maxLength={credentialPolicy.name.maxLength}
+              value={form.name}
+              autoComplete="name"
+              placeholder="Bạn muốn được gọi là gì?"
+              onChange={(e) => form.setName(e.target.value)}
+            />
+          )}
+          {!verifying && (
+            <PasswordField
+              {...form.field('password')}
+              label="Mật khẩu"
+              required
+              disabled={busy}
+              minLength={requiresNewPassword ? credentialPolicy.password.minLength : undefined}
+              maxLength={credentialPolicy.password.maxLength}
+              hint={requiresNewPassword ? registrationPasswordHint : undefined}
+              value={form.password}
+              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+              onChange={(e) => form.setPassword(e.target.value)}
+            />
+          )}
+          <Button
+            variant="primary"
+            className="account-submit"
+            type="submit"
+            disabled={busy}
+            aria-busy={busy}
+          >
+            {busy
+              ? 'Đang xử lý…'
+              : registering
+                ? 'Tạo tài khoản'
+                : verifying
+                  ? 'Xác nhận email'
+                  : 'Đăng nhập'}
+            {busy && <LoaderCircle size={17} className="auth-spinner" aria-hidden="true" />}
+          </Button>
+        </form>
+      )}
+      {['login', 'register'].includes(mode) && session.features?.google && (
+        <div className="auth-social">
+          <div className="auth-alternative">
+            <span>hoặc tiếp tục với</span>
+          </div>
+          <Button className="google-sign-in" disabled={busy} onClick={() => void form.google()}>
+            <img src={googleLogo} width="20" height="20" alt="" />
+            Tiếp tục với Google
+          </Button>
+        </div>
+      )}
+      {['login', 'register'].includes(mode) && (
+        <p className="auth-switch">
+          {mode === 'login' ? 'Bạn chưa có tài khoản?' : 'Bạn đã có tài khoản?'}
+          <Button
+            variant="ghost"
+            disabled={busy}
+            onClick={() => form.setMode(mode === 'register' ? 'login' : 'register')}
+          >
+            {mode === 'register' ? 'Đã có tài khoản' : 'Tạo tài khoản mới'}
+          </Button>
+        </p>
+      )}
     </section>
   );
 }

@@ -63,6 +63,12 @@ _Avoid_: Abandoned draft, synchronized copy.
 **Owner**:
 The account responsible for a document and its sharing permissions.
 
+**System administrator**:
+An account with a server-assigned system role granting access to global inventory and administrative operations. This role is separate from document ownership and collaboration permissions.
+
+**Personal workspace**:
+The single private home of an account, containing its owned-document list and appearance preferences. Document invitations do not grant access to the Owner's Personal workspace.
+
 **Collaborator**:
 An account granted explicit access to a document by its Owner.
 
@@ -70,4 +76,4 @@ An account granted explicit access to a document by its Owner.
 The document's general access permission. Restricted access requires an explicit grant; Anyone with the link grants the configured role to a holder of the document link.
 
 **Invitation**:
-A single-use secret scoped to one document, recipient email and collaborator role. The recipient accepts the invitation using an account with that email.
+A single-use offer scoped to one document, recipient email and collaborator role. A recipient accepts using the matching verified account through its private invitation URL or authenticated personal inbox.

@@ -1,7 +1,14 @@
 import { forwardRef, type ButtonHTMLAttributes } from 'react';
 import './button.css';
 
-export type ButtonVariant = 'secondary' | 'primary' | 'danger' | 'inverse' | 'header' | 'unstyled';
+export type ButtonVariant =
+  | 'secondary'
+  | 'primary'
+  | 'danger'
+  | 'ghost'
+  | 'inverse'
+  | 'header'
+  | 'unstyled';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -19,7 +26,9 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'secondary', iconOnly = false, type = 'button', className = '', ...props },
   ref,
 ) {
-  const classes = [variantClass(variant), iconOnly ? 'ui-button--icon' : '', className].filter(Boolean).join(' ');
+  const classes = [variantClass(variant), iconOnly ? 'ui-button--icon' : '', className]
+    .filter(Boolean)
+    .join(' ');
 
   return <button {...props} ref={ref} type={type} className={classes} />;
 });

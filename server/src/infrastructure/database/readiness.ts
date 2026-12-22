@@ -1,0 +1,9 @@
+import { sql } from 'drizzle-orm';
+import type { Database } from './connection';
+
+/** Validate required schema columns without scanning account or document data. */
+export async function assertDatabaseReady(db: Database) {
+  await db.execute(sql`select w.id, c.author_user_id, e.document_id, u.system_role
+    from syncwrite.workspaces w cross join syncwrite.comments c
+    cross join syncwrite.email_outbox e cross join syncwrite.users u limit 0`);
+}

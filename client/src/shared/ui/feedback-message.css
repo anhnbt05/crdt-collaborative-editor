@@ -1,0 +1,42 @@
+.feedback-message {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--status-online) 24%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-online) 5%, var(--bg-paper));
+  color: var(--status-online);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.feedback-message-timer {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: currentColor;
+  transform-origin: left;
+  animation: feedback-countdown var(--feedback-duration) linear forwards;
+}
+@keyframes feedback-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .feedback-message-timer {
+    animation: none;
+  }
+}
+.feedback-message > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.feedback-message--error {
+  color: var(--status-offline);
+  background: color-mix(in srgb, var(--status-offline) 6%, var(--bg-paper));
+  border-color: color-mix(in srgb, var(--status-offline) 24%, var(--border-subtle));
+}

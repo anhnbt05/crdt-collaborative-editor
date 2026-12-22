@@ -1,0 +1,67 @@
+import { accessRequest, AccessError } from '../../../shared/access/session';
+import { httpClient } from '../../../shared/http/httpClient';
+import type {
+  PersonalWorkspace,
+  WorkspaceOverview,
+  WorkspaceDocument,
+  WorkspaceDocumentQuery,
+  CursorPage,
+} from '../../../../../shared/workspace';
+
+export async function getWorkspace(signal: AbortSignal): Promise<WorkspaceOverview> {
+  const response = await httpClient('/api/workspace', {
+    signal,
+    searchParams: { includeDocuments: 'false' },
+  });
+  const result = (await response.json()) as WorkspaceOverview & { error?: string };
+  if (!response.ok) throw new AccessError(response.status, result.error || 'request-failed');
+  return result as WorkspaceOverview;
+}
+export async function getWorkspaceDocuments(
+  query: WorkspaceDocumentQuery,
+  signal: AbortSignal,
+): Promise<CursorPage<WorkspaceDocument>> {
+  const response = await httpClient('/api/workspace/documents', {
+    signal,
+    searchParams: {
+      section: query.section,
+      sort: query.sort,
+      search: query.search,
+      limit: query.limit,
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    },
+  });
+  const result = (await response.json()) as CursorPage<WorkspaceDocument> & { error?: string };
+  if (!response.ok) throw new AccessError(response.status, result.error || 'request-failed');
+  return result;
+}
+export const saveWorkspace = (workspace: PersonalWorkspace) =>
+  accessRequest<PersonalWorkspace>('workspace', workspace);
+export const answerInvitation = (id: string, accept: boolean) =>
+  accessRequest('workspace/invitations', { id, accept });
+export const readNotifications = () => accessRequest('workspace/notifications', {});
+export const renameDocument = (id: string, title: string) =>
+  accessRequest(`documents/${encodeURIComponent(id)}/title`, { title });
+export async function removeDocument(id: string) {
+  const response = await httpClient(`/api/documents/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    json: { confirmation: id },
+  });
+  const result = (await response.json()) as { error?: string };
+  if (!response.ok) throw new AccessError(response.status, result.error || 'request-failed');
+}
+export async function uploadBackground(file: File): Promise<string> {
+  if (
+    file.size > 5 * 1024 * 1024 ||
+    !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)
+  )
+    throw new AccessError(400, 'invalid-background');
+  const response = await httpClient('/api/workspace/background', {
+    method: 'POST',
+    body: file,
+    headers: { 'Content-Type': file.type },
+  });
+  const result = (await response.json()) as { error?: string; src: string };
+  if (!response.ok) throw new AccessError(response.status, result.error || 'request-failed');
+  return result.src as string;
+}

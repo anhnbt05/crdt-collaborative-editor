@@ -35,7 +35,8 @@ function imports(path: string): string[] {
       result.push(node.moduleSpecifier.text);
     if (
       ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === 'require')
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        node.expression.getText() === 'require')
     ) {
       const argument = node.arguments[0];
       if (argument && ts.isStringLiteral(argument)) result.push(argument.text);
@@ -64,7 +65,7 @@ it('views compose shared buttons and dialogs and delegate HTTP work', () => {
         failures.push(`${location}: native button outside Button`);
       if (ts.isCallExpression(node)) {
         const name = node.expression.getText(source);
-        if (['fetch', 'window.fetch', 'globalThis.fetch'].includes(name))
+        if (['fetch', 'window.fetch', 'globalThis.fetch', 'accessRequest', 'httpClient'].includes(name))
           failures.push(`${location}: HTTP request in a view`);
         if (name === 'createPortal' && path !== resolve(ui, 'Dialog.tsx'))
           failures.push(`${location}: modal portal outside Dialog`);
@@ -82,7 +83,9 @@ it('shared code stays independent and client controllers do not import views', (
   for (const path of sourceFiles(client)) {
     for (const module of imports(path).filter((name) => name.startsWith('.'))) {
       const target = resolve(dirname(path), module);
-      const controller = /[/\\](hooks|api|queries|model|infrastructure)[/\\]/.test(relative(client, path));
+      const controller = /[/\\](hooks|api|queries|model|infrastructure)[/\\]/.test(
+        relative(client, path),
+      );
       if (inside(shared, path) && inside(client, target) && !inside(shared, target))
         failures.push(`${relative(root, path)}: shared imports ${module}`);
       if (inside(ui, path) && !inside(ui, target))
@@ -110,13 +113,20 @@ it('server dependencies point inward and keep framework and file adapters outsid
       const allowed = inside(domain, path)
         ? target && (inside(domain, target) || inside(shared, target))
         : inside(application, path)
-          ? target && (inside(application, target) || inside(domain, target) || inside(shared, target))
+          ? target &&
+            (inside(application, target) || inside(domain, target) || inside(shared, target))
           : inside(infrastructure, path)
             ? !target || (!inside(presentation, target) && !inside(bootstrap, target))
             : inside(presentation, path)
               ? !target || (!inside(infrastructure, target) && !inside(bootstrap, target))
               : true;
       if (!allowed) failures.push(`${relative(root, path)} imports ${module}`);
+      if (
+        target &&
+        inside(resolve(infrastructure, 'persistence'), path) &&
+        inside(resolve(infrastructure, 'security'), target)
+      )
+        failures.push(`${relative(root, path)} depends on a concrete security adapter: ${module}`);
     }
   }
   expect(failures).toEqual([]);
@@ -130,7 +140,6 @@ it('the React collaboration hook delegates protocol, transport and draft ownersh
   expect(modules.some((module) => /localDraft|persistBeforeReload/.test(module))).toBe(false);
 });
 
-
 it('browser HTTP requests go through the shared client', () => {
   const failures: string[] = [];
   const adapter = resolve(client, 'shared/http/httpClient.ts');
@@ -138,7 +147,10 @@ it('browser HTTP requests go through the shared client', () => {
     if (path === adapter) continue;
     const source = parse(path);
     const visit = (node: ts.Node) => {
-      if (ts.isCallExpression(node) && ['fetch', 'window.fetch', 'globalThis.fetch'].includes(node.expression.getText(source))) {
+      if (
+        ts.isCallExpression(node) &&
+        ['fetch', 'window.fetch', 'globalThis.fetch'].includes(node.expression.getText(source))
+      ) {
         failures.push(relative(root, path));
       }
       ts.forEachChild(node, visit);

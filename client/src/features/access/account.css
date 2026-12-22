@@ -1,0 +1,267 @@
+.access-card.account-card {
+  width: 100%;
+  margin: 0;
+  padding: 32px;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 85%, var(--bg-paper));
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow:
+    0 24px 80px -36px color-mix(in srgb, var(--text-primary) 28%, transparent),
+    0 2px 8px -4px color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+.account-card h2 {
+  margin: 0 0 10px;
+  font-size: clamp(24px, 2.4vw, 29px);
+  font-weight: 650;
+  letter-spacing: -1px;
+  line-height: 1.35;
+}
+.account-description {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.8;
+  margin: 0 0 24px;
+  overflow-wrap: anywhere;
+}
+.account-card form {
+  display: grid;
+  gap: 17px;
+}
+.account-card .ui-button {
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  transition:
+    background-color 160ms,
+    border-color 160ms,
+    color 160ms,
+    box-shadow 160ms;
+}
+.account-card .account-submit {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 12px 17px;
+  font-weight: 600;
+}
+.account-card .account-submit:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-contrast);
+  box-shadow: 0 5px 16px -6px var(--accent);
+}
+.account-card .ui-button--ghost {
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: transparent;
+}
+.account-card .ui-button--ghost:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.auth-alternative {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  color: var(--text-muted);
+  font-size: 11px;
+  margin: 22px 0;
+}
+.auth-alternative::before,
+.auth-alternative::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--border-subtle);
+}
+.account-card .google-sign-in {
+  display: flex;
+  width: 100%;
+  min-height: 46px;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 500;
+  background: #fff;
+  border-color: #747775;
+  color: #1f1f1f;
+}
+.account-card .google-sign-in img {
+  display: block;
+  flex: 0 0 20px;
+  object-fit: contain;
+}
+.account-card .google-sign-in:hover:not(:disabled) {
+  background: #f2f2f2;
+  border-color: #1f1f1f;
+  color: #1f1f1f;
+}
+:root:is([data-theme='dracula'], [data-theme='dim'], [data-theme='sunset'])
+  .account-card
+  .google-sign-in {
+  background: #131314;
+  color: #e3e3e3;
+  border-color: #8e918f;
+}
+:root:is([data-theme='dracula'], [data-theme='dim'], [data-theme='sunset'])
+  .account-card
+  .google-sign-in:hover:not(:disabled) {
+  background: #242426;
+  color: #fff;
+  border-color: #c4c7c5;
+}
+.auth-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 12px;
+  margin-top: 22px;
+  color: var(--text-muted);
+}
+.auth-switch .ui-button--ghost {
+  color: var(--accent-text);
+  padding: 7px;
+  min-height: 36px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.verification-next {
+  display: grid;
+  gap: 14px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-secondary);
+}
+.form-error {
+  color: var(--status-offline);
+  background: color-mix(in srgb, var(--status-offline) 7%, var(--bg-paper));
+  border: 1px solid color-mix(in srgb, var(--status-offline) 25%, var(--border-subtle));
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.8;
+  margin: 0 0 20px;
+  overflow-wrap: anywhere;
+}
+.form-error .ui-button {
+  margin-top: 8px;
+  white-space: normal;
+}
+.form-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--status-online);
+  background: var(--bg-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.8;
+  margin: 0 0 20px;
+}
+.form-notice svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.access-dialog .access-card.account-card {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.access-denied-message {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-secondary);
+  padding: 16px;
+  background: var(--bg-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+}
+.auth-spinner {
+  animation: auth-spin 800ms linear infinite;
+}
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 480px) {
+  .access-card.account-card {
+    padding: 26px 22px;
+    border-radius: 18px;
+  }
+  .form-field .form-field-input input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .account-card form {
+    gap: 16px;
+  }
+  .account-description {
+    margin-bottom: 22px;
+  }
+  .auth-alternative {
+    margin: 17px 0;
+  }
+  .auth-switch {
+    margin-top: 17px;
+    font-size: 11px;
+  }
+  .auth-switch .ui-button--ghost {
+    font-size: 11px;
+  }
+}
+@media (max-height: 700px) {
+  .is-auth-page .account-card {
+    padding: 18px 24px;
+  }
+  .is-auth-page .account-card h2 {
+    font-size: 24px;
+    margin-bottom: 6px;
+  }
+  .is-auth-page .account-description {
+    margin-bottom: 14px;
+  }
+  .is-auth-page .account-card form {
+    gap: 10px;
+  }
+  .is-auth-page .form-field {
+    gap: 6px;
+  }
+  .is-auth-page .form-field small {
+    font-size: 11px;
+  }
+  .is-auth-page .form-field input {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .is-auth-page .account-submit {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .is-auth-page .auth-alternative {
+    margin: 12px 0;
+  }
+  .is-auth-page .auth-switch {
+    margin-top: 12px;
+  }
+  .is-auth-page .auth-switch .ui-button {
+    min-height: 32px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-spinner {
+    animation: none;
+  }
+}

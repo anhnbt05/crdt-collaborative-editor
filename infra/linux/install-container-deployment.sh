@@ -12,7 +12,7 @@ if ! command -v docker >/dev/null; then
 fi
 systemctl enable --now docker
 install -d -m 0755 /usr/local/libexec/syncwrite/lib
-install -m 0755 "$directory/run-container.sh" "$directory/deploy-image.sh" "$directory/rollback-container.sh" "$directory/backup.sh" /usr/local/libexec/syncwrite/
+install -m 0755 "$directory/run-container.sh" "$directory/deploy-image.sh" "$directory/migrate-container.sh" "$directory/rollback-container.sh" "$directory/backup.sh" /usr/local/libexec/syncwrite/
 install -m 0644 "$directory/verify-release.mjs" /usr/local/libexec/syncwrite/
 install -m 0644 "$directory/lib/container.sh" "$directory/lib/release.mjs" /usr/local/libexec/syncwrite/lib/
 install -m 0644 "$directory/syncwrite-container.service" /usr/local/libexec/syncwrite/

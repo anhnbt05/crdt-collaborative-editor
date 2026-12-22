@@ -4,18 +4,30 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/server.mjs",
+    "db:admin": "tsx src/tools/provisionAdministrator.ts",
+    "db:generate": "pnpm --package=drizzle-kit@0.31.11 --package=drizzle-orm@0.45.4 dlx drizzle-kit generate",
+    "db:migrate": "tsx src/tools/migrateDatabase.ts",
+    "db:import-legacy": "tsx src/tools/importLegacyAccess.ts",
+    "db:assign-owner": "tsx src/tools/assignLegacyOwner.ts",
+    "build": "node ../scripts/build-server.mjs",
     "typecheck": "tsc --noEmit",
-    "dev": "tsx watch src/index.ts",
+    "dev": "node ../scripts/dev.mjs --server-only",
     "start": "tsx src/index.ts",
     "start:production": "node dist/server.mjs"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.31",
     "@hocuspocus/server": "^2.13.6",
+    "better-auth": "1.7.31",
+    "drizzle-orm": "0.45.4",
+    "nodemailer": "10.6.8",
+    "pg": "8.23.1",
     "yjs": "^13.6.20"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
+    "@types/nodemailer": "7.0.11",
+    "@types/pg": "8.15.6",
     "tsx": "^4.7.0"
   }
 }

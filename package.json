@@ -8,8 +8,9 @@
   },
   "packageManager": "pnpm@10.34.1",
   "scripts": {
-    "dev": "pnpm --parallel --filter server --filter client dev",
-    "dev:server": "pnpm --filter server dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:stop": "node scripts/dev.mjs --stop",
+    "dev:server": "node scripts/dev.mjs --server-only",
     "dev:client": "pnpm --filter client dev",
     "build": "pnpm typecheck && pnpm --filter server build && pnpm --filter client build",
     "typecheck": "pnpm --filter server typecheck && pnpm --filter client exec tsc --noEmit",
@@ -22,6 +23,7 @@
     "test:container": "pnpm --filter tests exec tsx src/container-smoke.ts",
     "test:benchmark": "pnpm --filter tests test:benchmark",
     "test:benchmark:scale": "pnpm --filter tests test:benchmark:scale",
+    "test:benchmark:database": "pnpm --filter tests test:benchmark:database",
     "deps:check": "node scripts/check-dependencies.mjs"
   },
   "devDependencies": {
@@ -31,6 +33,8 @@
   },
   "pnpm": {
     "overrides": {
+      "better-auth>drizzle-kit": "-",
+      "better-auth>vitest": "-",
       "vite": "$vite",
       "glob": "14.0.6",
       "minimatch": "11.0.11"

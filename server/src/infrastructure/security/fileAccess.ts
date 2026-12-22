@@ -315,39 +315,6 @@ export class FileAccessService implements AccessService {
     return this.state.users.map((user) => this.toAdminUser(user, this.state, activeStorageKeys, now));
   }
 
-  async adminUpdateUser(
-    userId: string,
-    body: { name?: unknown; newPassword?: unknown },
-    activeStorageKeys: Set<string>,
-  ): Promise<AdminUser> {
-    if (!this.state.users.some((u) => u.id === userId)) throw new DocumentAdminError('user-not-found');
-    const name = body.name === undefined ? undefined : nameValue(body.name);
-    const hasNewPassword = typeof body.newPassword === 'string' && body.newPassword.length > 0;
-    const password = hasNewPassword ? await passwordHash(passwordValue(body.newPassword)) : null;
-    return this.mutate((state) => {
-      const user = state.users.find((u) => u.id === userId);
-      if (!user) throw new DocumentAdminError('user-not-found');
-      if (name !== undefined) user.name = name;
-      if (password) {
-        user.password = password;
-        state.sessions = state.sessions.filter((session) => session.user !== user.id);
-      }
-      return this.toAdminUser(user, state, activeStorageKeys);
-    });
-  }
-
-  adminRevokeUserSessions(userId: string): number {
-    if (!this.state.users.some((u) => u.id === userId)) throw new DocumentAdminError('user-not-found');
-    return this.mutate((state) => {
-      const now = Date.now();
-      const user = state.users.find((u) => u.id === userId);
-      if (!user) throw new DocumentAdminError('user-not-found');
-      const activeBefore = state.sessions.filter((s) => s.user === userId && s.expires > now).length;
-      state.sessions = state.sessions.filter((s) => s.user !== userId);
-      return activeBefore;
-    });
-  }
-
   adminDeleteUser(userId: string, confirmation: unknown, activeStorageKeys: Set<string>): void {
     const existing = this.state.users.find((u) => u.id === userId);
     if (!existing) throw new DocumentAdminError('user-not-found');

@@ -1,186 +1,155 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdminDocument, AdminUser } from '../../../../../shared/documentAdmin';
+import { useAccessSession } from '../../../shared/access/session';
+import { signOut } from '../../access/api/authApi';
 import {
   AdminApiError,
   deleteAdminDocument,
   deleteAdminUser,
-  revokeAdminUserSessions,
-  updateAdminUser,
   type AdminFilters,
   type AdminUserFilters,
 } from '../api/adminApi';
-import { adminDocumentsOptions, adminKeys, adminUsersOptions, type AdminSession } from '../queries/adminQueries';
+import {
+  adminDocumentsOptions,
+  adminKeys,
+  adminUsersOptions,
+  type AdminSession,
+} from '../queries/adminQueries';
 
-/** The operator key stays outside query keys and persisted storage. */
+/** Cookie-authenticated requests; visit-scoped caches fence late mutation results. */
 export function useDocumentAdmin(activeTab: 'documents' | 'users' = 'documents') {
   const client = useQueryClient();
-  const [session, setSession] = useState<AdminSession | null>(null);
-  const activeSession = useRef(session);
-  activeSession.current = session;
+  const { session: identity, setSession: setIdentity } = useAccessSession();
+  const session = useMemo<AdminSession>(
+    () => ({ id: crypto.randomUUID() }),
+    [identity.account?.id],
+  );
+  const activeSession = useRef<AdminSession | null>(session);
+  const deletion = useRef<AbortController | null>(null);
   const [filters, setFilters] = useState<AdminFilters>({ q: '', status: 'active', page: 1 });
   const [usersFilters, setUsersFilters] = useState<AdminUserFilters>({ q: '', page: 1 });
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [userMutating, setUserMutating] = useState(false);
-  const deletion = useRef<AbortController | null>(null);
+  const [deleting, setDeleting] = useState<'document' | 'user' | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
   const query = useQuery(adminDocumentsOptions(session, filters));
   const usersQuery = useQuery(adminUsersOptions(session, usersFilters, activeTab === 'users'));
-  const mutation = useMutation({
-    mutationFn: ({ document, confirmation, signal }: {
-      document: AdminDocument; confirmation: string; signal: AbortSignal;
-    }) => {
-      const current = activeSession.current;
-      if (!current) throw new Error('admin-locked');
-      return deleteAdminDocument(current.key, document, confirmation, signal);
-    },
-    gcTime: 0,
-  });
-  const data = query.data ?? null;
-  const usersData = usersQuery.data ?? null;
 
-  const lock = useCallback(() => {
+  const clearSession = useCallback(() => {
     deletion.current?.abort();
     deletion.current = null;
-    const current = activeSession.current;
     activeSession.current = null;
-    setSession(null);
-    setNotice(null);
-    if (current) {
-      const queryKey = adminKeys.session(current.id);
-      void client.cancelQueries({ queryKey });
-      client.removeQueries({ queryKey });
-    }
-  }, [client]);
-
-  useEffect(() => () => {
-    deletion.current?.abort();
-    const current = activeSession.current;
-    if (current) client.removeQueries({ queryKey: adminKeys.session(current.id) });
-  }, [client]);
-
+    const queryKey = adminKeys.session(session.id);
+    void client.cancelQueries({ queryKey });
+    client.removeQueries({ queryKey });
+  }, [client, session]);
   useEffect(() => {
-    if (!data) return;
-    const lastPage = Math.max(1, Math.ceil(data.totalMatches / data.pageSize));
-    if (data.page > lastPage) setFilters((current) => ({ ...current, page: lastPage }));
-  }, [data]);
-
-  useEffect(() => {
-    if (!usersData) return;
-    const lastPage = Math.max(1, Math.ceil(usersData.totalMatches / usersData.pageSize));
-    if (usersData.page > lastPage) setUsersFilters((current) => ({ ...current, page: lastPage }));
-  }, [usersData]);
-
-  useEffect(() => {
-    const activeError = query.error || usersQuery.error;
-    if (!activeError) return;
-    setError(activeError.message);
-    if (activeError instanceof AdminApiError && [401, 404].includes(activeError.status)) lock();
-  }, [query.error, usersQuery.error, lock]);
-
-  async function remove(document: AdminDocument, confirmation: string): Promise<boolean> {
-    if (!session || deletion.current) return false;
-    const current = session;
-    const controller = new AbortController();
-    deletion.current = controller;
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await mutation.mutateAsync({
-        document, confirmation, signal: controller.signal,
+    activeSession.current = session;
+    return clearSession;
+  }, [session, clearSession]);
+  const authorizationFailed = useCallback(
+    (cause: unknown) => {
+      if (!(cause instanceof AdminApiError) || ![401, 403].includes(cause.status)) return;
+      clearSession();
+      setIdentity({
+        ...identity,
+        account: cause.status === 401 ? null : { ...identity.account!, systemRole: 'user' },
+        workspace: undefined,
       });
-      if (controller.signal.aborted || activeSession.current !== current) return false;
-      setNotice(result.cleanupPending
-        ? 'Đã xóa tài liệu khỏi cộng tác. Một số file chưa dọn xong; chọn bộ lọc Đã xóa để thử dọn lại.'
-        : 'Đã xóa tài liệu, lịch sử và ảnh trên máy chủ.');
-      await client.invalidateQueries({ queryKey: adminKeys.session(current.id) });
-      return true;
-    } catch (cause) {
-      if (!controller.signal.aborted && activeSession.current === current) {
-        if (cause instanceof AdminApiError && cause.status === 401) lock();
-        setError(cause instanceof Error ? cause.message : 'Chưa xác định được kết quả xóa. Hãy tải lại danh sách.');
-      }
-      return false;
-    } finally {
-      if (deletion.current === controller) deletion.current = null;
+    },
+    [clearSession, identity, setIdentity],
+  );
+  useEffect(() => {
+    const cause = query.error || usersQuery.error;
+    if (cause) {
+      setError(cause.message);
+      authorizationFailed(cause);
     }
-  }
+  }, [query.error, usersQuery.error, authorizationFailed]);
+  useEffect(() => {
+    if (query.data) {
+      const last = Math.max(1, Math.ceil(query.data.totalMatches / query.data.pageSize));
+      if (query.data.page > last) setFilters((value) => ({ ...value, page: last }));
+    }
+  }, [query.data]);
+  useEffect(() => {
+    if (usersQuery.data) {
+      const last = Math.max(1, Math.ceil(usersQuery.data.totalMatches / usersQuery.data.pageSize));
+      if (usersQuery.data.page > last) setUsersFilters((value) => ({ ...value, page: last }));
+    }
+  }, [usersQuery.data]);
 
-  async function runUserAction(
-    action: (key: string, signal: AbortSignal) => Promise<string>,
-  ): Promise<boolean> {
-    if (!session || deletion.current || userMutating) return false;
-    const current = session;
+  async function perform(
+    target: 'document' | 'user',
+    action: (signal: AbortSignal) => Promise<string>,
+  ) {
+    const current = activeSession.current;
+    if (!current || deletion.current || loggingOut) return false;
     const controller = new AbortController();
     deletion.current = controller;
-    setUserMutating(true);
+    setDeleting(target);
     setError(null);
     setNotice(null);
     try {
-      const message = await action(current.key, controller.signal);
+      const message = await action(controller.signal);
       if (controller.signal.aborted || activeSession.current !== current) return false;
       setNotice(message);
       await client.invalidateQueries({ queryKey: adminKeys.session(current.id) });
       return true;
     } catch (cause) {
       if (!controller.signal.aborted && activeSession.current === current) {
-        if (cause instanceof AdminApiError && cause.status === 401) lock();
+        authorizationFailed(cause);
         setError(cause instanceof Error ? cause.message : 'Không thực hiện được yêu cầu.');
       }
       return false;
     } finally {
-      setUserMutating(false);
-      if (deletion.current === controller) deletion.current = null;
+      if (deletion.current === controller) {
+        deletion.current = null;
+        setDeleting(null);
+      }
     }
   }
-
-  function updateUser(user: AdminUser, body: { name?: string; newPassword?: string }) {
-    return runUserAction(async (key, signal) => {
-      await updateAdminUser(key, user, body, signal);
-      return body.newPassword
-        ? `Đã cập nhật tài khoản ${user.email} và thu hồi các phiên đăng nhập cũ.`
-        : `Đã cập nhật tên hiển thị cho ${user.email}.`;
-    });
-  }
-
-  function revokeUserSessions(user: AdminUser) {
-    return runUserAction(async (key, signal) => {
-      const result = await revokeAdminUserSessions(key, user, signal);
-      return `Đã đăng xuất ${result.revokedSessions} phiên của ${user.email}.`;
-    });
-  }
-
-  function deleteUser(user: AdminUser, confirmation: string) {
-    return runUserAction(async (key, signal) => {
-      await deleteAdminUser(key, user, confirmation, signal);
-      return `Đã xóa tài khoản ${user.email}.`;
-    });
-  }
-
-  function unlock(value: string) {
-    lock();
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
     setError(null);
-    setSession({ id: crypto.randomUUID(), key: value.trim() });
+    try {
+      await signOut(identity);
+      clearSession();
+      setIdentity({ ...identity, account: null, workspace: undefined });
+    } catch {
+      setError('Chưa thể đăng xuất. Hãy kiểm tra kết nối và thử lại.');
+    } finally {
+      setLoggingOut(false);
+    }
   }
-
   return {
-    unlocked: session !== null,
-    data,
-    usersData,
-    loading: session !== null && query.isFetching,
-    usersLoading: session !== null && usersQuery.isFetching,
-    deleting: session !== null && mutation.isPending,
-    userMutating,
+    currentUserId: identity.account?.id,
+    data: query.data ?? null,
+    usersData: usersQuery.data ?? null,
+    loading: query.isFetching,
+    usersLoading: usersQuery.isFetching,
+    deletingDocument: deleting === 'document',
+    deletingUser: deleting === 'user',
+    loggingOut,
     error,
     notice,
     filters,
     usersFilters,
-    remove,
-    updateUser,
-    revokeUserSessions,
-    deleteUser,
-    lock,
-    unlock,
+    logout,
+    remove: (document: AdminDocument, confirmation: string) =>
+      perform('document', async (signal) => {
+        const result = await deleteAdminDocument(document, confirmation, signal);
+        return result.cleanupPending
+          ? 'Đã xóa tài liệu khỏi cộng tác. Một số file chưa dọn xong; chọn bộ lọc Đã xóa để thử dọn lại.'
+          : 'Đã xóa tài liệu, lịch sử và ảnh trên máy chủ.';
+      }),
+    deleteUser: (user: AdminUser, confirmation: string) =>
+      perform('user', async (signal) => {
+        await deleteAdminUser(user, confirmation, signal);
+        return `Đã xóa tài khoản ${user.name}.`;
+      }),
     reload: () => {
       setError(null);
       if (activeTab === 'users') void usersQuery.refetch();
