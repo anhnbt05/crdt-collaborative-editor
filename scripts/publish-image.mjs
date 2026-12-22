@@ -24,13 +24,18 @@ export async function publishImage(
   if (!env.GITHUB_OUTPUT || !env.GITHUB_STEP_SUMMARY)
     throw new Error('GitHub output and summary paths are required.');
 
+  const component = env.IMAGE_COMPONENT ?? 'app';
+  if (!['app', 'ai'].includes(component)) throw new Error('Unknown image component.');
+  const localImage = component === 'ai' ? 'syncwrite-ai:ci' : 'syncwrite:ci';
+  const suffix = component === 'ai' ? '-ai' : '';
+
   const inspect = async (reference) => {
     const { stdout } = await docker(['image', 'inspect', reference]);
     const images = JSON.parse(stdout);
     if (!Array.isArray(images) || images.length !== 1) throw new Error('Expected one local image.');
     return images[0];
   };
-  const tested = await inspect('syncwrite:ci');
+  const tested = await inspect(localImage);
   if (tested.Config?.Labels?.['org.opencontainers.image.revision'] !== env.GITHUB_SHA)
     throw new Error('The tested image revision does not match the source SHA.');
   if (
@@ -40,9 +45,9 @@ export async function publishImage(
   )
     throw new Error('Expected a tested Linux amd64 image with a valid image ID.');
 
-  const image = `ghcr.io/${env.GITHUB_REPOSITORY.toLowerCase()}`;
+  const image = `ghcr.io/${env.GITHUB_REPOSITORY.toLowerCase()}${suffix}`;
   const tag = `${image}:sha-${env.GITHUB_SHA}`;
-  await docker(['tag', 'syncwrite:ci', tag]);
+  await docker(['tag', localImage, tag]);
 
   async function registry(args) {
     for (let attempt = 1; attempt <= 4; attempt += 1) {

@@ -2,8 +2,13 @@
 
 This is the contract the Python document tools call. **The existing Hocuspocus
 server does not implement these `/api/ai/*` endpoints yet.** Local preview is useful
-without them, but cannot read or mutate editor documents. Existing anonymous
-history/admin endpoints are not substitutes for user-scoped document permissions.
+without them, but cannot read or mutate editor documents. The application now has
+Better Auth sessions and document-scoped authorization (ADR 0001); reuse those
+services rather than introducing a second identity/ownership system. The AI client
+still expects a Bearer contract, so a session integration adapter is required.
+The three-role contract below also needs mapping to the application's Commenter
+role (read/comment, no document-content edits). See the
+[deployment and completion guide](../docs/chatbot-deployment.md).
 
 ## Identity and roles
 

@@ -24,7 +24,8 @@ Set these values in `ai/.env`, preserving your existing credentials:
 
 ```dotenv
 GEMINI_API_KEY=your-key
-GEMINI_MODEL=your-available-text-model
+GEMINI_MODELS=["gemini-3.5-flash-lite","gemini-3.1-flash-lite"]
+GEMINI_FALLBACK_MODEL=gemini-3-flash-preview
 ACCESS_MODE=local
 HISTORY_STORE=memory
 ```
@@ -90,11 +91,11 @@ take precedence. `/health` checks the process, not Gemini quota or backend acces
 | Propose create/rename/edit/delete operations | No | Requires document API and ACL |
 | Apply a proposed change | No | Requires separate approval and backend validation |
 
-The existing editor backend remains an anonymous sandbox and does not implement
-`/api/ai/*` yet. Backend mode intentionally fails closed until those APIs and
-authentication exist. The current panel initializes a local cookie session; wiring
-an application's login/access token into the UI is a later integration step.
-Local preview never obtains or uses the repository's admin token.
+The editor backend has Better Auth account sessions and document authorization,
+but does not implement `/api/ai/*` yet. Backend mode fails closed until that
+adapter exists. The current panel initializes a local cookie session; connecting
+the application's authenticated session to the AI Bearer contract is still needed.
+Local preview does not obtain privileged backend credentials.
 
 ## Streaming
 
@@ -128,6 +129,12 @@ Defaults: 24 hours after the last successful write, the latest 20 messages (10
 complete user/assistant pairs), and approximately 64K characters per conversation.
 Model context uses at most the latest 14 prior messages plus the current question,
 bounded to 24K characters. Older context is dropped; this is not unlimited recall.
+The server reports `context_limited` when this window or history retention omits
+earlier content. The panel then offers **Tiếp tục hội thoại** or **Bắt đầu hội thoại
+mới** without blocking chat. Continuing dismisses the notice for the open panel;
+reopening or reloading can show it again. Starting over, including the trash button,
+requires confirmation and deletes the old temporary history before creating a new
+conversation. It does not create a browsable archive of prior conversations.
 The local session cookie/cache entry has a 24-hour lifetime from creation.
 Browser storage contains only the opaque current conversation ID, not chat text or keys.
 
@@ -175,6 +182,11 @@ SSE event names are `start`, `delta`, `tool`, `done`, and `error`. `delta.data.t
 is appended once; `done` carries the final result, sources, pending actions and token
 usage. Once streaming begins, failures are SSE `error` events with stable error codes.
 
+Conversation create/read responses and streaming `start`/`done` include
+`context_limited`. Clients should use this flag rather than assuming that 20 stored
+messages are all included in model context. Failed/interrupted turns do not persist
+a new warning or a partial message pair.
+
 Local requests require a loopback connection, an allowed browser Origin when
 present, and `X-SyncWrite-AI: 1` for writes. The panel supplies these automatically.
 This is an explicit local preview boundary, not a replacement for user authentication
@@ -184,7 +196,10 @@ on a publicly exposed deployment. Backend mode requires verified bearer identity
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Empty | Model credentials and selection |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Empty | Credentials and legacy single-model selection |
+| `GEMINI_MODELS` | `[]` in code; two Flash-Lite IDs in example | JSON array of primary text models, equal round robin; overrides `GEMINI_MODEL` |
+| `GEMINI_FALLBACK_MODEL` | Empty in code; `gemini-3-flash-preview` in example | Final fallback after eligible primaries |
+| `MODEL_COOLDOWN_SECONDS` | `60` | Failed model cooldown; longer provider RetryInfo is respected |
 | `ACCESS_MODE` | `backend` in code; `local` in the example | Explicit preview or delegated backend authorization |
 | `HISTORY_STORE` | `memory` | `memory` or `redis` |
 | `REDIS_URL` | Loopback port 6379 | Redis connection; treated as a secret |
@@ -198,7 +213,8 @@ on a publicly exposed deployment. Backend mode requires verified bearer identity
 | `BACKEND_URL` | `http://127.0.0.1:1234` | Fixed backend origin |
 
 SDK retries, automatic continuation and automatic function execution are disabled.
-Local chat normally makes one generation call. History, session and approval API
+The adapter makes at most one attempt per eligible model per generation. Local
+chat normally makes one generation call. History, session and approval API
 requests do not themselves call Gemini. Generation is limited to 20 requests per
 user/minute and 4 concurrent requests per process. These limits are not a monetary
 budget or a distributed limiter. Approval storage remains process-local: run one
@@ -230,8 +246,8 @@ The smoke script makes at most two short calls, checks streaming and cross-turn
 recall, and deletes its synthetic conversation. It stops on an error without retries.
 Unit tests cannot guarantee a live model's language compliance or available quota.
 
-To check the configured model without generating content, run
-`python scripts/check_gemini.py`. Add `--probe` to permit one tiny generation request.
+To check every configured primary/fallback without generating content, run
+`python scripts/check_gemini.py`. Add `--probe` to permit one tiny generation per model.
 The script prints only model availability and sanitized error/quota flags, never
 the key or raw provider response. A 404 model error is distinct from a 429 quota/rate
 limit; a valid model name does not guarantee generation quota for the current project.
@@ -243,7 +259,20 @@ the UI. A zero Free Tier allocation is not the same as consuming an available
 allowance. In particular, Pro preview model metadata can be readable even when
 that project has no free generation allocation. Select a model with an available
 tier for the project, or review its account configuration; changing API keys in
-the same project does not create a new allowance. There is no automatic model fallback.
+the same project does not create a new allowance.
+
+Model routing uses process-local round robin, trying other healthy primaries then
+the final fallback on quota, missing model, transient server/connection or timeout
+failures. It stops on invalid requests, credentials, permission errors or blocked
+responses. Once any text was streamed, it never switches models. Tool continuations
+stay on their original model to preserve thought signatures and avoid tool replay.
+All models cooling down returns a controlled error immediately. This reduces
+disruption but cannot guarantee available project quota. Routing selects for
+availability, not task difficulty. Run one worker with this process-local policy.
+
+Read the [chatbot implementation notes](../docs/chatbot-deployment.md) (Vietnamese)
+for model/task tradeoffs, the planned approval policy and
+the remaining auth, document, sharing and UI integration work.
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for the folder rationale and extension guide,
 [BACKEND.md](BACKEND.md) for the missing backend integration, and the repository's

@@ -21,7 +21,7 @@ class SendMessage(StrictModel):
 @router.post("/v1/conversations", status_code=201)
 async def create(auth: Authorized, services: Runtime):
     async with services.budget.reserve(auth.session.user_id):
-        return await services.history.create(auth.session.user_id)
+        return await services.conversations.create(auth.session.user_id)
 
 
 @router.get("/v1/conversations/{conversation_id}")

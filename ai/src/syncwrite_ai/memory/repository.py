@@ -61,18 +61,32 @@ class ConversationRepository:
             raise
 
     async def commit(
-        self, lease: ConversationLease, user: str, assistant: str, document_ids: list[str]
+        self,
+        lease: ConversationLease,
+        user: str,
+        assistant: str,
+        document_ids: list[str],
+        *,
+        context_limited: bool = False,
     ) -> Conversation:
         messages = [
             *lease.conversation.messages,
             HistoryMessage(role="user", content=user, document_ids=document_ids),
             HistoryMessage(role="assistant", content=assistant, document_ids=document_ids),
         ]
+        original_count = len(messages)
         messages = messages[-(self.max_messages // 2 * 2) :]
         while sum(len(message.content) for message in messages) > 65536 and len(messages) > 2:
             messages = messages[2:]
         updated = Conversation(
-            id=lease.conversation.id, messages=messages, version=lease.conversation.version + 1
+            id=lease.conversation.id,
+            messages=messages,
+            version=lease.conversation.version + 1,
+            context_limited=(
+                lease.conversation.context_limited
+                or context_limited
+                or len(messages) < original_count
+            ),
         )
         if not await self.cache.save_locked(
             lease.key,

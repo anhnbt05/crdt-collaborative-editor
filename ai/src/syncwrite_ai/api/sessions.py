@@ -46,7 +46,9 @@ async def session(
         "history_store": settings.history_store,
         "history_ttl_seconds": settings.history_ttl_seconds,
         "model_configured": bool(
-            settings.gemini_api_key.get_secret_value() and settings.gemini_model
+            settings.gemini_api_key.get_secret_value() and settings.primary_models
         ),
-        "model_name": settings.gemini_model or None,
+        "model_name": ", ".join(settings.primary_models) or None,
+        "model_routing": "round_robin" if settings.gemini_models else "single",
+        "fallback_model": settings.gemini_fallback_model or None,
     }

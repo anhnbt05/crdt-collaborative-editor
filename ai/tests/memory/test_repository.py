@@ -27,6 +27,7 @@ async def test_history_is_owner_scoped_and_retains_complete_pairs(repository):
     history = await repository.get("alice", conversation.id)
     assert len(history.messages) == 4
     assert history.messages[0].content == "question 1"
+    assert history.context_limited
     await repository.delete("alice", conversation.id)
     with pytest.raises(ServiceError, match="conversation_not_found"):
         await repository.get("alice", conversation.id)
@@ -47,6 +48,7 @@ async def test_single_turn_lease_and_fenced_commit(repository):
     await repository.commit(second, "new", "current", ["doc-1"])
     await repository.release(second)
     assert (await repository.get("alice", conversation.id)).messages[-1].content == "current"
+    assert not (await repository.get("alice", conversation.id)).context_limited
 
 
 async def test_local_session_opaque_tokens_and_missing_session(repository):

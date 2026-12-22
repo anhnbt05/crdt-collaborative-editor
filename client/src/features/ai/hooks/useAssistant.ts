@@ -10,6 +10,8 @@ export function useAssistant() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [contextLimited, setContextLimited] = useState(false);
+  const [contextAcknowledged, setContextAcknowledged] = useState(false);
   const conversation = useRef<string | null>(null);
   const operation = useRef<AbortController | null>(null);
 
@@ -44,6 +46,7 @@ export function useAssistant() {
       const current = await restoreConversation(abort.signal);
       if (operation.current !== abort) return;
       conversation.current = current.id;
+      setContextLimited(current.context_limited ?? false);
       setSession(currentSession);
       setMessages(current.messages.map((message, index) => ({
         ...message, id: `history-${index}`, state: 'complete',
@@ -81,6 +84,10 @@ export function useAssistant() {
     let answer = '';
     try {
       await streamMessage(id, content, abort.signal, event => {
+        if (operation.current !== abort) return;
+        if (event.event === 'start' || event.event === 'done') {
+          setContextLimited(previous => previous || !!event.data.context_limited);
+        }
         if (event.event === 'delta') {
           answer += event.data.text;
           update({ content: answer });
@@ -105,6 +112,8 @@ export function useAssistant() {
       if (operation.current !== abort) return;
       conversation.current = current.id;
       setMessages([]);
+      setContextLimited(false);
+      setContextAcknowledged(false);
     } catch (cause) {
       if (operation.current === abort) {
         // Initialization can recover whether deletion or replacement failed.
@@ -118,7 +127,10 @@ export function useAssistant() {
   }, [begin, finish, reportError]);
 
   return {
+    conversationId: conversation.current,
     session, messages, busy, loading, error, send, clear, retry: initialize,
+    showContextNotice: contextLimited && !contextAcknowledged,
+    continueConversation: () => setContextAcknowledged(true),
     stop: () => operation.current?.abort(),
   };
 }

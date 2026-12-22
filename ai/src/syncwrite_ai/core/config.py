@@ -15,6 +15,10 @@ class Settings(BaseSettings):
 
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
+    # JSON arrays in environment variables. Empty pool preserves single-model deployments.
+    gemini_models: list[str] = Field(default_factory=list, max_length=5)
+    gemini_fallback_model: str = ""
+    model_cooldown_seconds: float = Field(default=60, ge=1, le=3600)
     backend_url: HttpUrl = HttpUrl("http://127.0.0.1:1234")
     max_model_calls: int = Field(default=3, ge=1, le=6)
     max_tool_calls: int = Field(default=6, ge=1, le=12)
@@ -33,6 +37,26 @@ class Settings(BaseSettings):
         "http://127.0.0.1:8001",
         "http://localhost:8001",
     ]
+
+    @field_validator("gemini_models")
+    @classmethod
+    def validate_model_pool(cls, values: list[str]) -> list[str]:
+        models = list(dict.fromkeys(value.strip() for value in values))
+        if any(not model or "live" in model.lower() for model in models):
+            raise ValueError("GEMINI_MODELS requires nonempty GenerateContent text model IDs")
+        return models
+
+    @field_validator("gemini_model", "gemini_fallback_model")
+    @classmethod
+    def validate_text_model(cls, value: str) -> str:
+        value = value.strip()
+        if "live" in value.lower():
+            raise ValueError("Live models require a separate Live API adapter")
+        return value
+
+    @property
+    def primary_models(self) -> list[str]:
+        return self.gemini_models or ([self.gemini_model] if self.gemini_model else [])
 
     @field_validator("backend_url")
     @classmethod

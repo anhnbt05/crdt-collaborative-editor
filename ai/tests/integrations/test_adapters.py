@@ -59,8 +59,7 @@ async def test_real_sdk_serializes_tool_contract_through_mock_http():
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
-        model = GeminiModel(Settings(_env_file=None), tools=[tool.definition() for tool in TOOLS])
-        model.settings = configured()
+        model = GeminiModel(configured(), tools=[tool.definition() for tool in TOOLS])
         model.client = genai.Client(
             api_key="test-only-not-real",
             http_options=types.HttpOptions(
@@ -108,8 +107,7 @@ async def test_real_sdk_round_trip_preserves_thought_signature_and_call_id():
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
-        model = GeminiModel(Settings(_env_file=None), tools=[tool.definition() for tool in TOOLS])
-        model.settings = configured()
+        model = GeminiModel(configured(), tools=[tool.definition() for tool in TOOLS])
         model.client = genai.Client(
             api_key="test-only-not-real",
             http_options=types.HttpOptions(

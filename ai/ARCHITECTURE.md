@@ -53,6 +53,14 @@ including when Redis startup fails or another cleanup callback raises. An inject
 backend HTTP client remains owned by its caller. The Python service and editor
 remain separate processes.
 
+`memory/context.py` owns the context-window policy and whether older content is
+omitted. The repository persists a warning flag when retention or a completed
+turn drops context; the service presents it in conversation views and streaming
+metadata. The frontend does not duplicate message/character thresholds.
+`ContextNotice` renders the advisory choice; `ResetConversationDialog` owns the
+destructive confirmation and focus behavior, while `useAssistant` coordinates
+network operations and notice acknowledgment. No archive/list endpoint is added.
+
 The patterns here are dependency injection at startup, ports and adapters for
 external services, a repository for cached conversations, and a typed registry
 for tools. The JSON chat endpoint collects the same streaming agent used by SSE;
@@ -271,6 +279,12 @@ tool approval, SDK serialization and SSE. Fake-model tests validate wiring and
 policies, not live model quality. Live evaluations explicitly require `--run-live`.
 
 The editor's existing production image does not package the Python service.
+`ai/Dockerfile` builds its own non-root runtime; the reusable AI delivery workflow
+tests, scans and publishes the same image to GHCR. When configured, a following
+job deploys that digest to an existing Render Free web service and waits for it
+to become live. Provider HTTP requests and deployment orchestration live in
+`scripts/render/client.mjs` and `scripts/deploy-ai-render.mjs`, respectively.
+The container supports one worker. Public auth integration is still required.
 A production integration needs a separate supervised AI process, verified backend
 login, TLS and a same-origin proxy. An example proxy location is:
 

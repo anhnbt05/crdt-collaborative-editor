@@ -9,6 +9,7 @@ export interface ChatMessage {
 export interface Conversation {
   id: string;
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  context_limited?: boolean;
 }
 
 export interface AiSession {
@@ -21,8 +22,8 @@ export interface AiSession {
 }
 
 export type StreamEvent =
-  | { event: 'start'; data: { conversation_id: string } }
+  | { event: 'start'; data: { conversation_id: string; context_limited?: boolean } }
   | { event: 'delta'; data: { text: string } }
   | { event: 'tool'; data: { name: string } }
-  | { event: 'done'; data: { text: string; status: string; message_code: string | null } }
+  | { event: 'done'; data: { text: string; status: string; message_code: string | null; context_limited?: boolean } }
   | { event: 'error'; data: { error: string } };

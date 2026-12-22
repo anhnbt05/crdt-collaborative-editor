@@ -4,6 +4,12 @@ Production origin: **https://crdt.ngocanh2005it.site**. The application now requ
 
 ## Branch policy
 
+The optional Python AI service has a separate tested image and reusable workflow.
+After GHCR publication, a configured Render job deploys the exact digest to an
+existing Free web service and waits for a live deployment of that image. It never
+creates a service or changes its compute plan. No AI Azure deployment is included.
+The Node image and `DEPLOY_ENABLED` do not deploy Python.
+
 Integrate feature work into `dev` first. Pushes to `dev` and PRs run six validation jobs: build/typecheck and unit tests, browser/PWA, Python AI checks, full-history secret scanning, infrastructure validation, and container security/persistence checks. Dependency audit and the Trivy high/critical gate remain enabled. The container is built and tested locally on the runner (`push: false`); this is validation, not image publication or deployment.
 
 `dev` never runs the main-only image export, GHCR publish/provenance or Azure deployment jobs, even with `DEPLOY_ENABLED=true` or a manual dispatch on `dev`. Those jobs require `refs/heads/main`; PR events are excluded. Superseded dev/PR validation may be canceled, while main delivery stays serialized. The current `main` demo remains in place until a separately reviewed `dev` to `main` promotion. This branch policy does not change deployment variables or Azure trust.

@@ -43,6 +43,18 @@ jobs:
           TEST_REDIS_URL: redis://127.0.0.1:6379/0
       - run: python -m pip check
 
+  ai-release:
+    name: Package and deliver AI
+    needs: [ai, quality, browser, secrets, infrastructure]
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    uses: ./.github/workflows/ai-release.yml
+    secrets:
+      RENDER_AI_API_KEY: ${{ secrets.RENDER_AI_API_KEY }}
+
   quality:
     name: Build and unit tests
     runs-on: ubuntu-24.04
@@ -69,7 +81,7 @@ jobs:
       - run: pnpm notices
       - run: pnpm build
       - run: pnpm --filter tests exec tsc --noEmit
-      - run: node --test tests/deployment/*.test.mjs
+      - run: pnpm --filter tests test:delivery
       - run: pnpm test:unit
       - run: pnpm test:deployment
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -232,7 +244,7 @@ jobs:
 
   publish:
     name: Publish verified image to GHCR
-    needs: [quality, browser, secrets, infrastructure, container]
+    needs: [ai, quality, browser, secrets, infrastructure, container]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
