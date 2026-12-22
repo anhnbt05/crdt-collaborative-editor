@@ -195,6 +195,8 @@ jobs:
       - run: pnpm test:container syncwrite:ci
       - name: Check rollback filesystem transactions in an isolated fixture
         run: docker run --rm --user 0 --network none --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" --entrypoint bash syncwrite:ci /repo/tests/deployment/rollback-state.sh
+      - name: Check failed migration preserves the running service
+        run: docker run --rm --user 0 --network none --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" --entrypoint bash syncwrite:ci /repo/tests/deployment/deploy-preflight.sh
       - name: Scan fixable high/critical vulnerabilities and generate SBOM
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

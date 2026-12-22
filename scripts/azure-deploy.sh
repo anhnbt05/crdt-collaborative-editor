@@ -7,20 +7,25 @@ set -Eeuo pipefail
 [[ ${AZURE_VM_NAME:?} =~ ^[a-zA-Z0-9_-]+$ ]]
 [[ ${IMAGE_REFERENCE:?} == "ghcr.io/${GITHUB_REPOSITORY,,}@"* ]]
 [[ ${IMAGE_REFERENCE#*@} =~ ^sha256:[a-f0-9]{64}$ ]]
-marker="syncwrite-deployed-$(cat /proc/sys/kernel/random/uuid)"
-result=$(mktemp)
-trap 'rm -f -- "$result"' EXIT
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+marker="syncwrite-deployed-$(node -e 'console.log(crypto.randomUUID())')"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+# Ship the reviewed tooling from this checkout, rather than trusting an older VM installation.
+tar -C "$root/infra/linux" -czf "$work/tools.tar.gz" \
+  backup.sh deploy-image.sh install-container-deployment.sh migrate-container.sh \
+  rollback-container.sh run-container.sh syncwrite-container.service deployment.env.example \
+  verify-release.mjs lib/container.sh lib/release.mjs
+{
+  printf '%s\n' '#!/bin/sh' "exec /bin/bash <<'SYNCWRITE_GUEST_SCRIPT'"
+  printf 'image=%q\ncommit=%q\nmarker=%q\n' "$IMAGE_REFERENCE" "$GITHUB_SHA" "$marker"
+  printf 'tools_archive=%q\n' "$(base64 < "$work/tools.tar.gz" | tr -d '\n')"
+  cat "$root/scripts/azure-deploy-guest.sh"
+  printf '\nSYNCWRITE_GUEST_SCRIPT\n'
+} > "$work/guest.sh"
 az vm run-command invoke --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_VM_NAME" \
   --command-id RunShellScript \
-  --scripts "set -eu; /usr/local/libexec/syncwrite/deploy-image.sh $IMAGE_REFERENCE $GITHUB_SHA; printf '\\n%s\\n' '$marker'" \
-  --output json > "$result"
+  --scripts "@$work/guest.sh" --output json > "$work/result.json"
 # Run Command's ARM success alone does not prove that the guest script succeeded.
-node --input-type=module - "$result" "$marker" <<'NODE'
-import { readFileSync } from 'node:fs';
-const [file, marker] = process.argv.slice(2);
-const result = JSON.parse(readFileSync(file, 'utf8'));
-if (!result.value?.some(entry => entry.message?.split(/\r?\n/).includes(marker))) {
-  throw new Error('Azure did not confirm guest deployment success. Inspect Run Command privately; deployment may have rolled back.');
-}
-NODE
+node "$root/scripts/verify-azure-deploy.mjs" "$work/result.json" "$marker"
 printf 'Deployed image %s from commit %s.\n' "$IMAGE_REFERENCE" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

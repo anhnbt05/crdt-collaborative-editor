@@ -1,10 +1,10 @@
 # CI, GHCR delivery and Azure deployment
 
-Production origin: **https://crdt.ngocanh2005it.site**. This is still an anonymous sample-data sandbox. Containerization does not implement authentication or document permissions.
+Production origin: **https://crdt.ngocanh2005it.site**. The application now requires Neon-backed authentication. Activation needs the corresponding production auth configuration on the VM. A failed activation retains the previous release.
 
 ## Branch policy
 
-Integrate feature work into `dev` first. Pushes to `dev` and PRs run the five validation jobs: build/typecheck and unit tests, browser/PWA, full-history secret scanning, infrastructure validation, and container security/persistence checks. Dependency audit and the Trivy high/critical gate remain enabled. The container is built and tested locally on the runner (`push: false`); this is validation, not image publication or deployment.
+Integrate feature work into `dev` first. Pushes to `dev` and PRs run six validation jobs: build/typecheck and unit tests, browser/PWA, Python AI checks, full-history secret scanning, infrastructure validation, and container security/persistence checks. Dependency audit and the Trivy high/critical gate remain enabled. The container is built and tested locally on the runner (`push: false`); this is validation, not image publication or deployment.
 
 `dev` never runs the main-only image export, GHCR publish/provenance or Azure deployment jobs, even with `DEPLOY_ENABLED=true` or a manual dispatch on `dev`. Those jobs require `refs/heads/main`; PR events are excluded. Superseded dev/PR validation may be canceled, while main delivery stays serialized. The current `main` demo remains in place until a separately reviewed `dev` to `main` promotion. This branch policy does not change deployment variables or Azure trust.
 
@@ -53,7 +53,7 @@ Existing `/etc/syncwrite/server.env` remains outside releases. Its allowed Origi
 
 Verified on **2026-12-09**: [PR #17](https://github.com/anhnbt05/crdt-collaborative-editor/pull/17) is merged, **`DEPLOY_ENABLED=true`**, and [main CI/CD](https://github.com/anhnbt05/crdt-collaborative-editor/actions/runs/48220891972) has published/attested an image, exchanged Azure OIDC credentials and activated its exact digest on the existing VM. Anonymous GHCR pulls, public release identity, two-browser WSS/offline behavior and retention of pre-migration document content/history passed. An initial startup connection reset exercised automatic rollback to the standalone service; bounded readiness retries fixed that failure before successful activation. See the [acceptance record](reports/2026-12-09-ci-cd.md) for identities and limits.
 
-1. Merge changes only after all **five** validation jobs pass. Configure main-branch protection and required review; the current authenticated account cannot administer those settings. The workflow does not silently create an unprotected GitHub environment.
+1. Merge changes only after all **six** validation jobs pass. Configure main-branch protection and required review; the workflow does not silently create an unprotected GitHub environment.
 2. A successful main run publishes/attests the image with the repository's short-lived `GITHUB_TOKEN`. This repository's package permits anonymous pulls. For a new package, verify visibility and, if private, have a package admin select **Package settings → Change visibility → Public**. Public OSS images allow credential-free pulls; the deploy preflight refuses private images before contacting the VM. No registry token is forwarded through Run Command.
 3. For a new VM, install the reviewed files as an administrator:
 
@@ -61,7 +61,7 @@ Verified on **2026-12-09**: [PR #17](https://github.com/anhnbt05/crdt-collaborat
    sudo bash infra/linux/install-container-deployment.sh
    ```
 
-   The installer prepares Docker and root-owned scripts in `/usr/local/libexec/syncwrite`; it does **not** replace the running unit. Review root-owned mode-0600 `/etc/syncwrite/deployment.env` (hostname/image repository), the existing backend environment, mount and Nginx paths. Synchronize operational scripts from reviewed source when they change; ordinary image releases do not overwrite trusted host scripts.
+   The installer prepares Docker and root-owned scripts in `/usr/local/libexec/syncwrite`; it does **not** replace the running unit. Review root-owned mode-0600 `/etc/syncwrite/deployment.env` (hostname/image repository), `/etc/syncwrite/server.env`, mount and Nginx paths. Each main deployment now sends the operational scripts from its reviewed checkout through Run Command and installs them under the deployment lock before invoking the image deployment. Existing configuration values are preserved, and a regular root-owned `server.env` is restricted to mode `0600`. The production environment is validated and SQL migrations run before the cold backup or service activation.
 4. Configure Azure federation with the reusable PowerShell script. It previews by default:
 
    ```powershell
