@@ -32,7 +32,6 @@ export default function AuthPage({
           <div className="auth-paper">
             <div className="auth-paper-heading">
               <span>GHI CHÉP CỦA CHÚNG MÌNH</span>
-              <span>01 /</span>
             </div>
             <p>
               Mọi điều hay ho
