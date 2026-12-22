@@ -119,7 +119,7 @@ describe('fast-check dedicated large-scale runs', () => {
   });
 
   it.skipIf(!stressEnabled)('runs a reproducible 10,000-operation 5-client workload', () => {
-    runClientCountProperty(5, 1, 10000, true);
+    return runClientCountProperty(5, 1, 10000, true);
   });
 });
 
