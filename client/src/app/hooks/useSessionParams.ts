@@ -33,12 +33,18 @@ function readInitialDoc(): string {
   return params.get('doc')?.trim() || '';
 }
 
+function documentSession(name: string, initialTitle?: string) {
+  return { name, title: initialTitle || getDocumentTitle(name), initialTitle };
+}
+
 export function useSessionParams() {
   const [userId] = useState(readUserId);
   const [userName, setUserName] = useState<string>(readInitialUser);
-  const [docName, setDocName] = useState<string>(readInitialDoc);
-  const [docTitle, setDocTitle] = useState(() => getDocumentTitle(readInitialDoc()));
-  const [initialTitle, setInitialTitle] = useState<string>();
+  const [activeDocument, setActiveDocument] = useState(() => documentSession(readInitialDoc()));
+  const { name: docName, title: docTitle, initialTitle } = activeDocument;
+  const setDocTitle = useCallback((title: string) => {
+    setActiveDocument(current => current.name === docName ? { ...current, title } : current);
+  }, [docName]);
 
   useEffect(() => {
     // Accept old incoming display-name links once, then keep identity local.
@@ -50,9 +56,7 @@ export function useSessionParams() {
 
   useEffect(() => {
     const syncFromHistory = () => {
-      setDocName(readInitialDoc());
-      setDocTitle(getDocumentTitle(readInitialDoc()));
-      setInitialTitle(undefined);
+      setActiveDocument(documentSession(readInitialDoc()));
       const user = new URLSearchParams(window.location.search).get('user')?.trim();
       if (user) setUserName(user);
     };
@@ -86,9 +90,7 @@ export function useSessionParams() {
       url.searchParams.delete('user');
       url.hash = invitation ? new URLSearchParams({ invite: invitation }).toString() : '';
       window.history.pushState({}, '', url.toString());
-      setDocName(trimmed);
-      setDocTitle(title || getDocumentTitle(trimmed));
-      setInitialTitle(title);
+      setActiveDocument(documentSession(trimmed, title));
       if (invitation) window.dispatchEvent(new Event('syncwrite-access-changed'));
     },
     [docName],
