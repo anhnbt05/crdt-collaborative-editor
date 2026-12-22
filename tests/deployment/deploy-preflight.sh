@@ -8,7 +8,7 @@ TEST_COMMIT=$(printf 'a%.0s' {1..40})
 mkdir -p "$work/tools/lib" /etc/syncwrite /etc/systemd/system /var/lib/syncwrite \
   /opt/syncwrite/releases /srv/syncwrite/assets /run/lock
 touch /etc/syncwrite/server.env /etc/systemd/system/syncwrite.service
-command cp /repo/infra/linux/deploy-image.sh "$work/tools/deploy-image.sh"
+install -m 0644 /repo/infra/linux/deploy-image.sh "$work/tools/deploy-image.sh"
 cat > "$work/tools/lib/container.sh" <<'LIB'
 load_container_config() { SYNCWRITE_HOST=example.invalid; }
 validate_image_reference() { return 0; }
