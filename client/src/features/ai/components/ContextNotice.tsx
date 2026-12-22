@@ -12,8 +12,12 @@ export default function ContextNotice({ disabled, onContinue, onStartNew }: Cont
     <aside className="ai-context-notice" aria-label={copy.contextNoticeLabel}>
       <p role="status">{copy.contextNotice}</p>
       <div className="ai-context-actions">
-        <Button disabled={disabled} onClick={onContinue}>{copy.continueConversation}</Button>
-        <Button disabled={disabled} onClick={onStartNew}>{copy.newConversation}</Button>
+        <Button variant="ghost" disabled={disabled} aria-label={copy.continueConversation} onClick={onContinue}>
+          {copy.continueAction}
+        </Button>
+        <Button disabled={disabled} aria-label={copy.newConversation} onClick={onStartNew}>
+          {copy.newConversationAction}
+        </Button>
       </div>
     </aside>
   );

@@ -53,6 +53,15 @@ including when Redis startup fails or another cleanup callback raises. An inject
 backend HTTP client remains owned by its caller. The Python service and editor
 remain separate processes.
 
+The flat files inside `core/` are small shared modules: `documents.py` defines
+backend data, `ports.py` defines the backend protocol, `errors.py` and
+`validation.py` define common contracts, `budget.py` bounds requests, and
+`config.py` holds runtime settings. Responsibility boundaries already exist at
+the package level. A deeper directory tree is useful when a module grows into
+several related implementations, not merely to reproduce layer names inside
+every package. This is a pragmatic ports-and-adapters structure; `core/` is not
+claimed to be a framework-free domain layer.
+
 `memory/context.py` owns the context-window policy and whether older content is
 omitted. The repository persists a warning flag when retention or a completed
 turn drops context; the service presents it in conversation views and streaming
@@ -81,6 +90,7 @@ The editor keeps the assistant in `client/src/features/ai/`:
 | --- | --- |
 | `components/` | Render the widget using shared UI primitives |
 | `hooks/useAssistant.ts` | Coordinate UI state and the active cancellable operation |
+| `hooks/useConversationScroll.ts` | Follow new content while at the bottom; preserve the reader's position and offer a jump back |
 | `hooks/useChatComposer.ts` | Manage unsent text, selection and cancellable image reads |
 | `model/composer.ts` | Check message limits and insert Markdown tables into the selected range |
 | `infrastructure/clipboardTable.ts` | Read table cells from HTML and tab-separated clipboard data |

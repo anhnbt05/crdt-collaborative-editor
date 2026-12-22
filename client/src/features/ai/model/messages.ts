@@ -1,6 +1,12 @@
 /** Vietnamese UI copy. Internal prompts and contributor documentation remain English. */
 export const assistantMessages = {
   title: 'Trợ lý soạn thảo',
+  subtitle: 'Viết, chỉnh sửa và lên ý tưởng',
+  emptyDescription: 'Một bản nháp, một câu văn hay một ý tưởng. Bắt đầu từ điều bạn đang nghĩ.',
+  latest: 'Tin mới nhất',
+  scrollToLatest: 'Xuống tin nhắn mới nhất',
+  thinking: 'Đang soạn câu trả lời…',
+  inputHelp: 'Enter để gửi · Shift+Enter để xuống dòng',
   open: 'Mở trợ lý',
   hide: 'Thu gọn trợ lý',
   close: 'Đóng trợ lý',
@@ -8,6 +14,8 @@ export const assistantMessages = {
   contextNotice: 'Cuộc hội thoại đã dài. Trợ lý chỉ ghi nhớ phần trao đổi gần nhất nên có thể bỏ sót thông tin trước đó.',
   contextNoticeLabel: 'Ngữ cảnh hội thoại',
   continueConversation: 'Tiếp tục hội thoại',
+  continueAction: 'Tiếp tục',
+  newConversationAction: 'Hội thoại mới',
   newConversation: 'Bắt đầu hội thoại mới',
   resetTitle: 'Bắt đầu hội thoại mới?',
   resetDescription: 'Lịch sử tạm của hội thoại hiện tại sẽ bị xóa và không thể mở lại. Trợ lý sẽ không mang ngữ cảnh cũ sang hội thoại mới.',
