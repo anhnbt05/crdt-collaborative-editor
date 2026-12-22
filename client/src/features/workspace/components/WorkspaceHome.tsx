@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  Bell,
   Check,
   FileText,
   FolderOpen,
@@ -37,7 +36,6 @@ const sections: {
   { id: 'mine', label: 'Tài liệu của tôi', icon: LayoutGrid },
   { id: 'shared', label: 'Được chia sẻ', icon: Users },
   { id: 'invitations', label: 'Lời mời', icon: Inbox },
-  { id: 'notifications', label: 'Thông báo', icon: Bell },
   { id: 'settings', label: 'Cài đặt workspace', icon: Settings2 },
 ];
 export default function WorkspaceHome({
@@ -64,8 +62,7 @@ export default function WorkspaceHome({
         </EmptyState>
       </div>
     );
-  const { workspace, invitations, notifications } = state.data;
-  const unread = notifications.filter((n) => !n.read).length;
+  const { workspace, invitations } = state.data;
   const personal = state.section === 'mine' || state.section === 'shared';
   const title = sections.find((s) => s.id === state.section)!.label;
   return (
@@ -106,9 +103,6 @@ export default function WorkspaceHome({
               {id === 'invitations' && invitations.length > 0 && (
                 <span className="workspace-count">{invitations.length}</span>
               )}
-              {id === 'notifications' && unread > 0 && (
-                <span className="workspace-count">{unread}</span>
-              )}
             </Button>
           ))}
         </nav>
@@ -123,27 +117,11 @@ export default function WorkspaceHome({
         <header className="workspace-page-heading">
           <div>
             <h1>{title}</h1>
-            {state.section === 'notifications' && (
-              <p className="workspace-page-description">
-                Lời mời cộng tác tài liệu được gửi đến bạn.
-              </p>
-            )}
           </div>
           {personal && (
             <Button variant="primary" onClick={() => setDialog('create')}>
               <Plus size={17} aria-hidden="true" />
               Tài liệu mới
-            </Button>
-          )}
-          {state.section === 'notifications' && unread > 0 && (
-            <Button
-              className="workspace-read-notifications"
-              variant="ghost"
-              disabled={state.busy}
-              onClick={() => void state.markRead()}
-            >
-              <Check size={16} aria-hidden="true" />
-              Đánh dấu tất cả đã đọc
             </Button>
           )}
         </header>
@@ -267,37 +245,6 @@ export default function WorkspaceHome({
               <p>Lời mời gửi đến email đã xác minh của bạn sẽ xuất hiện ở đây.</p>
             </EmptyState>
           ))}
-        {state.section === 'notifications' && (
-          <>
-            {notifications.length ? (
-              <div className="workspace-invitation-list">
-                {notifications.map((n) => (
-                  <article
-                    key={n.id}
-                    className={`workspace-invitation ${n.read ? '' : 'is-unread'}`}
-                  >
-                    <span className="workspace-list-icon">
-                      <Bell size={20} aria-hidden="true" />
-                    </span>
-                    <div className="workspace-notification-copy">
-                      <h2>{n.title}</h2>
-                      <small>{new Date(n.createdAt).toLocaleDateString('vi')}</small>
-                    </div>
-                    {invitations.some((invitation) => invitation.documentId === n.documentId) && (
-                      <Button variant="ghost" onClick={() => state.setSection('invitations')}>
-                        Xem lời mời
-                      </Button>
-                    )}
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <EmptyState icon={<Bell size={30} />} title="Chưa có thông báo">
-                <p>Thông báo xuất hiện khi người mời cộng tác bật gửi thông báo.</p>
-              </EmptyState>
-            )}
-          </>
-        )}
         {state.section === 'settings' && (
           <WorkspaceAppearance
             key={`${workspace.id}:${workspace.revision}`}

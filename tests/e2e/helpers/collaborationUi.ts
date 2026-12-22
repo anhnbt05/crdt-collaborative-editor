@@ -137,6 +137,10 @@ export async function mockCollaborationUi(
             nextCursor: null,
           },
         });
+      if (url.pathname === '/api/workspace/invitations' && body) {
+        overview.invitations = overview.invitations.filter((invitation) => invitation.id !== body.id);
+        return route.fulfill({ json: { success: true } });
+      }
       if (url.pathname === '/api/documents/access') {
         if (body) {
           changes.push(body);

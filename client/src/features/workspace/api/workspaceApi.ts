@@ -39,7 +39,6 @@ export const saveWorkspace = (workspace: PersonalWorkspace) =>
   accessRequest<PersonalWorkspace>('workspace', workspace);
 export const answerInvitation = (id: string, accept: boolean) =>
   accessRequest('workspace/invitations', { id, accept });
-export const readNotifications = () => accessRequest('workspace/notifications', {});
 export const renameDocument = (id: string, title: string) =>
   accessRequest(`documents/${encodeURIComponent(id)}/title`, { title });
 export async function removeDocument(id: string) {
