@@ -78,6 +78,9 @@ The container path validates the production auth environment and applies additiv
 
 An Azure Run Command API success only confirms transport. CI also requires the exact guest completion marker, rejects explicit guest/platform failures, and reports the failed deployment stage and missing configuration field names. Raw VM logs remain private. On activation failure the host restores the previous release and service while retaining persistent data. Inspect the VM's Run Command output and `journalctl -u syncwrite` for startup failures rather than repeatedly retrying an unconfigured release.
 
+For the optional Python chatbot service, see [chatbot deployment and remaining work](chatbot-deployment.md).
+The current Node image does not include that service.
+
 ## TLS and reverse proxy
 
 Verify the real DNS A record first, including any unwanted AAAA record. If using a DNS proxy/CDN, validate origin and WebSocket support with its operator.

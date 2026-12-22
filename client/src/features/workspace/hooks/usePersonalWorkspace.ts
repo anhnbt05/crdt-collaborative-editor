@@ -6,7 +6,6 @@ import {
   answerInvitation,
   getWorkspace,
   getWorkspaceDocuments,
-  readNotifications,
   removeDocument,
   renameDocument,
   saveWorkspace,
@@ -15,7 +14,7 @@ import type { PersonalWorkspace } from '../../../../../shared/workspace';
 import { useTheme } from '../../../shared/theme/ThemeContext';
 import { isThemeId } from '../../../shared/theme/themes';
 
-export type WorkspaceSection = 'mine' | 'shared' | 'invitations' | 'notifications' | 'settings';
+export type WorkspaceSection = 'mine' | 'shared' | 'invitations' | 'settings';
 export function usePersonalWorkspace() {
   const { session } = useAccessSession();
   const userId = session.account!.id;
@@ -158,7 +157,6 @@ export function usePersonalWorkspace() {
         () => answerInvitation(id, accept),
         accept ? 'Đã nhận lời mời cộng tác.' : 'Đã từ chối lời mời.',
       ),
-    markRead: () => perform(readNotifications, 'Đã đánh dấu thông báo là đã đọc.'),
     save: (value: PersonalWorkspace) =>
       perform(() => saveWorkspace(value), 'Đã lưu workspace của bạn.'),
   };

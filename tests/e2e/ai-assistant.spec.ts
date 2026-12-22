@@ -116,6 +116,7 @@ test('assistant streams a reply, restores history and clears its temporary conve
   const clear = page.getByRole('button', { name: 'Xóa hội thoại', exact: true });
   await expect(clear).toHaveCSS('cursor', 'pointer');
   await clear.click();
+  await page.getByRole('button', { name: 'Xóa và bắt đầu mới', exact: true }).click();
   await expect(page.getByText('Bạn muốn viết gì?', { exact: true })).toBeVisible();
   await expect(page.getByText('Sử dụng Gemini', { exact: true })).toHaveCount(0);
   await expect(page.locator('.ai-scope')).toHaveCount(0);
@@ -160,6 +161,7 @@ test('assistant recovers when deletion succeeds but creating a replacement fails
   const composer = page.getByRole('textbox', { name: 'Nhắn tin cho trợ lý' });
   await expect(composer).toBeEnabled();
   await page.getByRole('button', { name: 'Xóa hội thoại', exact: true }).click();
+  await page.getByRole('button', { name: 'Xóa và bắt đầu mới', exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(composer).toBeDisabled();
   expect(await page.evaluate(() => localStorage.getItem('syncwrite:ai:conversation'))).toBeNull();

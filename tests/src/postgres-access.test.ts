@@ -227,7 +227,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         await request('/api/workspace', peer.cookie)
       ).json()) as WorkspaceOverview;
       expect(pending.invitations).toHaveLength(1);
-      expect(pending.notifications).toHaveLength(0);
+      expect(pending).not.toHaveProperty('notifications');
+      expect((await request('/api/workspace/notifications', peer.cookie, {})).status).toBe(404);
       expect(
         (
           await request('/api/workspace/invitations', owner.cookie, {

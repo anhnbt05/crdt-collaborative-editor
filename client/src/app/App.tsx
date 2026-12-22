@@ -88,6 +88,7 @@ function Workspace() {
         authenticationPage={signingIn}
         showThemePicker={!session.features?.workspace || signingIn}
         userName={session.account?.name ?? (session.enabled ? 'Đăng nhập' : userName)}
+        account={session.account}
         docName={docName}
         docTitle={visibleTitle}
         onRenameUser={renameUser}

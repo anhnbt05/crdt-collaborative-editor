@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { FileText, LogOut, RefreshCw, Search, Users } from 'lucide-react';
+import { FileText, RefreshCw, Search, Users } from 'lucide-react';
+import type { Account } from '../../../../../shared/access';
+import AccountMenu from '../../access/components/AccountMenu';
 import type { AdminDocument, AdminUser } from '../../../../../shared/documentAdmin';
 import { useDocumentAdmin } from '../hooks/useDocumentAdmin';
 import { usePageMetadata } from '../../../shared/hooks/usePageMetadata';
@@ -15,7 +17,7 @@ import '../styles/admin.css';
 
 type AdminTab = 'documents' | 'users';
 
-export default function AdminPage() {
+export default function AdminPage({ account }: { account: Account }) {
   usePageMetadata('admin', 'Quản trị hệ thống');
   const [activeTab, setActiveTab] = useState<AdminTab>('documents');
   const admin = useDocumentAdmin(activeTab);
@@ -44,16 +46,11 @@ export default function AdminPage() {
           <span>Quản trị</span>
         </div>
         <div className="admin-header-actions">
-          <Button
-            className="admin-lock-button"
-            aria-label="Đăng xuất"
-            title="Đăng xuất"
-            disabled={admin.loggingOut}
-            onClick={() => void admin.logout()}
-          >
-            <LogOut size={16} aria-hidden="true" />
-            <span>Đăng xuất</span>
-          </Button>
+          <AccountMenu
+            account={account}
+            onLogout={() => void admin.logout()}
+            loggingOut={admin.loggingOut}
+          />
         </div>
       </header>
       <main className="admin-page">

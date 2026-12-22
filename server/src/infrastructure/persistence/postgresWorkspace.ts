@@ -18,7 +18,6 @@ import {
   documentMembers,
   documents,
   invitations,
-  notifications,
   user,
   workspaces,
 } from '../database/schema';
@@ -77,12 +76,6 @@ export class PostgresWorkspaceService implements WorkspaceService {
         ),
       )
       .orderBy(desc(invitations.createdAt));
-    const alerts = await db
-      .select()
-      .from(notifications)
-      .where(eq(notifications.email, owner.email))
-      .orderBy(desc(notifications.createdAt))
-      .limit(100);
     return {
       workspace: workspaceOf(workspace),
       documents: result.items,
@@ -93,13 +86,6 @@ export class PostgresWorkspaceService implements WorkspaceService {
         title,
         sender,
         expires: invitation.expiresAt.getTime(),
-      })),
-      notifications: alerts.map((n) => ({
-        id: n.id,
-        documentId: n.documentId,
-        title: n.title,
-        read: n.read,
-        createdAt: n.createdAt.getTime(),
       })),
     };
   }
@@ -168,13 +154,6 @@ export class PostgresWorkspaceService implements WorkspaceService {
           });
     });
     this.access.invalidate();
-  }
-  async readNotifications(cookie: string) {
-    const actor = await requireWorkspaceAccount(this.access, cookie);
-    await this.db
-      .update(notifications)
-      .set({ read: true })
-      .where(eq(notifications.email, actor.email));
   }
   async deleted(documentId: string) {
     await this.access.retire(documentStorageKey(documentId));

@@ -44,8 +44,7 @@ async def test_real_sdk_streams_deltas_and_uses_final_cumulative_usage():
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(response)) as http:
-        model = GeminiModel(Settings(_env_file=None))
-        model.settings = Settings(_env_file=None, gemini_model="test-model")
+        model = GeminiModel(Settings(_env_file=None, gemini_model="test-model"))
         model.client = genai.Client(
             api_key="test-only",
             http_options=types.HttpOptions(

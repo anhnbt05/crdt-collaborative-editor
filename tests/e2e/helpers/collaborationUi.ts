@@ -98,15 +98,6 @@ export async function mockCollaborationUi(
         expires: Date.now() + 86400000,
       },
     ],
-    notifications: [
-      {
-        id: 'n1',
-        documentId: 'another-document',
-        title: 'Minh Trần đã mời bạn cộng tác',
-        read: false,
-        createdAt: Date.UTC(2026, 11, 21, 7, 20),
-      },
-    ],
   };
   await page.addInitScript((theme) => localStorage.setItem('crdt-editor:theme', theme), theme);
   await page.route(
@@ -137,6 +128,10 @@ export async function mockCollaborationUi(
             nextCursor: null,
           },
         });
+      if (url.pathname === '/api/workspace/invitations' && body) {
+        overview.invitations = overview.invitations.filter((invitation) => invitation.id !== body.id);
+        return route.fulfill({ json: { success: true } });
+      }
       if (url.pathname === '/api/documents/access') {
         if (body) {
           changes.push(body);

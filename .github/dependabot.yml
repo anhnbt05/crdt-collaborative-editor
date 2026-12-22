@@ -47,6 +47,13 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
   - package-ecosystem: docker
+    directory: /ai
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: python
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly

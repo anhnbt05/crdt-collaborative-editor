@@ -1,6 +1,29 @@
 import pytest
 
-from syncwrite_ai.integrations.gemini_errors import provider_error, quota_has_zero_limit
+from syncwrite_ai.integrations.gemini_errors import (
+    provider_error,
+    quota_has_zero_limit,
+    retry_delay,
+)
+
+
+@pytest.mark.parametrize(
+    "value,expected", [("120s", 120), ("1.5s", 1.5), ("bad", 0), ("NaNs", 0), ("infs", 0)]
+)
+def test_structured_retry_delay(value, expected):
+    assert (
+        retry_delay(
+            {
+                "error": {
+                    "details": [
+                        {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": value}
+                    ]
+                }
+            }
+        )
+        == expected
+    )
+    assert retry_delay(None) == 0
 
 
 @pytest.mark.parametrize(

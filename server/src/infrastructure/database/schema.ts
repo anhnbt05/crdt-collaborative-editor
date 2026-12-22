@@ -207,6 +207,7 @@ export const comments = appSchema.table(
     index('comments_author').on(t.authorUserId),
   ],
 );
+// Rollback compatibility only. Retirement: docs/adr/0003-retire-workspace-notifications.md.
 export const notifications = appSchema.table(
   'notifications',
   {

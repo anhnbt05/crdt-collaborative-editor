@@ -94,22 +94,29 @@ test.afterEach(async () => {
   for (const context of operatorContexts.splice(0)) await context.close();
 });
 
-test('admin header keeps logout reachable on desktop and mobile', async ({ page }, testInfo) => {
+test('admin account menu keeps logout reachable on desktop and mobile', async ({ page }, testInfo) => {
   await page.goto('/admin');
   await signInAdmin(page);
   await expect(page.getByRole('table')).toBeVisible();
   const header = page.locator('.admin-header');
+  const trigger = header.getByRole('button', { name: `Tài khoản của ${administrator.name}` });
+  const panel = header.getByRole('region', { name: 'Tài khoản', exact: true });
   const logout = header.getByRole('button', { name: 'Đăng xuất', exact: true });
   await expect(header.getByRole('button')).toHaveCount(1);
   for (const width of [1280, 375, 320]) {
     await page.setViewportSize({ width, height: 812 });
+    await trigger.click();
+    await expect(panel.getByText(administrator.name, { exact: true })).toBeVisible();
     await expect(logout).toBeInViewport();
-    expect((await logout.boundingBox())!.height).toBeGreaterThanOrEqual(width < 700 ? 44 : 36);
+    expect((await logout.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
     await page.screenshot({ path: testInfo.outputPath('admin-' + width + '.png'), fullPage: true });
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
   }
+  await trigger.click();
   await logout.click();
   await expect(page.getByLabel('Email hoặc username', { exact: true })).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);

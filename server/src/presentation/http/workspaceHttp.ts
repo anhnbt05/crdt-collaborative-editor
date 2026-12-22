@@ -42,11 +42,6 @@ export function createWorkspaceHttpHandler(
       await changed();
       replyJson(response, { ok: true });
     }
-    if (url.pathname === '/api/workspace/notifications') {
-      requireHttpMethod(request, response, 'POST');
-      await workspace.readNotifications(cookie);
-      replyJson(response, { ok: true });
-    }
     const remove = /^\/api\/documents\/([^/]+)$/.exec(url.pathname);
     const titleRoute = /^\/api\/documents\/([^/]+)\/title$/.exec(url.pathname);
     if (titleRoute && rename) {

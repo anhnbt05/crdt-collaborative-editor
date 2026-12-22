@@ -298,15 +298,11 @@
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
 }
-.workspace-invitation.is-unread {
-  border-left: 3px solid var(--accent);
-}
 .workspace-invitation h2 {
   font-size: 13px;
   font-weight: 600;
 }
-.workspace-invitation p,
-.workspace-invitation small {
+.workspace-invitation p {
   font-size: 11px;
   color: var(--text-muted);
   margin: 5px 0;
@@ -336,19 +332,6 @@
   display: grid;
   gap: 12px;
   margin-bottom: 24px;
-}
-.workspace-page-description {
-  margin-top: 8px;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.7;
-}
-.workspace-page-heading > .workspace-read-notifications {
-  display: inline-flex;
-}
-.workspace-notification-copy {
-  flex: 1;
-  min-width: 0;
 }
 .workspace-settings-card {
   background: var(--bg-paper);

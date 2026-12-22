@@ -11,6 +11,15 @@ const imageId = 'sha256:' + 'b'.repeat(64);
 const digest = 'sha256:' + 'c'.repeat(64);
 const reference = `${image}@${digest}`;
 
+test('publishes the verified AI image to its separate repository', async (t) => {
+  const f = fixture(t, { references: [`${image}-ai@${digest}`] });
+  assert.deepEqual(await f.publish({ IMAGE_COMPONENT: 'ai' }), { image: `${image}-ai`, digest });
+  assert.deepEqual(f.calls[0], ['image', 'inspect', 'syncwrite-ai:ci']);
+  assert.deepEqual(f.calls.find(call => call[0] === 'tag'), [
+    'tag', 'syncwrite-ai:ci', `${image}-ai:sha-${commit}`,
+  ]);
+});
+
 function fixture(
   t,
   {

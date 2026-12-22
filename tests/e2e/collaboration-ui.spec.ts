@@ -165,20 +165,23 @@ test('failed comments preserve the draft and Ctrl+Enter sends it once on retry',
   await expect(page.locator('.comment-entry')).toHaveCount(3);
 });
 
-test('workspace notifications describe invitations and open the invitation inbox', async ({
-  page,
-}) => {
-  await mockCollaborationUi(page, 'light');
-  await page.goto('/');
-  await page.getByRole('button', { name: /^Thông báo/ }).click();
-  const notifications = page.getByRole('region', { name: 'Thông báo', exact: true });
-  await expect(
-    notifications.getByText('Lời mời cộng tác tài liệu được gửi đến bạn.'),
-  ).toBeVisible();
-  await expect(notifications.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' })).toBeVisible();
-  await notifications.getByRole('button', { name: 'Xem lời mời' }).click();
-  await expect(page.getByRole('heading', { name: 'Lời mời', exact: true })).toBeVisible();
-});
+for (const action of ['Chấp nhận', 'Từ chối']) {
+  test(`invitation inbox replaces notifications and updates its badge after ${action}`, async ({ page }) => {
+    await mockCollaborationUi(page, 'light');
+    await page.goto('/');
+    const navigation = page.getByRole('navigation', { name: 'Workspace', exact: true });
+    const invitations = navigation.getByRole('button', { name: /^Lời mời/ });
+    await expect(navigation.getByRole('button', { name: /^Thông báo/ })).toHaveCount(0);
+    await expect(invitations.locator('.workspace-count')).toHaveText('1');
+    await invitations.click();
+    const inbox = page.getByRole('region', { name: 'Lời mời', exact: true });
+    await expect(inbox.getByRole('heading', { name: 'Ghi chú buổi họp' })).toBeVisible();
+    await expect(inbox.getByText('Minh Trần mời bạn cộng tác')).toBeVisible();
+    await inbox.getByRole('button', { name: action, exact: true }).click();
+    await expect(inbox.getByRole('heading', { name: 'Chưa có lời mời mới' })).toBeVisible();
+    await expect(invitations.locator('.workspace-count')).toHaveCount(0);
+  });
+}
 
 test('viewers can read comments and copy links without invitation or write controls', async ({
   page,

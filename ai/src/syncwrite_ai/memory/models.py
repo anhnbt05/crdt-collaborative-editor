@@ -16,6 +16,14 @@ class Conversation(StrictModel):
     id: str
     messages: list[HistoryMessage] = Field(default_factory=list)
     version: int = 0
+    context_limited: bool = False
+
+
+class ConversationView(StrictModel):
+    id: str
+    messages: list[HistoryMessage]
+    version: int
+    context_limited: bool
 
 
 @dataclass(frozen=True)

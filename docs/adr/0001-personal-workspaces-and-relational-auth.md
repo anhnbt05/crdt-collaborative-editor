@@ -2,6 +2,8 @@
 
 Status: accepted by the project owner on 2026-12-20.
 
+The in-app notification feed and its runtime storage usage are superseded by [ADR 0003](0003-retire-workspace-notifications.md). Invitation emails remain supported.
+
 Every verified regular account has exactly one personal workspace. A unique owner constraint enforces this invariant. Workspace name, theme and background are private account preferences; they do not grant access to another account's workspace. Collaboration remains scoped to individual documents through Owner, Editor, Commenter and Viewer roles. There is no team membership or workspace-wide inherited access.
 
 Neon PostgreSQL stores account identities, sessions, personal workspaces, document ownership, memberships, invitations, comments, notifications and the mail outbox. Better Auth owns password/Google authentication, email verification and session cookies. Drizzle defines the relational schema and versioned migrations. SQL adapters remain outside application/domain modules.

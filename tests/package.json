@@ -4,8 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "test": "tsc --noEmit && pnpm test:unit && node --test deployment/*.test.mjs && pnpm test:e2e && pnpm test:e2e:pwa",
+    "test": "tsc --noEmit && pnpm test:unit && pnpm test:delivery && pnpm test:e2e && pnpm test:e2e:pwa",
     "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:delivery": "node --test --test-concurrency=1 deployment/*.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:pwa": "playwright test --config playwright.pwa.config.ts",
     "test:benchmark": "node --expose-gc --import tsx src/benchmarks/convergence-benchmark.ts",

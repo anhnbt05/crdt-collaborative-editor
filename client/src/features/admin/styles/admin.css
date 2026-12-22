@@ -370,13 +370,6 @@
   .admin-brand > span {
     display: none;
   }
-  .admin-lock-button {
-    width: var(--control-height);
-    padding: 0;
-  }
-  .admin-lock-button span {
-    display: none;
-  }
   .admin-page {
     padding: 20px 12px;
   }

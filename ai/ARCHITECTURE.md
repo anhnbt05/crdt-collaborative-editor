@@ -53,6 +53,23 @@ including when Redis startup fails or another cleanup callback raises. An inject
 backend HTTP client remains owned by its caller. The Python service and editor
 remain separate processes.
 
+The flat files inside `core/` are small shared modules: `documents.py` defines
+backend data, `ports.py` defines the backend protocol, `errors.py` and
+`validation.py` define common contracts, `budget.py` bounds requests, and
+`config.py` holds runtime settings. Responsibility boundaries already exist at
+the package level. A deeper directory tree is useful when a module grows into
+several related implementations, not merely to reproduce layer names inside
+every package. This is a pragmatic ports-and-adapters structure; `core/` is not
+claimed to be a framework-free domain layer.
+
+`memory/context.py` owns the context-window policy and whether older content is
+omitted. The repository persists a warning flag when retention or a completed
+turn drops context; the service presents it in conversation views and streaming
+metadata. The frontend does not duplicate message/character thresholds.
+`ContextNotice` renders the advisory choice; `ResetConversationDialog` owns the
+destructive confirmation and focus behavior, while `useAssistant` coordinates
+network operations and notice acknowledgment. No archive/list endpoint is added.
+
 The patterns here are dependency injection at startup, ports and adapters for
 external services, a repository for cached conversations, and a typed registry
 for tools. The JSON chat endpoint collects the same streaming agent used by SSE;
@@ -73,6 +90,7 @@ The editor keeps the assistant in `client/src/features/ai/`:
 | --- | --- |
 | `components/` | Render the widget using shared UI primitives |
 | `hooks/useAssistant.ts` | Coordinate UI state and the active cancellable operation |
+| `hooks/useConversationScroll.ts` | Follow new content while at the bottom; preserve the reader's position and offer a jump back |
 | `hooks/useChatComposer.ts` | Manage unsent text, selection and cancellable image reads |
 | `model/composer.ts` | Check message limits and insert Markdown tables into the selected range |
 | `infrastructure/clipboardTable.ts` | Read table cells from HTML and tab-separated clipboard data |
@@ -271,6 +289,12 @@ tool approval, SDK serialization and SSE. Fake-model tests validate wiring and
 policies, not live model quality. Live evaluations explicitly require `--run-live`.
 
 The editor's existing production image does not package the Python service.
+`ai/Dockerfile` builds its own non-root runtime; the reusable AI delivery workflow
+tests, scans and publishes the same image to GHCR. When configured, a following
+job deploys that digest to an existing Render Free web service and waits for it
+to become live. Provider HTTP requests and deployment orchestration live in
+`scripts/render/client.mjs` and `scripts/deploy-ai-render.mjs`, respectively.
+The container supports one worker. Public auth integration is still required.
 A production integration needs a separate supervised AI process, verified backend
 login, TLS and a same-origin proxy. An example proxy location is:
 

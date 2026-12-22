@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from ..actions.store import ActionStore
 from ..agent.contracts import ImageAttachment
-from ..agent.schemas import ChatRequest, Message
+from ..agent.schemas import ChatRequest
 from ..agent.streaming import AgentEvent, StreamingAgent
 from ..core.budget import RequestBudget
 from ..core.config import Settings
@@ -15,7 +15,8 @@ from ..core.documents import Session
 from ..core.errors import ServiceError
 from ..core.ports import DocumentGateway
 from ..tools.executor import ToolExecutor
-from .models import Conversation, ConversationLease
+from .context import ContextWindow
+from .models import Conversation, ConversationLease, ConversationView
 from .repository import ConversationRepository
 
 
@@ -26,17 +27,7 @@ class PreparedTurn:
     request: ChatRequest
     executor: ToolExecutor | None
     image: ImageAttachment | None
-
-
-def context_messages(conversation: Conversation, content: str) -> list[Message]:
-    old = [
-        Message(role=item.role, content=item.content[-8000:])
-        for item in conversation.messages[-14:]
-        if item.content
-    ]
-    while old and sum(len(item.content) for item in old) + len(content) > 24000:
-        old = old[2:]
-    return [*old, Message(role="user", content=content)]
+    context_limited: bool
 
 
 def references_from_result(result: dict) -> set[str]:
@@ -63,6 +54,18 @@ class ConversationService:
     ):
         self.repository, self.agent, self.actions = repository, agent, actions
         self.budget, self.settings = budget, settings
+        self.context = ContextWindow()
+
+    def view(self, conversation: Conversation) -> ConversationView:
+        return ConversationView(
+            id=conversation.id,
+            messages=conversation.messages,
+            version=conversation.version,
+            context_limited=self.context.select(conversation).limited,
+        )
+
+    async def create(self, owner: str) -> ConversationView:
+        return self.view(await self.repository.create(owner))
 
     async def check_access(self, conversation: Conversation, backend: DocumentGateway | None):
         references = {
@@ -75,10 +78,10 @@ class ConversationService:
 
     async def get(
         self, owner: str, conversation_id: str, backend: DocumentGateway | None
-    ) -> Conversation:
+    ) -> ConversationView:
         conversation = await self.repository.get(owner, conversation_id)
         await self.check_access(conversation, backend)
-        return conversation
+        return self.view(conversation)
 
     async def prepare(
         self,
@@ -95,12 +98,13 @@ class ConversationService:
         lease = await self.repository.acquire(session.user_id, conversation_id)
         try:
             await self.check_access(lease.conversation, backend)
+            selected = self.context.select(lease.conversation, content)
             request = ChatRequest(
-                messages=context_messages(lease.conversation, content),
+                messages=selected.messages,
                 document_id=document_id,
             )
             executor = ToolExecutor(backend, session, self.actions) if backend else None
-            return PreparedTurn(session, lease, request, executor, image)
+            return PreparedTurn(session, lease, request, executor, image, selected.limited)
         except BaseException:
             await self.repository.release(lease)
             raise
@@ -110,7 +114,13 @@ class ConversationService:
         try:
             async with self.budget.reserve(prepared.session.user_id):
                 async with asyncio.timeout(self.settings.turn_timeout_seconds):
-                    yield AgentEvent("start", {"conversation_id": lease.conversation.id})
+                    yield AgentEvent(
+                        "start",
+                        {
+                            "conversation_id": lease.conversation.id,
+                            "context_limited": prepared.context_limited,
+                        },
+                    )
                     async with aclosing(
                         self.agent.run(prepared.request, prepared.executor, image=prepared.image)
                     ) as events:
@@ -128,13 +138,20 @@ class ConversationService:
                                 refs.add(prepared.request.document_id)
                             if len(refs) > 128:
                                 raise ServiceError("conversation_reference_limit", 409)
-                            await self.repository.commit(
+                            updated = await self.repository.commit(
                                 lease,
                                 prepared.request.messages[-1].content,
                                 item.data["text"] or f"[{item.data['message_code']}]",
                                 sorted(refs),
+                                context_limited=prepared.context_limited,
                             )
-                            yield AgentEvent("done", item.data)
+                            yield AgentEvent(
+                                "done",
+                                {
+                                    **item.data,
+                                    "context_limited": self.view(updated).context_limited,
+                                },
+                            )
         except TimeoutError:
             yield AgentEvent("error", {"error": "turn_timeout"})
         except ServiceError as error:

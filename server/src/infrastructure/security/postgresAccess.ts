@@ -22,7 +22,6 @@ import {
   documents,
   emailOutbox,
   invitations,
-  notifications,
   session,
   user,
 } from '../database/schema';
@@ -310,12 +309,6 @@ export class PostgresAccessService implements AccessService {
         const url = new URL(this.identity.baseURL);
         url.searchParams.set('doc', name);
         url.hash = new URLSearchParams({ invite: secret }).toString();
-        await tx.insert(notifications).values({
-          id: randomUUID(),
-          email,
-          documentId: name,
-          title: `${owner.name} mời bạn cộng tác trong “${doc.title}”`,
-        });
         const { to, subject, ...content } = invitationEmail({
           recipient: email,
           inviterName: owner.name,
@@ -462,7 +455,6 @@ export class PostgresAccessService implements AccessService {
       await tx.delete(documentMembers).where(eq(documentMembers.documentId, doc.id));
       await tx.delete(invitations).where(eq(invitations.documentId, doc.id));
       await tx.delete(comments).where(eq(comments.documentId, doc.id));
-      await tx.delete(notifications).where(eq(notifications.documentId, doc.id));
     });
   }
 }

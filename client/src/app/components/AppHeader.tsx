@@ -3,7 +3,6 @@ import {
   Check,
   ChevronDown,
   Link2,
-  LogOut,
   MessageSquareText,
   Pencil,
   UserRound,
@@ -14,11 +13,14 @@ import type { useAppUpdate } from '../hooks/useAppUpdate';
 import { useDismissiblePopover } from '../../shared/hooks/useDismissiblePopover';
 import DocumentActions from '../../shared/components/DocumentActions';
 import Button from '../../shared/ui/Button';
+import AccountMenu from '../../features/access/components/AccountMenu';
+import type { Account } from '../../../../shared/access';
 
 interface AppHeaderProps {
   authenticationPage?: boolean;
   showThemePicker?: boolean;
   userName: string;
+  account?: Account | null;
   docName: string;
   docTitle: string;
   onRenameUser: (nextName: string) => void;
@@ -36,6 +38,7 @@ interface AppHeaderProps {
 export default function AppHeader({
   authenticationPage = false,
   userName,
+  account,
   docName,
   docTitle,
   onRenameUser,
@@ -197,17 +200,8 @@ export default function AppHeader({
       </div>
 
       <div className="header-right">
-        {onLogout && (
-          <Button
-            variant="header"
-            onClick={onLogout}
-            disabled={loggingOut}
-            aria-label="Đăng xuất"
-            title="Đăng xuất"
-          >
-            <LogOut size={15} aria-hidden="true" />
-            <span className="header-action-label">Đăng xuất</span>
-          </Button>
+        {onLogout && account && (
+          <AccountMenu account={account} onLogout={onLogout} loggingOut={loggingOut} />
         )}
         {!authenticationPage &&
           !onLogout &&

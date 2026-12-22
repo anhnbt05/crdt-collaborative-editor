@@ -63,13 +63,14 @@ The same policies protect REST and WebSocket access. Session/role changes invali
 | `/api/workspace` | Read dashboard or update appearance using its revision |
 | `/api/workspace/documents` | Cursor-paginated owned/shared documents; server-side search and sorting |
 | `/api/workspace/invitations` | Accept/decline by the verified recipient |
-| `/api/workspace/notifications` | Mark the current recipient's notifications read |
 | `/api/workspace/background` | Upload an owner-scoped background |
 | `/api/documents` | Allocate a document |
 | `/api/documents/:id/title` | Rename through Yjs |
 | `/api/documents/:id` | Owner-authorized DELETE |
 | `/api/documents/access?doc=ID`, `/accept?doc=ID`, `/comments?doc=ID` | Existing document access, private invitation and comments operations |
 | `/api/readiness` | Relational connection/schema readiness and configured-provider flags |
+
+Pending collaboration requests appear in **Lời mời**, including invitations created with email delivery disabled. The separate notification feed and its read endpoint have been removed. Invitation emails still default to enabled and use the transactional outbox. See [notification retirement](adr/0003-retire-workspace-notifications.md) for the database compatibility boundary.
 
 ## Migration from access.json
 

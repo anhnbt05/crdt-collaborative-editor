@@ -1,8 +1,29 @@
 """Classify provider failures without exposing response bodies, account IDs or credentials."""
 
 import re
+from math import isfinite
 
 from ..core.errors import ServiceError
+
+
+def retry_delay(details: object) -> float:
+    """Read Google's structured RetryInfo; never echo its surrounding payload."""
+    root = details.get("error", details) if isinstance(details, dict) else details
+    entries = root.get("details", []) if isinstance(root, dict) else root
+    if not isinstance(entries, list):
+        return 0
+    delay = 0.0
+    for entry in entries:
+        if not isinstance(entry, dict) or not str(entry.get("@type", "")).endswith("RetryInfo"):
+            continue
+        value = entry.get("retryDelay", "")
+        try:
+            seconds = float(value.removesuffix("s")) if isinstance(value, str) else 0
+        except ValueError:
+            continue
+        if isfinite(seconds) and seconds > delay:
+            delay = seconds
+    return delay
 
 
 def quota_has_zero_limit(details: object) -> bool:
@@ -48,7 +69,10 @@ def provider_error(code: int, details: object) -> ServiceError:
             401: "gemini_invalid_api_key",
             403: "gemini_access_denied",
             404: "gemini_model_not_found",
+            500: "gemini_server_error",
+            502: "gemini_server_error",
             503: "gemini_overloaded",
+            504: "gemini_timeout",
         }.get(code, "gemini_failed"),
         502,
     )
