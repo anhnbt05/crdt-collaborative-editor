@@ -21,6 +21,7 @@ docker pull "$image"
 work=$(mktemp -d /opt/syncwrite/.deployment-XXXXXX)
 inspection=''
 activation_started=false
+stage=prepare-release
 
 cleanup() {
   local result=$?
@@ -38,6 +39,9 @@ cleanup() {
   fi
   if [[ $preserve_recovery == false ]]; then
     rm -rf -- "$work"
+  fi
+  if [[ $result -ne 0 ]]; then
+    printf '\nSYNCWRITE_DEPLOY_FAILURE stage=%s exit=%s\n' "$stage" "$result" >&2
   fi
   exit "$result"
 }
@@ -66,12 +70,15 @@ else
 fi
 cp -a --update=none "$release/client/dist/assets/." /srv/syncwrite/assets/
 
+# The SQL migration must succeed before stopping the current release. Destructive
+# schema changes require a separate, reviewed rollout; this path only expands it.
+stage=migrate-database
+bash "$directory/migrate-container.sh" "$image"
+stage=backup
 if systemctl is-active --quiet syncwrite; then
   bash "$directory/backup.sh" /var/backups/syncwrite
 fi
-# The SQL migration must succeed before stopping the current release. Destructive
-# schema changes require a separate, reviewed rollout; this path only expands it.
-bash "$directory/migrate-container.sh" "$image"
+stage=activate-service
 activation_started=true
 systemctl stop syncwrite
 install -m 0644 "$directory/syncwrite-container.service" /etc/systemd/system/syncwrite.service
@@ -81,6 +88,7 @@ ln -s "$release" "$work/activate-link"
 mv -Tf "$work/activate-link" /opt/syncwrite/current
 systemctl daemon-reload
 systemctl start syncwrite
+stage=verify-health
 wait_for_health http://127.0.0.1:1234/healthz
 wait_for_health http://127.0.0.1:1234/api/readiness
 wait_for_health "https://$SYNCWRITE_HOST/healthz"
@@ -90,4 +98,5 @@ curl --fail --silent --show-error --max-time 15 \
   "https://$SYNCWRITE_HOST/release.json?deployment=$commit" > "$work/public-release.json"
 node "$directory/verify-release.mjs" "$work/public-release.json" "$commit" "$SYNCWRITE_HOST"
 echo "Activated $image from $commit. Code rollback retains the current persistent data."
+stage=save-rollback
 save_rollback_state "$work"

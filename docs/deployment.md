@@ -54,7 +54,7 @@ Work from a clone of the reviewed commit as the non-root administrator. Install 
 
 ```bash
 sudo install -m 0644 infra/linux/syncwrite.service /etc/systemd/system/syncwrite.service
-sudo install -m 0640 -o root -g syncwrite infra/linux/server.env.example /etc/syncwrite/server.env
+sudo install -m 0600 -o root -g root infra/linux/server.env.example /etc/syncwrite/server.env
 sudoedit /etc/syncwrite/server.env
 sudo systemctl daemon-reload
 sudo systemctl enable syncwrite
@@ -72,7 +72,11 @@ The workflow's `SITE_URL` is the reviewed production origin, currently `https://
 
 The deploy script rejects an incomplete artifact, symlinks, development metadata, a mismatched commit or a mismatched hostname before activation. The manifest binds an artifact to its intended source/origin; it is not a signature, so accept artifacts only from the trusted reviewed CI run. Only the prebuilt output is copied to a root-owned release directory. A symlink switch activates it; a failing loopback health check returns to the previous release when available. Do not redeploy an existing immutable release path.
 
-The deploy script does not replace the unit, environment or Nginx configuration on every release. Review infrastructure/config changes separately. Browser/PWA checks and `pnpm test:deployment` must pass on the release commit in CI before activation. The deployment smoke test runs a copied backend bundle outside the source tree without `node_modules`, verifies two-client convergence and restart persistence, then verifies production startup and hidden metrics with the low-memory Node setting.
+The standalone deploy script does not replace the unit, environment or Nginx configuration on every release. The automated container path ships the operational tools from the exact checked-out main commit over Azure Run Command and installs them before invoking the image deployment. This prevents a VM provisioned before SQL authentication from silently using an older deploy script that skips configuration validation and migrations. It preserves `/etc/syncwrite/server.env`, `/etc/syncwrite/deployment.env` and Nginx configuration. Review infrastructure/config changes separately. Browser/PWA checks and `pnpm test:deployment` must pass on the release commit in CI before activation. The deployment smoke test runs a copied backend bundle outside the source tree without `node_modules`, verifies two-client convergence and restart persistence, then verifies production startup and hidden metrics with the low-memory Node setting.
+
+The container path validates the production auth environment and applies additive SQL migrations before the cold backup stops the running service. Populate the root-owned, mode `0600` `/etc/syncwrite/server.env` with the values listed in `infra/linux/server.env.example`. Local `.env` files and GitHub variables are not copied to the VM. A VM used for the earlier anonymous release therefore needs its Neon, auth, OAuth and mail settings provisioned separately before activating this release. Keep secret values out of Run Command scripts and CI logs.
+
+An Azure Run Command API success only confirms transport. CI also requires the exact guest completion marker, rejects explicit guest/platform failures, and reports the failed deployment stage and missing configuration field names. Raw VM logs remain private. On activation failure the host restores the previous release and service while retaining persistent data. Inspect the VM's Run Command output and `journalctl -u syncwrite` for startup failures rather than repeatedly retrying an unconfigured release.
 
 ## TLS and reverse proxy
 

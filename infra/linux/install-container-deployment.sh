@@ -19,4 +19,10 @@ install -m 0644 "$directory/syncwrite-container.service" /usr/local/libexec/sync
 if [[ ! -e /etc/syncwrite/deployment.env ]]; then
   install -m 0600 "$directory/deployment.env.example" /etc/syncwrite/deployment.env
 fi
+if [[ -e /etc/syncwrite/server.env ]]; then
+  [[ -f /etc/syncwrite/server.env && ! -L /etc/syncwrite/server.env && $(stat -c %u /etc/syncwrite/server.env) == 0 ]] || {
+    echo 'server.env must be a regular root-owned file.' >&2; exit 1;
+  }
+  chmod 0600 /etc/syncwrite/server.env
+fi
 echo 'Deployment tooling installed. Review /etc/syncwrite/deployment.env; the running application has not been switched.'
