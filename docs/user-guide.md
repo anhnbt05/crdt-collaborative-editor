@@ -1,15 +1,15 @@
 # SyncWrite user guide
 
-Open **https://crdt.ngocanh2005it.site/**. The public demo accepts sample data only. In the authenticated application, sign in or register to create restricted documents, and manage permissions using the sharing dialog. See [accounts and document sharing](authentication.md).
+Open **https://crdt.ngocanh2005it.site/**. Register and confirm your email, or sign in with your existing account. Your personal workspace contains your documents, shared documents, invitations and appearance settings. See [accounts and document sharing](authentication.md).
 
 The controls below are described in English. The current application displays them in Vietnamese.
 
 ## Create, open and share a document
 
 1. Sign in or create an account with an email address and a password.
-2. Enter a **New document name** and choose **Create document**. Every creation gets an independent UUID and starts with Restricted access. Titles live in document metadata.
-3. Choose **Chia sẻ** to invite another account by email, assign their role or enable Anyone with the link. Use the account menu to update your display name, password or sign out.
-4. Keep the collaboration link to reopen the document. On the home page, choose **Open document** and paste the link or complete identifier. Access is checked against your account or the configured link role.
+2. Choose **Tạo tài liệu** in your workspace and enter a name. Every creation gets an independent UUID and starts with Restricted access. Titles live in document metadata.
+3. Choose **Chia sẻ** to invite another account by email, assign their role or enable Anyone with the link. Invitation notifications are enabled by default and can be turned off. Use **Đăng xuất** in the header to sign out.
+4. Reopen a document from your owned/shared document list, or choose **Mở bằng liên kết** and paste its link or identifier. Access is checked against your account or the configured link role.
 
 Two people who open the same link see each other's content and cursors. Select the document name in the header to open the menu for switching or creating documents. On a small screen, some tools appear under **More tools**.
 
