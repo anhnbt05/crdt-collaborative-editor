@@ -17,13 +17,6 @@ export interface WorkspaceDocument {
   updatedAt: number;
   ownerName: string;
 }
-export interface WorkspaceNotification {
-  id: string;
-  title: string;
-  documentId: string;
-  createdAt: number;
-  read: boolean;
-}
 export interface WorkspaceInvitation {
   id: string;
   documentId: string;
@@ -36,7 +29,6 @@ export interface WorkspaceOverview {
   workspace: PersonalWorkspace;
   documents: WorkspaceDocument[];
   invitations: WorkspaceInvitation[];
-  notifications: WorkspaceNotification[];
 }
 export interface CursorPage<T> {
   items: T[];

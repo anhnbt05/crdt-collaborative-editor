@@ -19,7 +19,6 @@ export interface WorkspaceService {
   documents(token: string, query: WorkspaceDocumentQuery): Promise<CursorPage<WorkspaceDocument>>;
   update(token: string, body: Record<string, unknown>): Promise<PersonalWorkspace>;
   acceptInvitation(token: string, id: string, accept: boolean): Promise<void>;
-  readNotifications(token: string): Promise<void>;
   deleted(documentId: string): Promise<void>;
   syncDocument(documentId: string, title: string): Promise<void>;
   workspaceId(token: string): Promise<string>;

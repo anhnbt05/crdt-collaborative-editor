@@ -8,7 +8,7 @@ The controls below are described in English. The current application displays th
 
 1. Sign in or create an account with an email address and a password.
 2. Choose **Tạo tài liệu** in your workspace and enter a name. Every creation gets an independent UUID and starts with Restricted access. Titles live in document metadata.
-3. Choose **Chia sẻ** to invite another account by email, assign their role or enable Anyone with the link. Invitation notifications are enabled by default and can be turned off. Use **Đăng xuất** in the header to sign out.
+3. Choose **Chia sẻ** to invite another account by email, assign their role or enable Anyone with the link. Invitation emails are enabled by default and can be turned off. Recipients manage pending requests in **Lời mời**. To sign out, open your name/avatar in the header and choose **Đăng xuất**.
 4. Reopen a document from your owned/shared document list, or choose **Mở bằng liên kết** and paste its link or identifier. Access is checked against your account or the configured link role.
 
 Two people who open the same link see each other's content and cursors. Select the document name in the header to open the menu for switching or creating documents. On a small screen, some tools appear under **More tools**.
