@@ -1,6 +1,10 @@
 name: AI image delivery
 on:
   workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        required: true
     secrets:
       RENDER_AI_API_KEY:
         required: false
@@ -45,12 +49,12 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '1'
       - name: Save exactly the tested image
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.publish
         run: |
           docker save syncwrite-ai:ci | gzip > ai-image.tar.gz
           sha256sum ai-image.tar.gz > ai-image.tar.gz.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.publish
         with:
           name: tested-ai-container
           path: |
@@ -63,7 +67,7 @@ jobs:
   publish:
     name: Publish tested AI image
     needs: container
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

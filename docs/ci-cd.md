@@ -10,7 +10,38 @@ existing Free web service and waits for a live deployment of that image. It neve
 creates a service or changes its compute plan. No AI Azure deployment is included.
 The Node image and `DEPLOY_ENABLED` do not deploy Python.
 
-Integrate feature work into `dev` first. Pushes to `dev` and PRs run six validation jobs: build/typecheck and unit tests, browser/PWA, Python AI checks, full-history secret scanning, infrastructure validation, and container security/persistence checks. Dependency audit and the Trivy high/critical gate remain enabled. The container is built and tested locally on the runner (`push: false`); this is validation, not image publication or deployment.
+Integrate feature work into `dev` first. Pushes to `main`/`dev` and PRs select checks
+from the changed paths. Detection and full-history secret scanning always run;
+documentation edits do not build images, run browser/Python suites or deploy.
+
+| Changed input | Validation | Main delivery |
+| --- | --- | --- |
+| Contributor Markdown, `docs/`, issue templates | Scope/policy checks and secret scan | None |
+| `client/`, `server/`, `shared/`, Node dependencies or app Docker inputs | App build/typecheck, unit, browser/PWA and container checks | Combined web/backend image and optional Azure activation |
+| Python runtime, configuration, dependencies or AI Docker inputs | Python checks and AI image smoke/security checks | AI image and optional Render deployment |
+| App or Python tests only | Checks for that component | No runtime image publication |
+| `infra/` | Infrastructure validation and delivery tooling tests | No app/AI image publication |
+| Render delivery adapter/workflow | AI checks/image verification and delivery tooling tests | AI image and optional Render deployment |
+| Shared CI policy/setup | All component checks | Both images, subject to their activation switches |
+
+Frontend and backend share one runtime image and integration suites, so a change
+to either selects the app pipeline. Markdown shipped as a runtime asset (for
+example under `client/public/` or `ai/src/`) still selects its component.
+Unclassified inputs conservatively select every component. `Run workflow` forces
+a complete run, including delivery on `main`; use it to reapply reviewed operational
+scripts or initialize hosting after configuring its variables/secrets.
+
+Push comparison covers the complete `before..after` range; PRs compare their head
+against the merge base. Deleted files and both sides of renames participate, with
+no GitHub paths-filter file-count limit. Initial pushes without a baseline also
+select full validation. Decisions appear in the workflow summary. Rules live in
+[`scripts/ci/scopes.mjs`](../scripts/ci/scopes.mjs).
+
+Dependency audit and the Trivy high/critical gate remain enabled for selected
+components. Images are built and tested on the runner (`push: false`) before
+publication. A selected failed/canceled check blocks its delivery; an unrelated
+skipped component does not. The final **CI checks** job gives branch protection a
+stable required check even on documentation-only changes.
 
 `dev` never runs the main-only image export, GHCR publish/provenance or Azure deployment jobs, even with `DEPLOY_ENABLED=true` or a manual dispatch on `dev`. Those jobs require `refs/heads/main`; PR events are excluded. Superseded dev/PR validation may be canceled, while main delivery stays serialized. The current `main` demo remains in place until a separately reviewed `dev` to `main` promotion. This branch policy does not change deployment variables or Azure trust.
 
@@ -61,7 +92,7 @@ Existing `/etc/syncwrite/server.env` remains outside releases. Its allowed Origi
 
 Verified on **2026-12-09**: [PR #17](https://github.com/anhnbt05/crdt-collaborative-editor/pull/17) is merged, **`DEPLOY_ENABLED=true`**, and [main CI/CD](https://github.com/anhnbt05/crdt-collaborative-editor/actions/runs/48220891972) has published/attested an image, exchanged Azure OIDC credentials and activated its exact digest on the existing VM. Anonymous GHCR pulls, public release identity, two-browser WSS/offline behavior and retention of pre-migration document content/history passed. An initial startup connection reset exercised automatic rollback to the standalone service; bounded readiness retries fixed that failure before successful activation. See the [acceptance record](reports/2026-12-09-ci-cd.md) for identities and limits.
 
-1. Merge changes only after all **six** validation jobs pass. Configure main-branch protection and required review; the workflow does not silently create an unprotected GitHub environment.
+1. Merge changes only after **CI checks** passes for all selected components. Use that stable check in branch protection and keep required review; the workflow does not change repository rules or create a GitHub environment.
 2. A successful main run publishes/attests the image with the repository's short-lived `GITHUB_TOKEN`. This repository's package permits anonymous pulls. For a new package, verify visibility and, if private, have a package admin select **Package settings → Change visibility → Public**. Public OSS images allow credential-free pulls; the deploy preflight refuses private images before contacting the VM. No registry token is forwarded through Run Command.
 3. For a new VM, install the reviewed files as an administrator:
 

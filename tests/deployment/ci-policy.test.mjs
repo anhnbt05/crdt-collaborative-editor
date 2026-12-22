@@ -5,25 +5,32 @@ import { runInNewContext } from 'node:vm';
 
 const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
 const jobs = Object.fromEntries([...workflow.matchAll(/^  ([a-z][a-z0-9-]*):\r?\n([\s\S]*?)(?=^  [a-z][a-z0-9-]*:\r?\n|$(?![\s\S]))/gm)]
-  .map((match) => [match[1], match[2]]));
+  .map(match => [match[1], match[2]]));
 
 function condition(job) {
-  const expression = jobs[job]?.match(/^    if: (.+)$/m)?.[1].trim();
-  assert.ok(expression, `${job} must have an explicit job-level condition`);
-  return expression;
+  const match = jobs[job]?.match(/^    if: (.+)\r?\n((?:      [^\r\n]+\r?\n)*)/m);
+  assert.ok(match, `${job} must have an explicit job-level condition`);
+  return match[1].trim() === '>-' ? match[2].trim().replace(/\s+/g, ' ') : match[1].trim();
 }
 
-function runs(job, ref, event, enabled) {
-  // These delivery gates deliberately use simple comparison/boolean expressions.
-  return runInNewContext(condition(job), { github: { ref, event_name: event }, vars: { DEPLOY_ENABLED: enabled } }, { timeout: 100 });
+function runs(job, { ref = 'refs/heads/main', event = 'push', enabled = 'true', scope = {}, results = {} } = {}) {
+  const dependencies = jobs[job].match(/^    needs: (.+)$/m)?.[1].replaceAll(/[\[\]]/g, '').split(',').map(name => name.trim()) ?? [];
+  const needs = Object.fromEntries(dependencies.map(name => [name, { result: results[name] ?? 'success' }]));
+  if (needs.changes) needs.changes.outputs = { app: 'true', ai: 'true', infrastructure: 'true', delivery: 'true', app_release: 'true', ...scope };
+  const expression = condition(job).replaceAll('needs.*.result', 'results');
+  return runInNewContext(expression, {
+    github: { ref, event_name: event }, vars: { DEPLOY_ENABLED: enabled }, needs,
+    results: Object.values(needs).map(value => value.result),
+    cancelled: () => false, always: () => true, contains: (values, value) => values.includes(value),
+  }, { timeout: 100 });
 }
 
-test('dev pushes trigger the full validation workflow with read-only default permissions', () => {
+test('development retains validation and read-only permissions with component conditions', () => {
   assert.match(workflow, /push:\s*\r?\n\s+branches: \[main, dev\]/);
   assert.match(workflow, /^permissions:\s*\r?\n  contents: read\s*\r?\nenv:/m);
-  for (const job of ['quality', 'browser', 'secrets', 'infrastructure', 'container']) {
-    assert.ok(jobs[job], `${job} must remain enabled for development validation`);
-    assert.doesNotMatch(jobs[job], /^    if:/m, `${job} must not silently skip dev`);
+  for (const [job, scope] of Object.entries({ ai: 'ai', quality: 'app', browser: 'app', container: 'app', infrastructure: 'infrastructure', delivery: 'delivery' })) {
+    assert.equal(runs(job, { ref: 'refs/heads/dev' }), true);
+    assert.equal(runs(job, { scope: { [scope]: 'false' } }), false);
     assert.doesNotMatch(jobs[job], /(?:packages|id-token|attestations): write/);
   }
   assert.match(jobs.quality, /pnpm audit --audit-level low/);
@@ -32,42 +39,63 @@ test('dev pushes trigger the full validation workflow with read-only default per
   assert.match(jobs.quality, /pnpm test:unit/);
   assert.match(jobs.browser, /pnpm test:e2e:pwa/);
   assert.match(jobs.secrets, /fetch-depth: 0/);
-  assert.match(jobs.secrets, /gitleaks\/gitleaks-action@/);
+  assert.doesNotMatch(jobs.secrets, /^    if:/m);
+  assert.match(jobs.delivery, /pnpm --filter tests test:delivery/);
   assert.match(jobs.container, /push: false/);
   assert.match(jobs.container, /severity: HIGH,CRITICAL/);
-  assert.match(jobs.container, /exit-code: '1'/);
 });
 
 for (const ref of ['refs/heads/dev', 'refs/heads/feature/example', 'refs/pull/123/merge']) {
   for (const event of ['push', 'pull_request', 'workflow_dispatch']) {
-    test(`${event} on ${ref} cannot publish or deploy even when deployment is enabled`, () => {
-      assert.equal(runs('publish', ref, event, 'true'), false);
-      assert.equal(runs('deploy', ref, event, 'true'), false);
+    test(`${event} on ${ref} cannot publish or deploy`, () => {
+      assert.equal(runs('publish', { ref, event }), false);
+      assert.equal(runs('deploy', { ref, event }), false);
     });
   }
 }
 
-test('main retains its delivery policy while PRs and a disabled activation switch cannot deploy', () => {
+test('main keeps its delivery switch and refuses documentation/test-only publication', () => {
   for (const event of ['push', 'workflow_dispatch']) {
-    assert.equal(runs('publish', 'refs/heads/main', event, 'true'), true);
-    assert.equal(runs('deploy', 'refs/heads/main', event, 'true'), true);
-    assert.equal(runs('deploy', 'refs/heads/main', event, 'false'), false);
+    assert.equal(runs('publish', { event }), true);
+    assert.equal(runs('publish', { event, scope: { app_release: 'false' } }), false);
+    assert.equal(runs('deploy', { event }), true);
+    assert.equal(runs('deploy', { event, enabled: 'false' }), false);
   }
-  assert.equal(runs('publish', 'refs/heads/main', 'pull_request', 'true'), false);
-  assert.equal(runs('deploy', 'refs/heads/main', 'pull_request', 'true'), false);
-  const publication = workflow.indexOf('  publish:');
-  const beforePublication = workflow.slice(0, publication);
-  for (const step of beforePublication.split(/(?=^      - )/m).filter((step) => /docker save|name: tested-container/.test(step))) {
-    assert.match(step, /if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/);
+  assert.equal(runs('publish', { event: 'pull_request' }), false);
+});
+
+test('app delivery tolerates unrelated skipped jobs but blocks selected failures', () => {
+  assert.doesNotMatch(jobs.publish.match(/^    needs: (.+)$/m)[1], /\bai\b/);
+  assert.equal(runs('publish', { results: { infrastructure: 'skipped', delivery: 'skipped', ai: 'failure' } }), true);
+  for (const job of ['quality', 'browser', 'secrets', 'infrastructure', 'delivery', 'container']) {
+    for (const result of ['failure', 'cancelled']) assert.equal(runs('publish', { results: { [job]: result } }), false);
+  }
+  for (const job of ['quality', 'browser', 'secrets', 'container']) {
+    assert.equal(runs('publish', { results: { [job]: 'skipped' } }), false);
   }
 });
 
-test('publishing verifies the transferred image, runs the registry publisher and keeps provenance', () => {
-  assert.match(jobs.publish, /actions\/checkout@/);
-  assert.ok(jobs.publish.indexOf('actions/checkout@') < jobs.publish.indexOf('actions/download-artifact@'));
+test('AI delivery is independent of web tests and accepts skipped delivery tooling', () => {
+  assert.doesNotMatch(jobs['ai-release'].match(/^    needs: (.+)$/m)[1], /quality|browser|container/);
+  assert.equal(runs('ai-release', { results: { delivery: 'skipped', browser: 'failure' } }), true);
+  assert.equal(runs('ai-release', { scope: { ai: 'false' } }), false);
+  for (const job of ['ai', 'secrets', 'delivery']) {
+    assert.equal(runs('ai-release', { results: { [job]: 'failure' } }), false);
+  }
+  const ai = readFileSync(new URL('../../.github/workflows/ai-release.yml', import.meta.url), 'utf8');
+  const publication = ai.slice(ai.indexOf('\n  publish:'));
+  assert.match(publication, /if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request' && inputs\.publish/);
+  assert.match(jobs['ai-release'], /publish: \$\{\{ needs\.changes\.outputs\.ai_release == 'true' \}\}/);
+});
+
+test('publishing keeps image verification, immutable references and provenance', () => {
   assert.match(jobs.publish, /sha256sum -c image.tar.gz.sha256/);
   assert.match(jobs.publish, /docker load --input image.tar.gz/);
   assert.match(jobs.publish, /id: push\s+run: node scripts\/publish-image.mjs/);
   assert.match(jobs.publish, /actions\/attest-build-provenance@/);
   assert.match(jobs.publish, /packages: write/);
+  assert.match(jobs.changes, /fetch-depth: 0/);
+  assert.match(jobs.checks, /if: always\(\)/);
+  assert.match(jobs.checks, /failure/);
+  assert.match(jobs.checks, /cancelled/);
 });

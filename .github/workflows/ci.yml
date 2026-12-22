@@ -18,8 +18,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' }}
 
 jobs:
+  changes:
+    name: Detect affected components
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      app: ${{ steps.scope.outputs.app }}
+      ai: ${{ steps.scope.outputs.ai }}
+      infrastructure: ${{ steps.scope.outputs.infrastructure }}
+      delivery: ${{ steps.scope.outputs.delivery }}
+      app_release: ${{ steps.scope.outputs.app_release }}
+      ai_release: ${{ steps.scope.outputs.ai_release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: node --test tests/deployment/ci-changes.test.mjs tests/deployment/ci-policy.test.mjs
+      - id: scope
+        run: node scripts/ci/detect-changes.mjs
+
   ai:
     name: Python agent checks
+    needs: changes
+    if: needs.changes.outputs.ai == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
@@ -45,18 +70,26 @@ jobs:
 
   ai-release:
     name: Package and deliver AI
-    needs: [ai, quality, browser, secrets, infrastructure]
+    needs: [changes, ai, secrets, delivery]
+    if: >-
+      !cancelled() && needs.changes.outputs.ai == 'true' &&
+      needs.ai.result == 'success' && needs.secrets.result == 'success' &&
+      (needs.delivery.result == 'success' || needs.delivery.result == 'skipped')
     permissions:
       contents: read
       packages: write
       attestations: write
       id-token: write
     uses: ./.github/workflows/ai-release.yml
+    with:
+      publish: ${{ needs.changes.outputs.ai_release == 'true' }}
     secrets:
       RENDER_AI_API_KEY: ${{ secrets.RENDER_AI_API_KEY }}
 
   quality:
     name: Build and unit tests
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -81,7 +114,6 @@ jobs:
       - run: pnpm notices
       - run: pnpm build
       - run: pnpm --filter tests exec tsc --noEmit
-      - run: pnpm --filter tests test:delivery
       - run: pnpm test:unit
       - run: pnpm test:deployment
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -96,6 +128,8 @@ jobs:
 
   browser:
     name: Browser and PWA tests
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -147,6 +181,8 @@ jobs:
 
   infrastructure:
     name: Infrastructure validation
+    needs: changes
+    if: needs.changes.outputs.infrastructure == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -166,9 +202,23 @@ jobs:
       - run: shellcheck -x infra/linux/*.sh infra/linux/lib/*.sh infra/nginx/check.sh scripts/*.sh tests/deployment/*.sh
       - run: bash infra/nginx/check.sh
 
+  delivery:
+    name: Delivery tooling tests
+    needs: changes
+    if: needs.changes.outputs.delivery == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - run: pnpm --filter tests test:delivery
+
   container:
     name: Container security and persistence
-    needs: quality
+    needs: [changes, quality]
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -227,12 +277,12 @@ jobs:
           path: image-sbom.cdx.json
           retention-days: 7
       - name: Save the tested image for publication
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.changes.outputs.app_release == 'true'
         run: |
           docker save syncwrite:ci | gzip > image.tar.gz
           sha256sum image.tar.gz > image.tar.gz.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.changes.outputs.app_release == 'true'
         with:
           name: tested-container
           path: |
@@ -244,8 +294,12 @@ jobs:
 
   publish:
     name: Publish verified image to GHCR
-    needs: [ai, quality, browser, secrets, infrastructure, container]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [changes, quality, browser, secrets, infrastructure, delivery, container]
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      needs.changes.outputs.app_release == 'true' && needs.quality.result == 'success' &&
+      needs.browser.result == 'success' && needs.secrets.result == 'success' && needs.container.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -318,3 +372,18 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - run: bash scripts/azure-deploy.sh
+
+  checks:
+    name: CI checks
+    needs: [changes, ai, ai-release, quality, browser, secrets, infrastructure, delivery, container, publish, deploy]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - name: Require every selected component to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ',') }}
+        run: |
+          if [[ ",$RESULTS," == *",failure,"* || ",$RESULTS," == *",cancelled,"* ]]; then
+            exit 1
+          fi
