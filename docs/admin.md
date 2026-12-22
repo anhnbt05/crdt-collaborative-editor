@@ -1,6 +1,6 @@
 # Account-based administration
 
-Both the main login form and `/admin` accept an email or username. Provisioned administrators use their username and password; after signing in from the main form, choose **Quản trị** in the header. Administrators do not receive personal workspaces. A normal account is denied administration even if it owns documents. An existing valid administrator session opens the dashboard directly and survives page reload. Sign-out revokes that session through the normal account flow.
+Both the main login form and `/admin` accept an email or username. Provisioned administrators use their username and password. Signing in as an administrator opens the administration dashboard directly. Administrators do not receive personal workspaces. A normal account is denied administration even if it owns documents. An existing valid administrator session opens the dashboard directly and survives page reload. Sign-out revokes that session through the normal account flow.
 
 ## Provision and recover an administrator
 
