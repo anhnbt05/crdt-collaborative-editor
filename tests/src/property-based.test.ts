@@ -59,7 +59,7 @@ function persistFailure(name: string, details: unknown): void {
   writeFileSync(path, `${JSON.stringify({ name, ...details as object }, null, 2)}\n`, 'utf8');
 }
 
-function runClientCountProperty(clientCount: number, numRuns: number, maxOperations: number, exactOperations = false): void {
+async function runClientCountProperty(clientCount: number, numRuns: number, maxOperations: number, exactOperations = false): Promise<void> {
   const origin = new Y.Doc();
   seedRichDocument(origin, [{ text: 'START' }]);
   const perClientOperations = exactOperations ? Math.floor(maxOperations / clientCount) : 1;
@@ -80,17 +80,21 @@ function runClientCountProperty(clientCount: number, numRuns: number, maxOperati
 
   const seed = process.env.CRDT_SEED ? Number(process.env.CRDT_SEED) : undefined;
   const path = process.env.CRDT_PATH;
-  const result = fc.check(property, { numRuns, seed, path });
-  if (result.failed) {
-    persistFailure(`rich-text-${clientCount}-clients`, {
-      seed: result.seed,
-      path: result.counterexamplePath,
-      counterexample: result.counterexample,
-      numRuns: result.numRuns,
-      reproduction: `CRDT_SEED=${result.seed} CRDT_PATH=${result.counterexamplePath} pnpm test:unit -- -t "${clientCount} clients"`,
-    });
-  }
-  expect(result.failed, result.error ?? undefined).toBe(false);
+  await fc.assert(property, {
+    numRuns, seed, path,
+    plugins: [() => ({
+      onAllRunsComplete(result) {
+        if (!result.failed) return;
+        persistFailure(`rich-text-${clientCount}-clients`, {
+          seed: result.seed,
+          path: result.counterexamplePath,
+          counterexample: result.counterexample,
+          numRuns: result.numRuns,
+          reproduction: `CRDT_SEED=${result.seed} CRDT_PATH=${result.counterexamplePath} pnpm test:unit -- -t "${clientCount} clients"`,
+        });
+      },
+    })],
+  });
 }
 
 describe('fast-check rich-text convergence across client counts', () => {
@@ -111,11 +115,11 @@ describe('fast-check dedicated large-scale runs', () => {
   const stressEnabled = process.env.CRDT_STRESS === '1';
 
   it.skipIf(!stressEnabled)('runs a reproducible 1,000-operation 5-client workload', () => {
-    runClientCountProperty(5, 1, 1000, true);
+    return runClientCountProperty(5, 1, 1000, true);
   });
 
   it.skipIf(!stressEnabled)('runs a reproducible 10,000-operation 5-client workload', () => {
-    runClientCountProperty(5, 1, 10000, true);
+    return runClientCountProperty(5, 1, 10000, true);
   });
 });
 

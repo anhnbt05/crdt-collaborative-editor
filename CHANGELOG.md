@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0] ? 2026-12-22
+
+- Account authentication, personal workspaces, document-scoped access and sharing.
+- Account/document administration, appearance settings and clearer responsive controls.
+- Image/table editing, Markdown backups and safer history/navigation behavior.
+- Separate Python AI preview with streaming, temporary conversations, model balancing/fallback and confirmation before clearing chat.
+- Verified AI images on GHCR and optional digest-pinned Render Free delivery.
+- Component-aware CI/CD: contributor documentation skips runtime builds/deploys; app and AI validate independently.
+- Integrate Dependabot workspace, Nodemailer type and fast-check 5 updates, including the asynchronous property-runner migration.
+
+Authenticated production chatbot integration and direct document approval UI remain outside this release. See [release notes](docs/releases/v0.2.0.md).
+
 ## [0.1.0] — 2026-12-09
 
 - Collaborative rich-text editing with local persistence, offline reconnection and personal undo.
@@ -17,3 +29,5 @@
 This initial release is an anonymous sample-data sandbox. Authentication/document permissions, end-to-end encryption and multi-instance persistence are outside this release. See [the release notes](docs/releases/v0.1.0.md) for limits and verification records.
 
 [0.1.0]: https://github.com/anhnbt05/crdt-collaborative-editor/releases/tag/v0.1.0
+
+[0.2.0]: https://github.com/anhnbt05/crdt-collaborative-editor/releases/tag/v0.2.0
