@@ -21,7 +21,7 @@
     "@types/ws": "^8.18.2",
     "drizzle-orm": "0.45.4",
     "fake-indexeddb": "^6.2.9",
-    "fast-check": "^3.15.0",
+    "fast-check": "^5.0.1",
     "nodemailer": "10.6.8",
     "tsx": "^4.23.16",
     "vitest": "4.1.12",
