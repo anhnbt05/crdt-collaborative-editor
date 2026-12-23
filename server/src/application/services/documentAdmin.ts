@@ -10,6 +10,7 @@ import type { CollaborationSessions } from '../ports/collaborationSessions';
 import { isStorageKey } from '../../domain/documentCatalog';
 import type { VersionHistoryService } from './versionHistory';
 import { DocumentAdminError } from '../../domain/documentAdminErrors';
+import type { MutationReceipt } from '../../domain/mutationReceipt';
 
 interface AdminDependencies {
   catalog: DocumentCatalogPort;
@@ -59,19 +60,27 @@ export class DocumentAdminService {
     const documents = (
       await Promise.all(
         entries.map(async (entry) => {
-          const live = entry.docId ? sessions.findByDocumentId(entry.docId) : undefined;
+          const { deletionReceipt: _receipt, ...metadata } = entry;
+          const live = entry.docId
+            ? sessions.findByDocumentId(entry.docId)
+            : undefined;
           return {
-            ...entry,
-            title: entry.deletedAt === null && live ? live.title || entry.title : entry.title,
+            ...metadata,
+            title:
+              entry.deletedAt === null && live
+                ? live.title || entry.title
+                : entry.title,
             owner: (await access?.ownerForKey(entry.storageKey)) ?? null,
-            connectedUsers: entry.deletedAt === null ? (live?.connectedUsers ?? 0) : 0,
+            connectedUsers:
+              entry.deletedAt === null ? (live?.connectedUsers ?? 0) : 0,
           };
         }),
       )
     )
       .filter(
         (entry) =>
-          (status === 'all' || (status === 'active') === (entry.deletedAt === null)) &&
+          (status === 'all' ||
+            (status === 'active') === (entry.deletedAt === null)) &&
           (!q ||
             [
               entry.title,
@@ -83,9 +92,12 @@ export class DocumentAdminService {
       )
       .sort(
         (a, b) =>
-          (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.storageKey.localeCompare(b.storageKey),
+          (b.updatedAt ?? 0) - (a.updatedAt ?? 0) ||
+          a.storageKey.localeCompare(b.storageKey),
       );
-    const deletedCount = entries.filter((entry) => entry.deletedAt !== null).length;
+    const deletedCount = entries.filter(
+      (entry) => entry.deletedAt !== null,
+    ).length;
     return {
       totalCreated: entries.length,
       activeCount: entries.length - deletedCount,
@@ -97,10 +109,19 @@ export class DocumentAdminService {
     };
   }
 
-  async delete(storageKey: string, confirmation: unknown): Promise<DeleteDocumentResult> {
-    if (!isStorageKey(storageKey)) throw new DocumentAdminError('invalid-storage-key');
-    const { catalog, sessions, versions, purge, releaseCapacity } = this.dependencies;
-    const entry = (await catalog.list()).find((entry) => entry.storageKey === storageKey);
+  async delete(
+    storageKey: string,
+    confirmation: unknown,
+    receipt?: MutationReceipt,
+    guard?: () => void,
+  ): Promise<DeleteDocumentResult> {
+    if (!isStorageKey(storageKey))
+      throw new DocumentAdminError('invalid-storage-key');
+    const { catalog, sessions, versions, purge, releaseCapacity } =
+      this.dependencies;
+    const entry = (await catalog.list()).find(
+      (entry) => entry.storageKey === storageKey,
+    );
     if (!entry) throw new DocumentAdminError('document-not-found');
     if (confirmation !== (entry.docId || entry.storageKey))
       throw new DocumentAdminError('delete-confirmation-required');
@@ -108,7 +129,7 @@ export class DocumentAdminService {
     const existing = this.deletions.get(storageKey);
     if (existing) return existing;
     const task = (async (): Promise<DeleteDocumentResult> => {
-      await catalog.markDeleted(storageKey);
+      await catalog.markDeleted(storageKey, receipt, guard);
       const live = sessions.findByStorageKey(storageKey);
       live?.disconnectForDeletion();
       try {
@@ -128,14 +149,17 @@ export class DocumentAdminService {
     try {
       return await task;
     } finally {
-      if (this.deletions.get(storageKey) === task) this.deletions.delete(storageKey);
+      if (this.deletions.get(storageKey) === task)
+        this.deletions.delete(storageKey);
     }
   }
 
   private async activeStorageKeys(): Promise<Set<string>> {
     const entries = await this.dependencies.catalog.list();
     return new Set(
-      entries.filter((entry) => entry.deletedAt === null).map((entry) => entry.storageKey),
+      entries
+        .filter((entry) => entry.deletedAt === null)
+        .map((entry) => entry.storageKey),
     );
   }
 
@@ -154,7 +178,14 @@ export class DocumentAdminService {
     )
       throw new DocumentAdminError('invalid-admin-query');
     if (!access) {
-      return { totalUsers: 0, activeSessionUsers: 0, totalMatches: 0, page, pageSize, users: [] };
+      return {
+        totalUsers: 0,
+        activeSessionUsers: 0,
+        totalMatches: 0,
+        page,
+        pageSize,
+        users: [],
+      };
     }
     const allUsers = await access.listUsers(await this.activeStorageKeys());
     const filtered = allUsers
@@ -173,7 +204,8 @@ export class DocumentAdminService {
       );
     return {
       totalUsers: allUsers.length,
-      activeSessionUsers: allUsers.filter((user) => user.activeSessions > 0).length,
+      activeSessionUsers: allUsers.filter((user) => user.activeSessions > 0)
+        .length,
       totalMatches: filtered.length,
       page,
       pageSize,
@@ -181,11 +213,18 @@ export class DocumentAdminService {
     };
   }
 
-  async deleteUser(userId: string, confirmation: unknown): Promise<DeleteUserResult> {
+  async deleteUser(
+    userId: string,
+    confirmation: unknown,
+  ): Promise<DeleteUserResult> {
     if (!isUserId(userId)) throw new DocumentAdminError('invalid-user-id');
     const { access } = this.dependencies;
     if (!access) throw new DocumentAdminError('user-not-found');
-    await access.adminDeleteUser(userId, confirmation, await this.activeStorageKeys());
+    await access.adminDeleteUser(
+      userId,
+      confirmation,
+      await this.activeStorageKeys(),
+    );
     return { deleted: true };
   }
 }

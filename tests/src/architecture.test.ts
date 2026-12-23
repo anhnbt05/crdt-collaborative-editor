@@ -67,8 +67,8 @@ it('views compose shared buttons and dialogs and delegate HTTP work', () => {
         const name = node.expression.getText(source);
         if (['fetch', 'window.fetch', 'globalThis.fetch', 'accessRequest', 'httpClient'].includes(name))
           failures.push(`${location}: HTTP request in a view`);
-        if (name === 'createPortal' && path !== resolve(ui, 'Dialog.tsx'))
-          failures.push(`${location}: modal portal outside Dialog`);
+        if (name === 'createPortal' && !['Dialog.tsx', 'MovablePortal.tsx'].some(file => path === resolve(ui, file)))
+          failures.push(`${location}: portal outside shared UI primitives`);
       }
       ts.forEachChild(node, visit);
     };

@@ -9,6 +9,7 @@ import { PostgresWorkspaceService } from '../infrastructure/persistence/postgres
 import { createServer, type CreateServerOptions } from './createServer';
 import type { MailSender } from '../application/ports/mail';
 import { DatabaseMaintenance } from '../infrastructure/database/maintenance';
+import { aiEndpoint } from '../infrastructure/ai/aiEndpoint';
 
 export async function createApplication(
   options: CreateServerOptions = {},
@@ -29,6 +30,7 @@ export async function createApplication(
     const maintenance = new DatabaseMaintenance(db);
     const runtime = createServer({
       ...options,
+      aiServiceUrl: aiEndpoint(env.AI_SERVICE_URL),
       access,
       adminAuthorizer: access,
       workspace,
@@ -38,6 +40,7 @@ export async function createApplication(
       },
       authRequest: managedAuthHttp(identity, db),
       authFeatures: {
+        ai: !!env.AI_SERVICE_URL,
         managedAuth: true,
         google: identity.google,
         email: identity.mailConfigured,

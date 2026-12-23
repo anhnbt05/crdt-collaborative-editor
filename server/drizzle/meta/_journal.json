@@ -29,6 +29,13 @@
       "when": 1797859284543,
       "tag": "0003_account_administrators",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798035681758,
+      "tag": "0004_ai_sharing_receipts",
+      "breakpoints": true
     }
   ]
 }

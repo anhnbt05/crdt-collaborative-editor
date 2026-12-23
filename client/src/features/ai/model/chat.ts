@@ -1,8 +1,11 @@
+import type { AiAction } from './actions';
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   image?: string;
+  actions?: AiAction[];
   state?: 'streaming' | 'complete' | 'stopped' | 'failed';
 }
 
@@ -22,8 +25,20 @@ export interface AiSession {
 }
 
 export type StreamEvent =
-  | { event: 'start'; data: { conversation_id: string; context_limited?: boolean } }
+  | {
+      event: 'start';
+      data: { conversation_id: string; context_limited?: boolean };
+    }
   | { event: 'delta'; data: { text: string } }
   | { event: 'tool'; data: { name: string } }
-  | { event: 'done'; data: { text: string; status: string; message_code: string | null; context_limited?: boolean } }
+  | {
+      event: 'done';
+      data: {
+        text: string;
+        status: string;
+        message_code: string | null;
+        context_limited?: boolean;
+        pending_actions?: unknown;
+      };
+    }
   | { event: 'error'; data: { error: string } };

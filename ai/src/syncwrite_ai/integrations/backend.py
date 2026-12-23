@@ -6,11 +6,32 @@ from urllib.parse import quote
 import httpx
 from pydantic import ValidationError
 
-from ..core.documents import Document, DocumentList, Session
+from ..core.documents import Document, DocumentList, Session, SharingSnapshot
 from ..core.errors import ServiceError
 
 
 class BackendClient:
+    async def get_sharing(self, document_id: str) -> SharingSnapshot:
+        try:
+            result = SharingSnapshot.model_validate(
+                await self.request("GET", self.document_path(document_id) + "/sharing")
+            )
+            if result.id != document_id:
+                raise ServiceError("backend_document_id_mismatch", 502)
+            return result
+        except ValidationError as error:
+            raise ServiceError("invalid_backend_document", 502) from error
+
+    async def share_document(
+        self, document_id: str, payload: dict, *, revision: str, action_id: str
+    ) -> dict:
+        return await self.request(
+            "PATCH",
+            self.document_path(document_id) + "/sharing",
+            json=payload,
+            headers={"Idempotency-Key": action_id, "If-Match": f'"{revision}"'},
+        )
+
     def __init__(self, client: httpx.AsyncClient, bearer_token: str):
         self.client = client
         self._headers = {"Authorization": f"Bearer {bearer_token}"}
@@ -20,13 +41,14 @@ class BackendClient:
         try:
             # No redirects: a backend redirect must not leak a user's credential elsewhere.
             async with self.client.stream(method, path, headers=headers, **kwargs) as response:
-                if response.status_code in {401, 403, 404, 409, 429}:
+                if response.status_code in {401, 403, 404, 409, 410, 429}:
                     raise ServiceError(
                         {
                             401: "authentication_required",
                             403: "document_access_denied",
                             404: "document_not_found",
                             409: "document_changed",
+                            410: "document_not_found",
                             429: "backend_rate_limited",
                         }[response.status_code],
                         response.status_code,
