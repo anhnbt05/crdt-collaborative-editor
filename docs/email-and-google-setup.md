@@ -19,6 +19,8 @@ Some managed school/work accounts, security-key-only configurations and Advanced
 
 Without a configured sender, the application rejects verification requests and notified invitations instead of pretending to send them. Silent invitations can still be created by an authenticated owner. Account verification requires email delivery independently of the invitation notification setting.
 
+Registration and unsigned verification-resend responses deliberately do not reveal whether an email already belongs to an account. A successful response acknowledges the request; it does not prove that a new message was queued or delivered. Verified accounts do not receive another verification email. An account created with Google may already be verified and have no email/password credential: sign in with Google rather than registering the same address again. The UI must describe this conditional delivery without claiming that an email was sent.
+
 ## Google OAuth client
 
 1. Create or select a project in [Google Cloud Console](https://console.cloud.google.com/).

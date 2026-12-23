@@ -22,10 +22,10 @@ export function AccountPanel({ onSignedIn }: { onSignedIn?: () => void }) {
   return (
     <section className="access-card account-card">
       <h2>{title}</h2>
-      {mode === 'verify-sent' && (
+      {mode === 'verification-requested' && (
         <p className="account-description">
-          Email xác nhận đã được gửi đến {form.identifier}. Nhấn nút “Xác nhận email” trong thư để
-          tiếp tục.
+          Đã tiếp nhận yêu cầu cho {form.identifier}. Nếu tài khoản cần xác nhận, bạn sẽ nhận được
+          email hướng dẫn. Nếu đã xác nhận trước đó, hãy về đăng nhập.
         </p>
       )}
       {form.notice && (
@@ -44,9 +44,10 @@ export function AccountPanel({ onSignedIn }: { onSignedIn?: () => void }) {
           )}
         </div>
       )}
-      {mode === 'verify-sent' ? (
+      {mode === 'verification-requested' ? (
         <div className="verification-next">
           <p>Bạn chưa nhận được thư? Kiểm tra spam hoặc yêu cầu gửi lại.</p>
+          <p>Nếu trước đây bạn dùng Google, hãy về đăng nhập và chọn “Tiếp tục với Google”.</p>
           <Button disabled={busy} onClick={() => void form.resend()}>
             Gửi lại email xác nhận
           </Button>
