@@ -57,7 +57,8 @@ test('verified onboarding, personal workspace, appearance, invitations and owner
     await page.getByLabel('Tên hiển thị', { exact: true }).fill('Người viết thử');
     await page.getByLabel('Mật khẩu', { exact: true }).fill('Browser-password-123');
     await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
-    await expect(page.getByText(/Email xác nhận đã được gửi đến/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Kiểm tra email', exact: true })).toBeVisible();
+    await expect(page.locator('.account-description')).toContainText(email);
     await expect(async () => {
       await runtime.mail.flush();
       expect(mailbox.some((m) => m.to === email)).toBe(true);

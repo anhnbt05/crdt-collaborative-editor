@@ -9,6 +9,9 @@ import { importLegacyAccess } from '../../server/src/infrastructure/database/imp
 import { verifyStoredPassword } from '../../server/src/infrastructure/security/passwordCompatibility';
 import { createManagedAuth } from '../../server/src/infrastructure/security/managedAuth';
 import { EmailOutbox } from '../../server/src/infrastructure/mail/outbox';
+import { AuthenticationEmails } from '../../server/src/application/services/authenticationEmails';
+import { PostgresAuthEmailAccounts } from '../../server/src/infrastructure/security/authEmailAccounts';
+import { signInGuideEmail, verificationEmail } from '../../server/src/infrastructure/mail/messages';
 import { documentStorageKey } from '../../server/src/infrastructure/persistence/documentStorageKey';
 
 it.skipIf(!process.env.TEST_DATABASE_URL)(
@@ -87,7 +90,15 @@ it.skipIf(!process.env.TEST_DATABASE_URL)(
       await pool.query('update syncwrite.users set email_verified = true where id = $1', [
         registered.account.id,
       ]);
-      const identity = createManagedAuth(db, new EmailOutbox(db, { async send() {} }), {
+      const mail = new AuthenticationEmails(
+        new EmailOutbox(db, { async send() {} }),
+        new PostgresAuthEmailAccounts(db),
+        {
+          verification: verificationEmail,
+          signInGuide: signInGuideEmail,
+        },
+      );
+      const identity = createManagedAuth(db, mail, {
         BETTER_AUTH_URL: 'http://127.0.0.1:5173',
         BETTER_AUTH_SECRET: `synthetic-migration-${randomUUID()}-${randomUUID()}`,
       });
