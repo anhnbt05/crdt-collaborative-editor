@@ -178,6 +178,32 @@ test('expired proposal cannot be approved', async ({ page }) => {
   expect(f.writes).toEqual([]);
 });
 
+test('navigation during approval preserves the panel and its eventual result', async ({
+  page,
+}) => {
+  const f = await assistant(page);
+  await page.getByRole('button', { name: 'Chấp nhận', exact: true }).click();
+  try {
+    await expect.poll(() => f.writes.length).toBe(1);
+    await page.evaluate(() => {
+      history.pushState(null, '', '/');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(
+      page.getByRole('heading', { name: 'Tài liệu của tôi', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('dialog', { name: 'Trợ lý soạn thảo' }),
+    ).toBeVisible();
+    await expect(page.locator('.ai-action-status')).toContainText('Đang xử lý');
+  } finally {
+    f.release();
+  }
+  await expect(page.locator('.ai-action-status')).toContainText('Đã áp dụng.');
+  expect(f.messages).toHaveLength(1);
+  expect(f.writes).toHaveLength(1);
+});
+
 for (const theme of ['light', 'dracula']) {
   test(`sharing approval fits a narrow viewport in ${theme}`, async ({
     page,
