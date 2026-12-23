@@ -19,6 +19,12 @@ Some managed school/work accounts, security-key-only configurations and Advanced
 
 Without a configured sender, the application rejects verification requests and notified invitations instead of pretending to send them. Silent invitations can still be created by an authenticated owner. Account verification requires email delivery independently of the invitation notification setting.
 
+Registration and unsigned verification-resend responses deliberately do not reveal whether an email already belongs to an account. A successful response acknowledges the request; it does not prove that a new message was queued or delivered. Verified accounts do not receive another verification email. An account created with Google may already be verified and have no email/password credential: sign in with Google rather than registering the same address again. The UI must describe this conditional delivery without claiming that an email was sent.
+
+Duplicate registration now queues a sign-in guide for verified accounts, describing their existing Google/password sign-in methods and linking to the configured application origin. Pending accounts receive a verification email instead. Registration never adds a password, changes a profile or signs the caller into an existing account. The resend-verification endpoint retains Better Auth's generic response and sends verification only for pending accounts.
+
+Verification emails and sign-in guides share a durable recipient quota: one queued message per 10 minutes and at most five in a rolling 24 hours. SQL serializes quota checks and insertion for each normalized recipient. The existing outbox retains the counters after delivery/restarts, retries delivery normally and still clears sent bodies. Invitation rows do not consume this quota. No extra service or schema migration is needed. Each public signup/resend endpoint also accepts at most 10 requests per minute per IP through Better Auth. Production relies on Nginx overwriting `X-Forwarded-For` and the backend being reachable only through that trusted proxy, as in the supplied deployment configuration.
+
 ## Google OAuth client
 
 1. Create or select a project in [Google Cloud Console](https://console.cloud.google.com/).

@@ -8,6 +8,7 @@ import { connectDatabase } from '../../server/src/infrastructure/database/connec
 import type { MailMessage } from '../../server/src/application/ports/mail';
 import type { WorkspaceOverview } from '../../shared/workspace';
 import { documentStorageKey } from '../../server/src/infrastructure/persistence/documentStorageKey';
+import { EmailOutbox } from '../../server/src/infrastructure/mail/outbox';
 
 // CI uses a dedicated Postgres service. Local runs explicitly opt in with a test database URL.
 describe.skipIf(!process.env.TEST_DATABASE_URL)(
@@ -570,6 +571,230 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         await pool.end();
       }
     });
+    it('sends a Google sign-in guide on duplicate registration without adding a password or changing the account', async () => {
+      const email = `google-guide-${randomUUID()}@syncwrite.invalid`;
+      emails.push(email);
+      const login = await googleLogin({ email, subject: randomUUID(), verified: true });
+      const original = await runtime.access.account(runtime.access.token(login.cookie));
+      const response = await request('/api/auth/sign-up/email', '', {
+        email,
+        name: 'Replacement name',
+        password,
+      });
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.token).toBeNull();
+      expect(body.user.emailVerified).toBe(false);
+      await vi.waitFor(async () => {
+        await runtime.mail.flush();
+        expect(mailbox.filter((message) => message.to === email)).toHaveLength(1);
+      });
+      const guide = mailbox.find((message) => message.to === email)!;
+      expect(guide.text).toContain('chọn “Tiếp tục với Google”');
+      expect(guide.html).not.toContain('#verify=');
+      expect(guide.html.match(/href="([^"]+)"/)?.[1]).toBe(origin);
+      const credentials = await runtime.db.$client.query(
+        'select provider_id, password is not null as has_password from syncwrite.accounts where user_id=$1',
+        [original!.id],
+      );
+      expect(credentials.rows).toEqual([{ provider_id: 'google', has_password: false }]);
+      runtime.access.invalidate();
+      expect(await runtime.access.account(runtime.access.token(login.cookie))).toEqual(original);
+      const passwordLogin = await runtime.access.identity.auth.api.signInEmail({
+        body: { email, password },
+        asResponse: true,
+      });
+      expect(passwordLogin.status).toBe(401);
+    });
+
+    it('keeps the original password and profile when a verified password account registers again', async () => {
+      const owner = await signup('Original password owner');
+      await runtime.db.$client.query(
+        "update syncwrite.email_outbox set created_at=now()-interval '11 minutes' where recipient=$1",
+        [owner.email],
+      );
+      const replacement = 'Different-password-456';
+      const response = await request('/api/auth/sign-up/email', '', {
+        email: owner.email,
+        name: 'Different name',
+        password: replacement,
+      });
+      expect(response.status).toBe(200);
+      await vi.waitFor(async () => {
+        await runtime.mail.flush();
+        expect(mailbox.filter((message) => message.to === owner.email)).toHaveLength(2);
+      });
+      const guide = mailbox.filter((message) => message.to === owner.email).at(-1)!;
+      expect(guide.text).toContain('email và mật khẩu hiện tại');
+      expect(guide.text).not.toContain('Tiếp tục với Google');
+      expect((await runtime.access.account(runtime.access.token(owner.cookie)))!.name).toBe(
+        'Original password owner',
+      );
+      const good = await runtime.access.identity.auth.api.signInEmail({
+        body: { email: owner.email, password },
+        asResponse: true,
+      });
+      const bad = await runtime.access.identity.auth.api.signInEmail({
+        body: { email: owner.email, password: replacement },
+        asResponse: true,
+      });
+      expect(good.status).toBe(200);
+      expect(bad.status).toBe(401);
+    });
+
+    it('resends verification for a pending registration and applies the same cooldown to resend requests', async () => {
+      const email = `pending-guide-${randomUUID()}@syncwrite.invalid`;
+      emails.push(email);
+      const signUp = (chosenPassword: string) =>
+        runtime.access.identity.auth.api.signUpEmail({
+          body: { email, name: 'Pending owner', password: chosenPassword },
+          asResponse: true,
+        });
+      expect((await signUp(password)).status).toBe(200);
+      await runtime.mail.flush();
+      await runtime.db.$client.query(
+        "update syncwrite.email_outbox set created_at=now()-interval '11 minutes' where recipient=$1",
+        [email],
+      );
+      expect((await signUp('Unaccepted-new-password-456')).status).toBe(200);
+      await vi.waitFor(async () => {
+        await runtime.mail.flush();
+        expect(mailbox.filter((message) => message.to === email)).toHaveLength(2);
+      });
+      const confirmation = mailbox.filter((message) => message.to === email).at(-1)!;
+      expect(confirmation.subject).toContain('Xác nhận email');
+      expect(confirmation.text).not.toContain('Bạn đã có tài khoản');
+      const resent = await runtime.access.identity.auth.api.sendVerificationEmail({
+        body: { email },
+        asResponse: true,
+      });
+      expect(resent.status).toBe(200);
+      await runtime.mail.flush();
+      expect(mailbox.filter((message) => message.to === email)).toHaveLength(2);
+      const link = new URL(confirmation.html.match(/href="([^"]+)"/)![1].replaceAll('&amp;', '&'));
+      const token = new URLSearchParams(link.hash.slice(1)).get('verify')!;
+      expect(
+        (await request(`/api/auth/verify-email?token=${encodeURIComponent(token)}`)).status,
+      ).toBe(200);
+      expect(
+        (
+          await runtime.access.identity.auth.api.signInEmail({
+            body: { email, password },
+            asResponse: true,
+          })
+        ).status,
+      ).toBe(200);
+    });
+
+    it('enforces durable authentication email quotas across concurrent requests, delivery and new queue instances', async () => {
+      const email = `quota-${randomUUID()}@syncwrite.invalid`;
+      emails.push(email);
+      const limits = { cooldownSeconds: 600, maxPerDay: 5 };
+      const message = {
+        to: email,
+        subject: 'Synthetic authentication guide',
+        html: '<p>Guide</p>',
+        text: 'Guide',
+      };
+      const queue = new EmailOutbox(runtime.db, runtime.mail.sender);
+      const count = async () =>
+        Number(
+          (
+            await runtime.db.$client.query(
+              'select count(*) as count from syncwrite.email_outbox where recipient=$1',
+              [email],
+            )
+          ).rows[0].count,
+        );
+      await Promise.all(
+        Array.from({ length: 8 }, (_, index) =>
+          queue.enqueueAuthentication(
+            {
+              ...message,
+              to: index % 2 ? email.toUpperCase() : email,
+            },
+            limits,
+          ),
+        ),
+      );
+      expect(await count()).toBe(1);
+      await runtime.mail.flush();
+      expect(mailbox.filter((message) => message.to === email)).toHaveLength(1);
+      for (let index = 1; index < 5; index++) {
+        await runtime.db.$client.query(
+          "update syncwrite.email_outbox set created_at=now()-interval '11 minutes' where recipient=$1",
+          [email],
+        );
+        await queue.enqueueAuthentication(message, limits);
+      }
+      expect(await count()).toBe(5);
+      await runtime.db.$client.query(
+        "update syncwrite.email_outbox set created_at=now()-interval '11 minutes' where recipient=$1",
+        [email],
+      );
+      const restarted = new EmailOutbox(runtime.db, runtime.mail.sender);
+      await restarted.enqueueAuthentication(message, limits);
+      expect(await count()).toBe(5);
+      await runtime.db.$client.query(
+        "update syncwrite.email_outbox set created_at=now()-interval '25 hours' where recipient=$1",
+        [email],
+      );
+      await restarted.enqueueAuthentication(message, limits);
+      expect(await count()).toBe(6);
+      await runtime.mail.flush();
+    });
+
+    it('does not let received document invitations consume the new account verification quota', async () => {
+      const owner = await signup('Invitation sender');
+      const document = await runtime.access.create(runtime.access.token(owner.cookie));
+      const email = `invited-new-${randomUUID()}@syncwrite.invalid`;
+      emails.push(email);
+      for (let index = 0; index < 5; index++) {
+        await runtime.db.$client.query(
+          `insert into syncwrite.email_outbox
+          (id,document_id,recipient,subject,content,status) values ($1,$2,$3,'Synthetic invitation','{"html":"","text":""}','sent')`,
+          [randomUUID(), document, email],
+        );
+      }
+      const response = await runtime.access.identity.auth.api.signUpEmail({
+        body: { email, name: 'Invited recipient', password },
+        asResponse: true,
+      });
+      expect(response.status).toBe(200);
+      await vi.waitFor(async () => {
+        await runtime.mail.flush();
+        expect(
+          mailbox.some(
+            (message) => message.to === email && message.subject.includes('Xác nhận email'),
+          ),
+        ).toBe(true);
+      });
+    });
+
+    it('limits both public mail-producing endpoints per client IP without exposing account state', async () => {
+      const email = `ip-guide-${randomUUID()}@syncwrite.invalid`;
+      emails.push(email);
+      await googleLogin({ email, subject: randomUUID(), verified: true });
+      for (const endpoint of ['sign-up/email', 'send-verification-email']) {
+        const send = (ip: string) =>
+          fetch(`${runtime.server.httpURL}/api/auth/${endpoint}`, {
+            method: 'POST',
+            headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Forwarded-For': ip },
+            body: JSON.stringify(
+              endpoint === 'sign-up/email'
+                ? { email, name: 'Synthetic registration', password }
+                : { email },
+            ),
+          });
+        for (let index = 0; index < 10; index++)
+          expect((await send('198.51.100.17')).status).toBe(200);
+        expect((await send('198.51.100.17')).status).toBe(429);
+        expect((await send('198.51.100.18')).status).toBe(200);
+      }
+      await runtime.mail.flush();
+      expect(mailbox.filter((message) => message.to === email)).toHaveLength(1);
+    }, 30_000);
+
     it('commits approved sharing and its receipt together, serializes replays and rejects stale approval', async () => {
       const owner = await signup('AI sharing owner');
       const session = runtime.access.token(owner.cookie);

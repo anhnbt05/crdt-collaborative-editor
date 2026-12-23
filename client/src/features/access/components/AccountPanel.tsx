@@ -4,9 +4,16 @@ import FormField from '../../../shared/ui/FormField';
 import PasswordField from '../../../shared/ui/PasswordField';
 import googleLogo from '../assets/google-g.png';
 import { useAccountForm } from '../hooks/useAccountForm';
-import { registrationPasswordHint } from '../model/accountValidation';
+import { registrationPasswordHint, type AccountMode } from '../model/accountValidation';
 import { credentialPolicy } from '../../../../../shared/credentials';
 import '../account.css';
+
+const titles: Record<AccountMode, string> = {
+  login: 'Chào mừng trở lại',
+  register: 'Tạo không gian của bạn',
+  verify: 'Xác nhận email',
+  'verification-requested': 'Kiểm tra email',
+};
 
 export function AccountPanel({ onSignedIn }: { onSignedIn?: () => void }) {
   const form = useAccountForm(onSignedIn);
@@ -14,18 +21,13 @@ export function AccountPanel({ onSignedIn }: { onSignedIn?: () => void }) {
   const registering = mode === 'register';
   const verifying = mode === 'verify';
   const requiresNewPassword = registering && session.features?.managedAuth;
-  const title = registering
-    ? 'Tạo không gian của bạn'
-    : mode === 'login'
-      ? 'Chào mừng trở lại'
-      : 'Xác nhận email';
   return (
     <section className="access-card account-card">
-      <h2>{title}</h2>
-      {mode === 'verify-sent' && (
+      <h2>{titles[mode]}</h2>
+      {mode === 'verification-requested' && (
         <p className="account-description">
-          Email xác nhận đã được gửi đến {form.identifier}. Nhấn nút “Xác nhận email” trong thư để
-          tiếp tục.
+          Đã tiếp nhận yêu cầu cho {form.identifier}. Hãy kiểm tra email để xem hướng dẫn xác nhận
+          hoặc đăng nhập tài khoản. Nếu đã có tài khoản, bạn cũng có thể về đăng nhập ngay.
         </p>
       )}
       {form.notice && (
@@ -44,9 +46,10 @@ export function AccountPanel({ onSignedIn }: { onSignedIn?: () => void }) {
           )}
         </div>
       )}
-      {mode === 'verify-sent' ? (
+      {mode === 'verification-requested' ? (
         <div className="verification-next">
           <p>Bạn chưa nhận được thư? Kiểm tra spam hoặc yêu cầu gửi lại.</p>
+          <p>Nếu trước đây bạn dùng Google, hãy về đăng nhập và chọn “Tiếp tục với Google”.</p>
           <Button disabled={busy} onClick={() => void form.resend()}>
             Gửi lại email xác nhận
           </Button>

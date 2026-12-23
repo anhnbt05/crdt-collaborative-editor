@@ -2,6 +2,9 @@ import { assertDatabaseReady } from '../infrastructure/database/readiness';
 import { connectDatabase } from '../infrastructure/database/connection';
 import { configuredMailSender } from '../infrastructure/mail/sender';
 import { EmailOutbox } from '../infrastructure/mail/outbox';
+import { AuthenticationEmails } from '../application/services/authenticationEmails';
+import { PostgresAuthEmailAccounts } from '../infrastructure/security/authEmailAccounts';
+import { signInGuideEmail, verificationEmail } from '../infrastructure/mail/messages';
 import { createManagedAuth } from '../infrastructure/security/managedAuth';
 import { managedAuthHttp } from '../infrastructure/security/authHttpAdapter';
 import { PostgresAccessService } from '../infrastructure/security/postgresAccess';
@@ -24,7 +27,11 @@ export async function createApplication(
   try {
     await assertDatabaseReady(db);
     const mail = new EmailOutbox(db, sender ?? configuredMailSender(env));
-    const identity = createManagedAuth(db, mail, env);
+    const authEmails = new AuthenticationEmails(mail, new PostgresAuthEmailAccounts(db), {
+      verification: verificationEmail,
+      signInGuide: signInGuideEmail,
+    });
+    const identity = createManagedAuth(db, authEmails, env);
     const access = new PostgresAccessService(db, identity, () => mail.wake());
     const workspace = new PostgresWorkspaceService(db, access);
     const maintenance = new DatabaseMaintenance(db);

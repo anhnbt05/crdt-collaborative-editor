@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { actionEmail } from '../../server/src/infrastructure/mail/templates';
+import { signInGuideEmail } from '../../server/src/infrastructure/mail/messages';
 
 it('renders invitation details as escaped HTML with a readable plain-text message', () => {
   const mail = actionEmail(
@@ -33,3 +34,31 @@ it('retains the verification action as the first link and explains the default e
   expect(mail.text).toContain(url);
   expect(mail.text).toContain('Nếu bạn không yêu cầu');
 });
+
+it.each([
+  {
+    methods: { google: true, password: false },
+    expected: 'chọn “Tiếp tục với Google”',
+    absent: 'mật khẩu hiện tại',
+  },
+  {
+    methods: { google: false, password: true },
+    expected: 'email và mật khẩu hiện tại',
+    absent: 'Tiếp tục với Google',
+  },
+  {
+    methods: { google: true, password: true },
+    expected: 'Google” hoặc đăng nhập bằng mật khẩu hiện tại',
+    absent: '#verify=',
+  },
+])(
+  'guides an existing account to its established sign-in methods: $methods',
+  ({ methods, expected, absent }) => {
+    const mail = signInGuideEmail('owner@example.invalid', 'https://syncwrite.invalid', methods);
+    expect(mail.text).toContain(expected);
+    expect(mail.text).not.toContain(absent);
+    expect(mail.text).toContain('không thay đổi mật khẩu');
+    expect(mail.html.match(/href="([^"]+)"/)?.[1]).toBe('https://syncwrite.invalid');
+    expect(mail.html).not.toContain('#verify=');
+  },
+);

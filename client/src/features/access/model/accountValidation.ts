@@ -1,6 +1,6 @@
 import { credentialPolicy, isUsername } from '../../../../../shared/credentials';
 
-export type AccountMode = 'login' | 'register' | 'verify-sent' | 'verify';
+export type AccountMode = 'login' | 'register' | 'verification-requested' | 'verify';
 export type AccountField = 'identifier' | 'name' | 'password';
 
 export const registrationPasswordHint = `${credentialPolicy.password.minLength}–${credentialPolicy.password.maxLength} ký tự. Không bắt buộc chữ hoa hay ký tự đặc biệt.`;

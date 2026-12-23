@@ -137,7 +137,8 @@ test('registration validates email, display name and new-password length before 
   for (const input of [email, name, password])
     await expect(input).not.toHaveAttribute('aria-invalid', 'true');
   await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
-  await expect(page.getByText(/Email xác nhận đã được gửi đến/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kiểm tra email', exact: true })).toBeVisible();
+  await expect(page.locator('.account-description')).toContainText('writer@example.com');
   expect(attempts).toEqual([
     { email: 'writer@example.com', name: 'Người viết', password: 'Test1234' },
   ]);

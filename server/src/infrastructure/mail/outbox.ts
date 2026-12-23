@@ -3,9 +3,19 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Database } from '../database/connection';
 import { emailOutbox } from '../database/schema';
 import type { MailMessage, MailSender } from '../../application/ports/mail';
+import type { AuthEmailLimits, AuthEmailQueue } from '../../application/ports/authEmails';
+
+function delivery(message: MailMessage) {
+  return {
+    id: randomUUID(),
+    recipient: message.to,
+    subject: message.subject,
+    content: { html: message.html, text: message.text },
+  };
+}
 
 /** Durable deliveries: a lease recovers work after a crash. SMTP delivery is at least once. */
-export class EmailOutbox {
+export class EmailOutbox implements AuthEmailQueue {
   private active: Promise<void> | undefined;
   private timer?: ReturnType<typeof setTimeout>;
   private stopping = false;
@@ -16,15 +26,37 @@ export class EmailOutbox {
     private readonly db: Database,
     readonly sender: MailSender | undefined,
   ) {}
+  get configured() {
+    return !!this.sender;
+  }
+
   async enqueue(message: MailMessage) {
     if (!this.sender) throw new Error('email-not-configured');
-    await this.db.insert(emailOutbox).values({
-      id: randomUUID(),
-      recipient: message.to,
-      subject: message.subject,
-      content: { html: message.html, text: message.text },
-    });
+    await this.db.insert(emailOutbox).values(delivery(message));
     this.wake();
+  }
+
+  async enqueueAuthentication(message: MailMessage, limits: AuthEmailLimits) {
+    if (!this.sender) throw new Error('email-not-configured');
+    const recipient = message.to.trim().toLowerCase();
+    const queued = await this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`auth-email:${recipient}`}, 0))`,
+      );
+      // Invitation rows have a document ID and do not consume the authentication quota.
+      const result = await tx.execute(sql`select count(*)::int as count,
+        coalesce(bool_or(created_at > now() - ${limits.cooldownSeconds} * interval '1 second'), false) as cooling_down
+        from syncwrite.email_outbox where lower(recipient) = ${recipient} and document_id is null
+        and created_at > now() - interval '24 hours'`);
+      if (
+        Number(result.rows[0]?.count) >= limits.maxPerDay ||
+        result.rows[0]?.cooling_down === true
+      )
+        return false;
+      await tx.insert(emailOutbox).values(delivery({ ...message, to: recipient }));
+      return true;
+    });
+    if (queued) this.wake();
   }
   start() {
     if (!this.sender || this.running) return;

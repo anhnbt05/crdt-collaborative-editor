@@ -80,7 +80,7 @@ export function useAccountForm(onSignedIn?: () => void) {
       });
       setPassword('');
       if (mode === 'register' && session.features?.managedAuth) {
-        setMode('verify-sent');
+        setMode('verification-requested');
         return;
       }
       await refresh();
@@ -122,7 +122,7 @@ export function useAccountForm(onSignedIn?: () => void) {
     resend: () =>
       run(async () => {
         await resendVerification(identifier);
-        setNotice('Đã yêu cầu gửi lại email. Hãy kiểm tra cả thư mục spam.');
+        setNotice('Đã tiếp nhận yêu cầu gửi lại. Thư chỉ được gửi nếu tài khoản cần xác nhận.');
       }),
     login: () => {
       clearAuthAction();

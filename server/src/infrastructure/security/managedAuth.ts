@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { betterAuth } from 'better-auth';
-import { APIError } from 'better-auth/api';
+import { APIError, createEmailVerificationToken } from 'better-auth/api';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import type { Database } from '../database/connection';
 import * as schema from '../database/schema';
-import { verificationEmail } from '../mail/messages';
-import type { EmailOutbox } from '../mail/outbox';
+import type { AuthenticationEmailService } from '../../application/ports/authEmails';
 import { hashPassword } from 'better-auth/crypto';
 import { username, type UsernamePluginWithoutDisplayUsername } from 'better-auth/plugins/username';
 import { credentialPolicy } from '../../../../shared/credentials';
@@ -18,9 +17,11 @@ const usernameProvider: UsernamePluginWithoutDisplayUsername = username({
 });
 import { verifyStoredPassword } from './passwordCompatibility';
 
+const verificationTtlSeconds = 3600;
+
 export function createManagedAuth(
   db: Database,
-  mail: EmailOutbox,
+  mail: AuthenticationEmailService,
   env: NodeJS.ProcessEnv = process.env,
 ) {
   const baseURL = env.BETTER_AUTH_URL || 'http://127.0.0.1:5173';
@@ -109,6 +110,7 @@ export function createManagedAuth(
       },
     },
     advanced: {
+      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
       database: { generateId: () => randomUUID() },
       defaultCookieAttributes: {
         httpOnly: true,
@@ -126,12 +128,29 @@ export function createManagedAuth(
         hash: async (password: string): Promise<string> => hashPassword(password),
         verify: verifyStoredPassword,
       },
+      async onExistingUserSignUp({ user }) {
+        if (user.email.endsWith('@accounts.syncwrite.invalid')) return;
+        if (user.emailVerified) {
+          await mail.signInGuide(user.id, user.email, baseURL);
+          return;
+        }
+        const token = await createEmailVerificationToken(
+          env.BETTER_AUTH_SECRET!,
+          user.email,
+          undefined,
+          verificationTtlSeconds,
+          { userId: user.id },
+        );
+        const url = new URL(baseURL);
+        url.hash = new URLSearchParams({ verify: token }).toString();
+        await mail.verification(user.email, url.toString());
+      },
     },
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: false,
       autoSignInAfterVerification: false,
-      expiresIn: 3600,
+      expiresIn: verificationTtlSeconds,
       async sendVerificationEmail({ user, token }) {
         if (user.email.endsWith('@accounts.syncwrite.invalid'))
           throw new APIError('BAD_REQUEST', {
@@ -140,7 +159,7 @@ export function createManagedAuth(
           });
         const url = new URL(baseURL);
         url.hash = new URLSearchParams({ verify: token }).toString();
-        await mail.enqueue(verificationEmail(user.email, url.toString()));
+        await mail.verification(user.email, url.toString());
       },
     },
     account: {
@@ -163,8 +182,15 @@ export function createManagedAuth(
           },
         }
       : {},
-    rateLimit: { enabled: true, storage: 'memory' },
+    rateLimit: {
+      enabled: true,
+      storage: 'memory',
+      customRules: {
+        '/sign-up/email': { window: 60, max: 10 },
+        '/send-verification-email': { window: 60, max: 10 },
+      },
+    },
   });
-  return { auth, google, baseURL, mailConfigured: !!mail.sender };
+  return { auth, google, baseURL, mailConfigured: mail.configured };
 }
 export type ManagedAuth = ReturnType<typeof createManagedAuth>;
