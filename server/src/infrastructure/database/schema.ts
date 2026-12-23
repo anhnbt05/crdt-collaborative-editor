@@ -20,8 +20,12 @@ const literalList = (values: readonly string[]) =>
 
 export const appSchema = pgSchema('syncwrite');
 const dates = () => ({
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
 });
 export const user = appSchema.table(
   'users',
@@ -57,7 +61,10 @@ export const session = appSchema.table(
     userAgent: text('user_agent'),
     ...dates(),
   },
-  (t) => [index('sessions_user').on(t.userId), index('sessions_expiry').on(t.expiresAt)],
+  (t) => [
+    index('sessions_user').on(t.userId),
+    index('sessions_expiry').on(t.expiresAt),
+  ],
 );
 export const account = appSchema.table(
   'accounts',
@@ -71,8 +78,12 @@ export const account = appSchema.table(
     accessToken: text('access_token'),
     refreshToken: text('refresh_token'),
     idToken: text('id_token'),
-    accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
-    refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
+    accessTokenExpiresAt: timestamp('access_token_expires_at', {
+      withTimezone: true,
+    }),
+    refreshTokenExpiresAt: timestamp('refresh_token_expires_at', {
+      withTimezone: true,
+    }),
     scope: text('scope'),
     password: text('password'),
     ...dates(),
@@ -114,7 +125,10 @@ export const workspaces = appSchema.table(
   (t) => [
     uniqueIndex('workspaces_id_owner').on(t.id, t.ownerId),
     check('workspaces_theme', sql`${t.theme} in (${literalList(THEME_IDS)})`),
-    check('workspaces_background', sql`${t.background} in (${literalList(BACKGROUNDS)})`),
+    check(
+      'workspaces_background',
+      sql`${t.background} in (${literalList(BACKGROUNDS)})`,
+    ),
     check('workspaces_revision', sql`${t.revision} >= 0`),
   ],
 );
@@ -168,7 +182,10 @@ export const documentMembers = appSchema.table(
   (t) => [
     primaryKey({ columns: [t.documentId, t.userId] }),
     index('document_members_user_document').on(t.userId, t.documentId),
-    check('document_members_role', sql`${t.role} in ('editor','commenter','viewer')`),
+    check(
+      'document_members_role',
+      sql`${t.role} in ('editor','commenter','viewer')`,
+    ),
   ],
 );
 export const invitations = appSchema.table(
@@ -182,12 +199,17 @@ export const invitations = appSchema.table(
     role: text('role').notNull(),
     tokenHash: text('token_hash').notNull().unique(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     uniqueIndex('invitations_document_email').on(t.documentId, t.email),
     index('invitations_recipient').on(t.email, t.expiresAt),
-    check('invitations_role', sql`${t.role} in ('editor','commenter','viewer')`),
+    check(
+      'invitations_role',
+      sql`${t.role} in ('editor','commenter','viewer')`,
+    ),
   ],
 );
 export const comments = appSchema.table(
@@ -198,9 +220,13 @@ export const comments = appSchema.table(
       .notNull()
       .references(() => documents.id, { onDelete: 'cascade' }),
     author: text('author').notNull(),
-    authorUserId: text('author_user_id').references(() => user.id, { onDelete: 'set null' }),
+    authorUserId: text('author_user_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
     text: text('text').notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
   },
   (t) => [
     index('comments_document_created').on(t.documentId, t.createdAt, t.id),
@@ -218,22 +244,30 @@ export const notifications = appSchema.table(
       .references(() => documents.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
     read: boolean('read').notNull().default(false),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
   },
   (t) => [index('notifications_recipient_created').on(t.email, t.createdAt)],
 );
 export const emailOutbox = appSchema.table(
   'email_outbox',
   {
-    documentId: text('document_id').references(() => documents.id, { onDelete: 'cascade' }),
+    documentId: text('document_id').references(() => documents.id, {
+      onDelete: 'cascade',
+    }),
     id: text('id').primaryKey(),
     recipient: text('recipient').notNull(),
     subject: text('subject').notNull(),
     content: jsonb('content').$type<{ html: string; text: string }>().notNull(),
     attempts: integer('attempts').notNull().default(0),
     status: text('status').notNull().default('pending'),
-    availableAt: timestamp('available_at', { withTimezone: true }).defaultNow().notNull(),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    availableAt: timestamp('available_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
   },
   (t) => [
     index('email_outbox_pending')
@@ -245,6 +279,28 @@ export const emailOutbox = appSchema.table(
       'email_outbox_status',
       sql`${t.status} in ('pending', 'sending', 'sent', 'failed', 'cancelled')`,
     ),
-    check('email_outbox_attempts', sql`${t.attempts} >= 0 and ${t.attempts} <= 5`),
+    check(
+      'email_outbox_attempts',
+      sql`${t.attempts} >= 0 and ${t.attempts} <= 5`,
+    ),
+  ],
+);
+
+export const aiSharingReceipts = appSchema.table(
+  'ai_sharing_receipts',
+  {
+    actorId: text('actor_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    actionId: text('action_id').notNull(),
+    documentId: text('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    fingerprint: text('fingerprint').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.actorId, table.actionId] }),
+    index('ai_sharing_receipts_expiry').on(table.expiresAt),
   ],
 );

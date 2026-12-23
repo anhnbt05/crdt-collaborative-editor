@@ -23,6 +23,11 @@ import type { DocumentAvailability } from '../../application/ports/documentCatal
 import type { DocumentAdminService } from '../../application/services/documentAdmin';
 import type { AdminAccess } from './adminAccess';
 import { createAdminHttpHandler } from './adminHttp';
+import type { AiDelegationBroker } from '../../application/ports/ai';
+import { createAiGatewayHttp } from './aiGatewayHttp';
+import { createAiBackendHttp } from './aiBackendHttp';
+import type { AiDocumentsApplication } from '../../application/ports/aiDocuments';
+import type { AiSharing } from '../../application/services/aiSharing';
 
 const identityMutations = new Set([
   '/api/auth/sign-in/email',
@@ -36,6 +41,10 @@ const identityMutations = new Set([
 ]);
 
 interface HttpDependencies {
+  aiServiceUrl?: string;
+  aiDelegations?: AiDelegationBroker;
+  aiDocuments?: AiDocumentsApplication;
+  aiSharing?: AiSharing;
   onApiActivity?: () => void;
   access?: AccessService;
   accessChanged: () => void | Promise<void>;
@@ -45,7 +54,11 @@ interface HttpDependencies {
   authRequest?: (data: onRequestPayload, url: URL) => Promise<void>;
   authFeatures?: AuthFeatures;
   documentCreated?: (name: string, title?: string) => Promise<void>;
-  renameDocument?: (name: string, title: string, token: string) => Promise<void>;
+  renameDocument?: (
+    name: string,
+    title: string,
+    token: string,
+  ) => Promise<void>;
   versions: VersionHistoryService<Y.Doc>;
   security: RequestSecurity;
   metrics: ServerMetrics;
@@ -53,11 +66,18 @@ interface HttpDependencies {
   catalog: DocumentAvailability;
   admin: DocumentAdminService;
   adminAccess: AdminAccess;
-  validateContract: (contract: CollaborationContract | null, name: string) => void;
+  validateContract: (
+    contract: CollaborationContract | null,
+    name: string,
+  ) => void;
 }
 
 /** All HTTP routes share validation and safe error handling before touching document services. */
 export function createHttpHandler({
+  aiServiceUrl,
+  aiDelegations,
+  aiDocuments,
+  aiSharing,
   onApiActivity,
   versions,
   security,
@@ -77,6 +97,16 @@ export function createHttpHandler({
   documentCreated,
   renameDocument,
 }: HttpDependencies) {
+  const handleAiGateway = createAiGatewayHttp(
+    aiServiceUrl,
+    access,
+    aiDelegations,
+  );
+  const handleAiBackend = createAiBackendHttp(
+    aiDelegations,
+    aiDocuments,
+    aiSharing,
+  );
   const handleHistory = createHistoryHttpHandler({
     versions,
     catalog,
@@ -118,8 +148,11 @@ export function createHttpHandler({
     try {
       security.checkRequest(request);
       const url = new URL(request.url ?? '/', 'http://localhost');
-      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/readiness') onApiActivity?.();
+      if (url.pathname.startsWith('/api/') && url.pathname !== '/api/readiness')
+        onApiActivity?.();
       await catalog.ready();
+      await handleAiGateway(data, url);
+      await handleAiBackend(data, url);
 
       if (url.pathname === '/healthz' && request.method === 'GET')
         replyJson(response, { status: 'ok' });
@@ -141,7 +174,8 @@ export function createHttpHandler({
       await handleHistory(data, url);
 
       const queryDoc = url.searchParams.get('doc');
-      if (url.pathname === '/api/images' && queryDoc) catalog.requireActive(queryDoc);
+      if (url.pathname === '/api/images' && queryDoc)
+        catalog.requireActive(queryDoc);
       if (url.pathname.startsWith('/api/images/'))
         catalog.requireStorageActive(url.pathname.split('/')[3]);
 
@@ -149,13 +183,15 @@ export function createHttpHandler({
 
       if (url.pathname === '/api/metrics') {
         requireHttpMethod(request, response, 'GET');
-        if (security.publicDemo) replyJson(response, { error: 'not-found' }, 404);
+        if (security.publicDemo)
+          replyJson(response, { error: 'not-found' }, 404);
         replyJson(response, metrics);
       }
       replyJson(response, { error: 'not-found' }, 404);
     } catch (error) {
       if (error === undefined) throw undefined;
-      if (error instanceof DocumentDeletedError) replyJson(response, { error: error.reason }, 410);
+      if (error instanceof DocumentDeletedError)
+        replyJson(response, { error: error.reason }, 410);
       if (error instanceof ImageStorageError)
         replyJson(
           response,
@@ -166,7 +202,10 @@ export function createHttpHandler({
               ? 415
               : 413,
         );
-      if (error instanceof CompatibilityError || error instanceof RestoreGenerationError)
+      if (
+        error instanceof CompatibilityError ||
+        error instanceof RestoreGenerationError
+      )
         replyJson(response, { error: error.reason }, 409);
       if (error instanceof RequestError) {
         if (error.status === 429) response.setHeader('Retry-After', '60');
@@ -178,7 +217,10 @@ export function createHttpHandler({
         }
         replyJson(response, { error: error.reason }, error.status);
       }
-      console.error('[HTTP] Request failed', error instanceof Error ? error.name : 'UnknownError');
+      console.error(
+        '[HTTP] Request failed',
+        error instanceof Error ? error.name : 'UnknownError',
+      );
       replyJson(response, { error: 'service-unavailable' }, 503);
     }
   };

@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { openAiSession, streamMessage } from '../api/chatApi';
-import { replaceConversation, restoreConversation } from '../infrastructure/conversationSession';
+import {
+  replaceConversation,
+  restoreConversation,
+} from '../infrastructure/conversationSession';
 import type { AiSession, ChatMessage } from '../model/chat';
-import { aiErrorMessage } from '../model/messages';
+import { aiErrorMessage, aiReplyText } from '../model/messages';
+import { readAiActions } from '../model/actions';
 
-export function useAssistant() {
+export function useAssistant(owner?: string, documentId?: string) {
   const [session, setSession] = useState<AiSession | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -43,20 +47,28 @@ export function useAssistant() {
     if (!abort) return;
     try {
       const currentSession = await openAiSession(abort.signal);
-      const current = await restoreConversation(abort.signal);
+      const current = await restoreConversation(abort.signal, owner);
       if (operation.current !== abort) return;
       conversation.current = current.id;
       setContextLimited(current.context_limited ?? false);
       setSession(currentSession);
-      setMessages(current.messages.map((message, index) => ({
-        ...message, id: `history-${index}`, state: 'complete',
-      })));
+      setMessages(
+        current.messages.map((message, index) => ({
+          ...message,
+          content:
+            message.role === 'assistant'
+              ? aiReplyText(message.content)
+              : message.content,
+          id: `history-${index}`,
+          state: 'complete',
+        })),
+      );
     } catch (cause) {
       reportError(cause, abort);
     } finally {
       finish(abort);
     }
-  }, [begin, finish, reportError]);
+  }, [begin, finish, reportError, owner]);
 
   useEffect(() => {
     void initialize();
@@ -67,40 +79,67 @@ export function useAssistant() {
     };
   }, [initialize]);
 
-  const send = useCallback(async (content: string, image?: string) => {
-    const id = conversation.current;
-    if (!id || !content.trim()) return;
-    const abort = begin('streaming');
-    if (!abort) return;
-    const assistantId = crypto.randomUUID();
-    setMessages(previous => [...previous,
-      { id: crypto.randomUUID(), role: 'user', content, image },
-      { id: assistantId, role: 'assistant', content: '', state: 'streaming' }]);
-    const update = (change: Partial<ChatMessage>) => {
-      if (operation.current !== abort) return;
-      setMessages(previous => previous.map(message =>
-        message.id === assistantId ? { ...message, ...change } : message));
-    };
-    let answer = '';
-    try {
-      await streamMessage(id, content, abort.signal, event => {
+  const send = useCallback(
+    async (content: string, image?: string) => {
+      const id = conversation.current;
+      if (!id || !content.trim()) return;
+      const abort = begin('streaming');
+      if (!abort) return;
+      const assistantId = crypto.randomUUID();
+      setMessages((previous) => [
+        ...previous,
+        { id: crypto.randomUUID(), role: 'user', content, image },
+        { id: assistantId, role: 'assistant', content: '', state: 'streaming' },
+      ]);
+      const update = (change: Partial<ChatMessage>) => {
         if (operation.current !== abort) return;
-        if (event.event === 'start' || event.event === 'done') {
-          setContextLimited(previous => previous || !!event.data.context_limited);
-        }
-        if (event.event === 'delta') {
-          answer += event.data.text;
-          update({ content: answer });
-        }
-        if (event.event === 'done') update({ content: event.data.text, state: 'complete' });
-      }, image);
-    } catch (cause) {
-      update({ state: abort.signal.aborted ? 'stopped' : 'failed' });
-      reportError(cause, abort);
-    } finally {
-      finish(abort);
-    }
-  }, [begin, finish, reportError]);
+        setMessages((previous) =>
+          previous.map((message) =>
+            message.id === assistantId ? { ...message, ...change } : message,
+          ),
+        );
+      };
+      let answer = '';
+      try {
+        await streamMessage(
+          id,
+          content,
+          abort.signal,
+          (event) => {
+            if (operation.current !== abort) return;
+            if (event.event === 'start' || event.event === 'done') {
+              setContextLimited(
+                (previous) => previous || !!event.data.context_limited,
+              );
+            }
+            if (event.event === 'delta') {
+              answer += event.data.text;
+              update({ content: answer });
+            }
+            if (event.event === 'done') {
+              const actions = readAiActions(event.data.pending_actions);
+              const text =
+                event.data.text ||
+                (event.data.message_code ? `[${event.data.message_code}]` : '');
+              update({
+                content: aiReplyText(text, actions.length > 0),
+                state: 'complete',
+                actions,
+              });
+            }
+          },
+          image,
+          session?.document_tools ? documentId : undefined,
+        );
+      } catch (cause) {
+        update({ state: abort.signal.aborted ? 'stopped' : 'failed' });
+        reportError(cause, abort);
+      } finally {
+        finish(abort);
+      }
+    },
+    [begin, finish, reportError, documentId, session?.document_tools],
+  );
 
   const clear = useCallback(async () => {
     const id = conversation.current;
@@ -108,7 +147,7 @@ export function useAssistant() {
     const abort = begin('loading');
     if (!abort) return;
     try {
-      const current = await replaceConversation(id, abort.signal);
+      const current = await replaceConversation(id, abort.signal, owner);
       if (operation.current !== abort) return;
       conversation.current = current.id;
       setMessages([]);
@@ -124,11 +163,18 @@ export function useAssistant() {
     } finally {
       finish(abort);
     }
-  }, [begin, finish, reportError]);
+  }, [begin, finish, reportError, owner]);
 
   return {
     conversationId: conversation.current,
-    session, messages, busy, loading, error, send, clear, retry: initialize,
+    session,
+    messages,
+    busy,
+    loading,
+    error,
+    send,
+    clear,
+    retry: initialize,
     showContextNotice: contextLimited && !contextAcknowledged,
     continueConversation: () => setContextAcknowledged(true),
     stop: () => operation.current?.abort(),

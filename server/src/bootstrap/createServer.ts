@@ -1,11 +1,16 @@
 import { FileAccessService } from '../infrastructure/security/fileAccess';
+import { AiDelegations } from '../infrastructure/security/aiDelegations';
+import { AiDocuments } from '../application/services/aiDocuments';
+import { AiSharing } from '../application/services/aiSharing';
+import { LiveAiDocuments } from '../infrastructure/ai/liveDocuments';
+import { FileAiCreationKeys } from '../infrastructure/ai/creationKeys';
 import type { AccessService } from '../application/ports/access';
 import type { WorkspaceService } from '../application/ports/workspace';
 import { documentTitle } from '../infrastructure/collaboration/documentTitle';
 import type { onRequestPayload } from '@hocuspocus/server';
 import { canEdit, type AuthFeatures } from '../../../shared/access';
-import { randomUUID } from 'node:crypto';
-import { Doc } from 'yjs';
+import { createHash, randomUUID } from 'node:crypto';
+import { Doc, encodeStateAsUpdate } from 'yjs';
 import { DemoDocumentCapacity } from '../infrastructure/collaboration/demoDocumentCapacity';
 import type { ServerMetrics } from '../application/ports/serverMetrics';
 import { yjsHistoryDocuments } from '../infrastructure/collaboration/yjsHistoryDocuments';
@@ -81,6 +86,7 @@ export interface ServerRuntime {
 }
 
 export interface CreateServerOptions {
+  aiServiceUrl?: string;
   onApiActivity?: () => void;
   access?: AccessService;
   workspace?: WorkspaceService;
@@ -104,12 +110,16 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
   const metrics = createMetrics();
   const security = new RequestSecurity(options.security);
   const adminAccess = new AdminAccess(options.adminAuthorizer);
-  const dataDirectory = resolve(options.dataDirectory ?? process.env.CRDT_DATA_DIR ?? 'data');
+  const dataDirectory = resolve(
+    options.dataDirectory ?? process.env.CRDT_DATA_DIR ?? 'data',
+  );
   const catalog = new DocumentCatalog(dataDirectory);
   const access: AccessService | undefined =
     options.authentication === false
       ? undefined
       : (options.access ?? new FileAccessService(dataDirectory));
+  const aiDelegations =
+    options.aiServiceUrl && access ? new AiDelegations(access) : undefined;
   let accessRevision = 0;
   const authorizeConnection = async (name: string, token: string) => {
     try {
@@ -119,12 +129,20 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     }
   };
   const capacity = security.publicDemo
-    ? new DemoDocumentCapacity(dataDirectory, security.maxDocuments, catalog.deletedKeys())
+    ? new DemoDocumentCapacity(
+        dataDirectory,
+        security.maxDocuments,
+        catalog.deletedKeys(),
+      )
     : undefined;
-  const persistence = options.persistence ?? new FileDocumentPersistence(dataDirectory);
+  const persistence =
+    options.persistence ?? new FileDocumentPersistence(dataDirectory);
   const contracts = new DocumentContracts(dataDirectory);
   const images = new FileImageStore(join(dataDirectory, 'images'));
-  const validateContract = (contract: CollaborationContract | null, name: string) => {
+  const validateContract = (
+    contract: CollaborationContract | null,
+    name: string,
+  ) => {
     catalog.requireActive(name);
     requireContract(contract, CURRENT_CONTRACT);
     requireContract(contract, contracts.get(name));
@@ -143,8 +161,10 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         ?.getConnections()
         .forEach((connection) => {
           connection.readOnly =
-            phase !== 'finish' || !!(access && !canEdit(connection.context.accessRole ?? 'viewer'));
-          if (phase === 'commit') connection.close(new RestoreGenerationError('document-restored'));
+            phase !== 'finish' ||
+            !!(access && !canEdit(connection.context.accessRole ?? 'viewer'));
+          if (phase === 'commit')
+            connection.close(new RestoreGenerationError('document-restored'));
         });
     },
   );
@@ -202,7 +222,8 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     const userId = access
       ? (await access.account(accessToken))?.id
       : data.requestParameters.get('userId');
-    if (startingAccessRevision !== accessRevision) throw { code: 4403, reason: 'access-changed' };
+    if (startingAccessRevision !== accessRevision)
+      throw { code: 4403, reason: 'access-changed' };
     return {
       userId: userId && userId.length <= 100 ? userId : undefined,
       contract,
@@ -211,6 +232,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       accessRole: role,
     };
   };
+  let aiContent: LiveAiDocuments | undefined;
   const server = new Hocuspocus({
     port: options.port ?? 1234,
     address: options.address ?? '127.0.0.1',
@@ -222,10 +244,15 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
 
     async onUpgrade({ request, socket, instance }) {
       try {
-        security.checkUpgrade(request, instance.server?.webSocketServer.clients.size ?? 0);
+        security.checkUpgrade(
+          request,
+          instance.server?.webSocketServer.clients.size ?? 0,
+        );
       } catch (error) {
         const status = error instanceof RequestError ? error.status : 503;
-        socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+        socket.end(
+          `HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+        );
         throw undefined;
       }
     },
@@ -234,14 +261,24 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     // Secure sessions must pass the authentication hook before Hocuspocus loads a room.
     async onConnect(data: onConnectPayload) {
       if (access) {
-        await authorizeConnection(data.documentName, access.token(data.request.headers.cookie));
+        await authorizeConnection(
+          data.documentName,
+          access.token(data.request.headers.cookie),
+        );
         return;
       }
       return validateConnection(data);
     },
     ...(access ? { onAuthenticate: validateConnection } : {}),
 
-    async beforeHandleMessage({ context, documentName, socketId, update, connection }) {
+    async beforeHandleMessage({
+      context,
+      documentName,
+      socketId,
+      update,
+      connection,
+    }) {
+      await aiContent?.ready(documentName);
       const startingAccessRevision = accessRevision;
       security.checkMessage(socketId, update);
       if (access) {
@@ -254,16 +291,22 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       validateContract(context.contract, documentName);
       versions.requireGeneration(documentName, context.restoreGeneration);
       const role = await authorizeConnection(documentName, context.accessToken);
+      const actor = await access?.account(context.accessToken);
+      await aiContent?.ready(documentName);
+      validateContract(context.contract, documentName);
+      versions.requireGeneration(documentName, context.restoreGeneration);
       if (
         access &&
         (role !== context.accessRole ||
-          (await access.account(context.accessToken))?.id !== context.userId ||
+          actor?.id !== context.userId ||
           startingAccessRevision !== accessRevision)
       ) {
         connection.readOnly = true;
         throw { code: 4403, reason: 'access-changed' };
       }
-      if (role) connection.readOnly = !canEdit(role) || versions.isRestoring(documentName);
+      if (role)
+        connection.readOnly =
+          !canEdit(role) || versions.isRestoring(documentName);
     },
 
     async connected({ connectionInstance: connection, documentName, context }) {
@@ -279,11 +322,15 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
             const startingAccessRevision = accessRevision;
             if (versions.isRestoring(documentName)) return;
             try {
-              const role = await authorizeConnection(documentName, context.accessToken);
+              const role = await authorizeConnection(
+                documentName,
+                context.accessToken,
+              );
               if (
                 access &&
                 (role !== context.accessRole ||
-                  (await access.account(context.accessToken))?.id !== context.userId ||
+                  (await access.account(context.accessToken))?.id !==
+                    context.userId ||
                   startingAccessRevision !== accessRevision)
               ) {
                 connection.readOnly = true;
@@ -291,12 +338,18 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
                 return;
               }
               validateContract(context.contract, documentName);
-              versions.requireGeneration(documentName, context.restoreGeneration);
+              versions.requireGeneration(
+                documentName,
+                context.restoreGeneration,
+              );
             } catch (error) {
               connection.readOnly = true;
               if (
                 access &&
-                !(await access.roleForKey(documentStorageKey(documentName), context.accessToken))
+                !(await access.roleForKey(
+                  documentStorageKey(documentName),
+                  context.accessToken,
+                ))
               ) {
                 connection.close({ code: 4403, reason: 'access-denied' });
                 return;
@@ -328,7 +381,8 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
 
     async onListen({ instance }) {
       if (instance.server) {
-        instance.server.webSocketServer.options.maxPayload = security.maxPayloadBytes;
+        instance.server.webSocketServer.options.maxPayload =
+          security.maxPayloadBytes;
         instance.server.webSocketServer.options.perMessageDeflate = false;
         instance.server.httpServer.requestTimeout = 30_000;
         instance.server.httpServer.headersTimeout = 15_000;
@@ -346,7 +400,10 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
             metrics.totalBytesIn += byteLength(message);
           });
           const send = socket.send.bind(socket);
-          socket.send = ((message: Parameters<typeof socket.send>[0], ...args: any[]) => {
+          socket.send = ((
+            message: Parameters<typeof socket.send>[0],
+            ...args: any[]
+          ) => {
             metrics.messagesOut += 1;
             metrics.totalMessages += 1;
             metrics.totalBytesOut += byteLength(message);
@@ -409,7 +466,62 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       await capacity?.releaseStorageKey(key);
     },
   });
+  if (options.aiServiceUrl && persistence instanceof FileDocumentPersistence)
+    aiContent = new LiveAiDocuments({
+      server,
+      versions,
+      persistence,
+      catalog,
+      admin,
+      workspace: options.workspace,
+      validate: (id) => validateContract(CURRENT_CONTRACT, id),
+    });
+  const accessChanged = async () => {
+    accessRevision++;
+    access?.invalidate?.();
+    for (const [name, document] of server.documents) {
+      for (const connection of document.getConnections()) {
+        try {
+          const role = await access?.roleForKey(
+            documentStorageKey(name),
+            connection.context.accessToken,
+          );
+          if (
+            !role ||
+            role !== connection.context.accessRole ||
+            (await access?.account(connection.context.accessToken))?.id !==
+              connection.context.userId
+          ) {
+            connection.readOnly = true;
+            connection.close({ code: 4403, reason: 'access-changed' });
+          }
+        } catch {
+          connection.readOnly = true;
+          connection.close({ code: 4403, reason: 'access-denied' });
+        }
+      }
+    }
+  };
+  const fingerprint = (parts: unknown[]) =>
+    createHash('sha256').update(JSON.stringify(parts)).digest('hex');
   const handleRequest = createHttpHandler({
+    aiServiceUrl: options.aiServiceUrl,
+    aiDelegations,
+    aiDocuments:
+      aiContent && access && options.workspace
+        ? new AiDocuments(
+            access,
+            options.workspace,
+            aiContent,
+            new FileAiCreationKeys(dataDirectory),
+            () => accessRevision,
+            fingerprint,
+          )
+        : undefined,
+    aiSharing:
+      aiContent && access?.sharing
+        ? new AiSharing(access, accessChanged, fingerprint)
+        : undefined,
     onApiActivity: options.onApiActivity,
     versions,
     security,
@@ -421,7 +533,9 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     adminAccess,
     access,
     workspace: options.workspace,
-    backgrounds: new FileImageStore(join(dataDirectory, 'workspace-backgrounds')),
+    backgrounds: new FileImageStore(
+      join(dataDirectory, 'workspace-backgrounds'),
+    ),
     keyOf: documentStorageKey,
     authRequest: options.authRequest,
     authFeatures: options.authFeatures,
@@ -429,7 +543,9 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       const document = new Doc();
       try {
         if (title) document.getMap('documentSettings').set('title', title);
-        await catalog.register(name, document, 0);
+        const state = encodeStateAsUpdate(document);
+        await persistence.store(name, state, 0);
+        await catalog.register(name, document, state.byteLength);
       } finally {
         document.destroy();
       }
@@ -445,7 +561,8 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         if (startingAccessRevision !== accessRevision)
           throw new RequestError(409, 'access-changed');
         validateContract(CURRENT_CONTRACT, name);
-        if (versions.isRestoring(name)) throw new RequestError(409, 'document-restoring');
+        if (versions.isRestoring(name))
+          throw new RequestError(409, 'document-restoring');
         direct.document!.getMap('documentSettings').set('title', title);
         try {
           await options.workspace?.syncDocument(name, title);
@@ -456,32 +573,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         await direct.disconnect();
       }
     },
-    accessChanged: async () => {
-      accessRevision++;
-      access?.invalidate?.();
-      for (const [name, document] of server.documents) {
-        for (const connection of document.getConnections()) {
-          try {
-            const role = await access?.roleForKey(
-              documentStorageKey(name),
-              connection.context.accessToken,
-            );
-            if (
-              !role ||
-              role !== connection.context.accessRole ||
-              (await access?.account(connection.context.accessToken))?.id !==
-                connection.context.userId
-            ) {
-              connection.readOnly = true;
-              connection.close({ code: 4403, reason: 'access-changed' });
-            }
-          } catch {
-            connection.readOnly = true;
-            connection.close({ code: 4403, reason: 'access-denied' });
-          }
-        }
-      }
-    },
+    accessChanged,
   });
   return { server, metrics, contracts, catalog };
 }

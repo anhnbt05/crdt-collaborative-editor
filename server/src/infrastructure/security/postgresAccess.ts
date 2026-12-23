@@ -24,15 +24,22 @@ import {
   invitations,
   session,
   user,
+  aiSharingReceipts,
 } from '../database/schema';
 import type { ManagedAuth } from './managedAuth';
 import { invitationEmail } from '../mail/messages';
-import { requireAccount, requireWorkspaceAccount } from '../../application/services/requireAccount';
+import {
+  requireAccount,
+  requireWorkspaceAccount,
+} from '../../application/services/requireAccount';
 import { ensurePersonalWorkspace } from '../persistence/personalWorkspace';
 import { commentPage } from '../persistence/commentPages';
 import type { CommentQuery } from '../../../../shared/workspace';
+import type { SharingApproval } from '../../domain/aiSharing';
+import { sharingSnapshot } from './sharingSnapshot';
 
-const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+const digest = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
 const denied = () => new RequestError(403, 'access-denied');
 const accountOf = (value: {
   id: string;
@@ -59,8 +66,14 @@ const displayName = (value: unknown) => {
 
 /** SQL-backed document permissions; account identity is delegated to Better Auth. */
 export class PostgresAccessService implements AccessService {
-  private readonly accounts = new Map<string, { value: Account | null; expires: number }>();
-  private readonly roles = new Map<string, { value: Role | null; expires: number }>();
+  private readonly accounts = new Map<
+    string,
+    { value: Account | null; expires: number }
+  >();
+  private readonly roles = new Map<
+    string,
+    { value: Role | null; expires: number }
+  >();
   private revision = 0;
   constructor(
     readonly db: Database,
@@ -78,9 +91,13 @@ export class PostgresAccessService implements AccessService {
   async requireAdministrator(cookie: string): Promise<Account> {
     if (!cookie) throw new RequestError(401, 'login-required');
     // Privileged requests deliberately bypass the document/account authorization caches.
-    const result = await this.identity.auth.api.getSession({ headers: new Headers({ cookie }) });
-    if (!result?.user.emailVerified) throw new RequestError(401, 'login-required');
-    if (result.user.systemRole !== 'admin') throw new RequestError(403, 'admin-forbidden');
+    const result = await this.identity.auth.api.getSession({
+      headers: new Headers({ cookie }),
+    });
+    if (!result?.user.emailVerified)
+      throw new RequestError(401, 'login-required');
+    if (result.user.systemRole !== 'admin')
+      throw new RequestError(403, 'admin-forbidden');
     return accountOf(result.user);
   }
   async account(cookie: string): Promise<Account | null> {
@@ -97,7 +114,10 @@ export class PostgresAccessService implements AccessService {
     if (this.accounts.size >= 4096) this.accounts.clear();
     this.accounts.set(key, {
       value,
-      expires: Math.min(Date.now() + 1000, result?.session.expiresAt.getTime() ?? Infinity),
+      expires: Math.min(
+        Date.now() + 1000,
+        result?.session.expiresAt.getTime() ?? Infinity,
+      ),
     });
     return value;
   }
@@ -116,7 +136,10 @@ export class PostgresAccessService implements AccessService {
     const headers = new Headers({ cookie });
     const name = displayName(body.name);
     if (body.newPassword !== undefined) {
-      if (typeof body.password !== 'string' || typeof body.newPassword !== 'string')
+      if (
+        typeof body.password !== 'string' ||
+        typeof body.newPassword !== 'string'
+      )
         throw new RequestError(400, 'invalid-password');
       try {
         await this.identity.auth.api.changePassword({
@@ -135,17 +158,30 @@ export class PostgresAccessService implements AccessService {
     this.invalidate();
     return requireAccount(this, cookie);
   }
-  async create(cookie: string, title = 'Tài liệu chưa đặt tên') {
+  async create(
+    cookie: string,
+    title = 'Tài liệu chưa đặt tên',
+    reservedId?: string,
+  ) {
     const owner = await requireWorkspaceAccount(this, cookie);
     const workspace = await ensurePersonalWorkspace(this.db, owner);
-    const id = randomUUID();
-    await this.db.insert(documents).values({
-      id,
-      storageKey: documentStorageKey(id),
-      workspaceId: workspace.id,
-      ownerId: owner.id,
-      title: displayName(title),
-    });
+    const id = reservedId ?? randomUUID();
+    await this.db
+      .insert(documents)
+      .values({
+        id,
+        storageKey: documentStorageKey(id),
+        workspaceId: workspace.id,
+        ownerId: owner.id,
+        title: displayName(title),
+      })
+      .onConflictDoNothing();
+    const [created] = await this.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, id));
+    if (!created || created.ownerId !== owner.id || created.deletedAt)
+      throw denied();
     return id;
   }
   async roleForKey(key: string, cookie: string): Promise<Role | null> {
@@ -154,7 +190,10 @@ export class PostgresAccessService implements AccessService {
     if (cached && cached.expires > Date.now()) return cached.value;
     const revision = this.revision;
     const actor = await this.account(cookie);
-    const [doc] = await this.db.select().from(documents).where(eq(documents.storageKey, key));
+    const [doc] = await this.db
+      .select()
+      .from(documents)
+      .where(eq(documents.storageKey, key));
     if (!doc) return null;
     const [membership] =
       actor && doc.ownerId !== actor.id && !doc.deletedAt
@@ -162,7 +201,10 @@ export class PostgresAccessService implements AccessService {
             .select()
             .from(documentMembers)
             .where(
-              and(eq(documentMembers.documentId, doc.id), eq(documentMembers.userId, actor.id)),
+              and(
+                eq(documentMembers.documentId, doc.id),
+                eq(documentMembers.userId, actor.id),
+              ),
             )
         : [];
     if (revision !== this.revision) return this.roleForKey(key, cookie);
@@ -178,7 +220,10 @@ export class PostgresAccessService implements AccessService {
     if (this.roles.size >= 4096) this.roles.clear();
     this.roles.set(cacheKey, {
       value,
-      expires: Math.min(Date.now() + 1000, this.accounts.get(digest(cookie))?.expires ?? Infinity),
+      expires: Math.min(
+        Date.now() + 1000,
+        this.accounts.get(digest(cookie))?.expires ?? Infinity,
+      ),
     });
     return value;
   }
@@ -194,8 +239,14 @@ export class PostgresAccessService implements AccessService {
   async info(name: string, cookie: string): Promise<DocumentAccess> {
     const role = await this.require(name, cookie);
     if (role !== 'owner') return { role };
-    const [doc] = await this.db.select().from(documents).where(eq(documents.id, name));
-    const [owner] = await this.db.select().from(user).where(eq(user.id, doc.ownerId));
+    const [doc] = await this.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, name));
+    const [owner] = await this.db
+      .select()
+      .from(user)
+      .where(eq(user.id, doc.ownerId));
     const members = await this.db
       .select({
         account: { id: user.id, name: user.name, email: user.email },
@@ -213,7 +264,12 @@ export class PostgresAccessService implements AccessService {
       })
       .from(invitations)
       .leftJoin(emailOutbox, eq(emailOutbox.id, invitations.id))
-      .where(and(eq(invitations.documentId, name), gt(invitations.expiresAt, new Date())));
+      .where(
+        and(
+          eq(invitations.documentId, name),
+          gt(invitations.expiresAt, new Date()),
+        ),
+      );
     return {
       role,
       owner: accountOf(owner),
@@ -233,7 +289,15 @@ export class PostgresAccessService implements AccessService {
       })),
     };
   }
-  async share(name: string, cookie: string, body: Record<string, unknown>) {
+  async sharing(name: string, cookie: string) {
+    return sharingSnapshot(name, await this.info(name, cookie));
+  }
+  async share(
+    name: string,
+    cookie: string,
+    body: Record<string, unknown>,
+    approval?: SharingApproval,
+  ) {
     await this.require(name, cookie, 'owner');
     const owner = await requireAccount(this, cookie);
     let secret: string | undefined;
@@ -246,6 +310,64 @@ export class PostgresAccessService implements AccessService {
         .where(and(eq(documents.id, name), isNull(documents.deletedAt)))
         .for('update');
       if (!doc || doc.ownerId !== owner.id) throw denied();
+      if (approval) {
+        if (approval.receipt.actor !== owner.id) throw denied();
+        const [existing] = await tx
+          .select()
+          .from(aiSharingReceipts)
+          .where(
+            and(
+              eq(aiSharingReceipts.actorId, owner.id),
+              eq(aiSharingReceipts.actionId, approval.receipt.id),
+            ),
+          );
+        if (existing) {
+          if (existing.fingerprint !== approval.receipt.fingerprint)
+            throw new RequestError(409, 'action_payload_changed');
+          return;
+        }
+        const members = await tx
+          .select({
+            account: { id: user.id, email: user.email, name: user.name },
+            role: documentMembers.role,
+          })
+          .from(documentMembers)
+          .innerJoin(user, eq(user.id, documentMembers.userId))
+          .where(eq(documentMembers.documentId, name));
+        const pending = await tx
+          .select()
+          .from(invitations)
+          .where(
+            and(
+              eq(invitations.documentId, name),
+              gt(invitations.expiresAt, new Date()),
+            ),
+          );
+        const current = sharingSnapshot(name, {
+          role: 'owner',
+          linkRole: doc.linkRole as SharedRole | null,
+          collaborators: members as DocumentAccess['collaborators'],
+          invitations: pending.map((item) => ({
+            email: item.email,
+            role: item.role as SharedRole,
+            expires: item.expiresAt.getTime(),
+          })),
+        });
+        if (current.revision !== approval.expectedRevision)
+          throw new RequestError(409, 'document_changed');
+      }
+      const finish = async () => {
+        if (approval)
+          await tx
+            .insert(aiSharingReceipts)
+            .values({
+              actorId: owner.id,
+              actionId: approval.receipt.id,
+              documentId: name,
+              fingerprint: approval.receipt.fingerprint,
+              expiresAt: new Date(approval.receipt.expiresAt),
+            });
+      };
       if ('linkRole' in body) {
         if (body.linkRole !== null && !isSharedRole(body.linkRole))
           throw new RequestError(400, 'invalid-role');
@@ -253,46 +375,67 @@ export class PostgresAccessService implements AccessService {
           .update(documents)
           .set({ linkRole: body.linkRole as SharedRole | null })
           .where(eq(documents.id, name));
+        await finish();
         return;
       }
-      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const email =
+        typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       if (
         !credentialPolicy.email.pattern.test(email) ||
         email.length > credentialPolicy.email.maxLength
       )
         throw new RequestError(400, 'invalid-email');
-      if (email === owner.email) throw new RequestError(400, 'invalid-collaborator');
+      if (email === owner.email)
+        throw new RequestError(400, 'invalid-collaborator');
       if (body.role !== null && !isSharedRole(body.role))
         throw new RequestError(400, 'invalid-role');
-      const [recipient] = await tx.select().from(user).where(eq(user.email, email));
+      const [recipient] = await tx
+        .select()
+        .from(user)
+        .where(eq(user.email, email));
       const [existing] = recipient
         ? await tx
             .select()
             .from(documentMembers)
             .where(
-              and(eq(documentMembers.documentId, name), eq(documentMembers.userId, recipient.id)),
+              and(
+                eq(documentMembers.documentId, name),
+                eq(documentMembers.userId, recipient.id),
+              ),
             )
         : [];
       await tx
         .delete(invitations)
-        .where(and(eq(invitations.documentId, name), eq(invitations.email, email)));
+        .where(
+          and(eq(invitations.documentId, name), eq(invitations.email, email)),
+        );
       if (existing) {
         if (body.role)
           await tx
             .update(documentMembers)
             .set({ role: body.role as string })
             .where(
-              and(eq(documentMembers.documentId, name), eq(documentMembers.userId, recipient.id)),
+              and(
+                eq(documentMembers.documentId, name),
+                eq(documentMembers.userId, recipient.id),
+              ),
             );
         else
           await tx
             .delete(documentMembers)
             .where(
-              and(eq(documentMembers.documentId, name), eq(documentMembers.userId, recipient.id)),
+              and(
+                eq(documentMembers.documentId, name),
+                eq(documentMembers.userId, recipient.id),
+              ),
             );
+        await finish();
         return;
       }
-      if (!body.role) return;
+      if (!body.role) {
+        await finish();
+        return;
+      }
       if (notify && !this.identity.mailConfigured)
         throw new RequestError(503, 'email-not-configured');
       secret = randomBytes(32).toString('hex');
@@ -325,6 +468,7 @@ export class PostgresAccessService implements AccessService {
         });
         queued = true;
       }
+      await finish();
     });
     if (queued) this.emailQueued();
     this.invalidate();
@@ -333,13 +477,16 @@ export class PostgresAccessService implements AccessService {
       ...(secret
         ? {
             invitationToken: secret,
-            invitationNotification: notify ? ('queued' as const) : ('disabled' as const),
+            invitationNotification: notify
+              ? ('queued' as const)
+              : ('disabled' as const),
           }
         : {}),
     };
   }
   async accept(name: string, cookie: string, secret: unknown) {
-    if (typeof secret !== 'string' || !/^[a-f0-9]{64}$/.test(secret)) throw denied();
+    if (typeof secret !== 'string' || !/^[a-f0-9]{64}$/.test(secret))
+      throw denied();
     const actor = await requireAccount(this, cookie);
     await this.db.transaction(async (tx) => {
       const [invitation] = await tx
@@ -378,7 +525,8 @@ export class PostgresAccessService implements AccessService {
     await this.require(name, cookie, body ? 'comment' : 'read');
     if (body) {
       const text = typeof body.text === 'string' ? body.text.trim() : '';
-      if (!text || text.length > 4000) throw new RequestError(400, 'invalid-comment');
+      if (!text || text.length > 4000)
+        throw new RequestError(400, 'invalid-comment');
       const actor = await this.account(cookie);
       await this.db.insert(comments).values({
         id: randomUUID(),
@@ -406,7 +554,9 @@ export class PostgresAccessService implements AccessService {
       this.db.select().from(documentMembers),
       this.db.select().from(session).where(gt(session.expiresAt, new Date())),
     ]);
-    const active = docs.filter((d) => !d.deletedAt && activeStorageKeys.has(d.storageKey));
+    const active = docs.filter(
+      (d) => !d.deletedAt && activeStorageKeys.has(d.storageKey),
+    );
     return users.map((u) => ({
       ...accountOf(u),
       ownedDocuments: active.filter((d) => d.ownerId === u.id).length,
@@ -416,12 +566,19 @@ export class PostgresAccessService implements AccessService {
       activeSessions: sessions.filter((s) => s.userId === u.id).length,
     }));
   }
-  async adminDeleteUser(id: string, confirmation: unknown, activeKeys: Set<string>) {
+  async adminDeleteUser(
+    id: string,
+    confirmation: unknown,
+    activeKeys: Set<string>,
+  ) {
     const [existing] = await this.db.select().from(user).where(eq(user.id, id));
     if (!existing) throw new DocumentAdminError('user-not-found');
     if (confirmation !== existing.email)
       throw new DocumentAdminError('delete-confirmation-required');
-    const owned = await this.db.select().from(documents).where(eq(documents.ownerId, id));
+    const owned = await this.db
+      .select()
+      .from(documents)
+      .where(eq(documents.ownerId, id));
     if (owned.some((d) => !d.deletedAt && activeKeys.has(d.storageKey)))
       throw new DocumentAdminError('user-has-active-documents');
     await this.db.transaction(async (tx) => {
@@ -452,7 +609,9 @@ export class PostgresAccessService implements AccessService {
             inArray(emailOutbox.status, ['pending', 'sending']),
           ),
         );
-      await tx.delete(documentMembers).where(eq(documentMembers.documentId, doc.id));
+      await tx
+        .delete(documentMembers)
+        .where(eq(documentMembers.documentId, doc.id));
       await tx.delete(invitations).where(eq(invitations.documentId, doc.id));
       await tx.delete(comments).where(eq(comments.documentId, doc.id));
     });

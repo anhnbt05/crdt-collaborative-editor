@@ -3,6 +3,7 @@
 import asyncio
 import secrets
 import time
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Literal
 
@@ -13,16 +14,18 @@ from ..core.errors import ServiceError
 class PendingAction:
     id: str
     user_id: str
-    kind: Literal["create", "update", "delete"]
+    kind: Literal["create", "update", "delete", "share"]
     payload: dict
     expires_at: float
+    preview: dict
 
     def public(self) -> dict:
         return {
             "id": self.id,
             "kind": self.kind,
-            "payload": self.payload,
+            "payload": deepcopy(self.payload),
             "expires_at": self.expires_at,
+            "preview": deepcopy(self.preview),
         }
 
 
@@ -35,14 +38,21 @@ class ActionStore:
         self.ttl_seconds = ttl_seconds
         self.max_entries = max_entries
 
-    async def propose(self, user_id: str, kind, payload: dict) -> PendingAction:
+    async def propose(
+        self, user_id: str, kind, payload: dict, preview: dict | None = None
+    ) -> PendingAction:
         async with self._lock:
             now = time.time()
             self._items = {key: item for key, item in self._items.items() if item.expires_at > now}
             if len(self._items) >= self.max_entries:
                 raise ServiceError("too_many_pending_actions", 429)
             action = PendingAction(
-                secrets.token_urlsafe(24), user_id, kind, payload, now + self.ttl_seconds
+                secrets.token_urlsafe(24),
+                user_id,
+                kind,
+                deepcopy(payload),
+                now + self.ttl_seconds,
+                deepcopy(preview or {}),
             )
             self._items[action.id] = action
             return action

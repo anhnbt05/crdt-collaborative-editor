@@ -72,7 +72,10 @@ function Workspace() {
   }, [openingAdmin]);
   const visibleTitle = role ? docTitle : 'Tài liệu';
   usePageMetadata(docName, visibleTitle);
-  const assistant = aiEnabled && !session.features?.managedAuth && <AssistantPanel />;
+  const assistant = (aiEnabled || session.features?.ai) &&
+    (!session.features?.managedAuth || (session.features.ai && session.account)) &&
+    <AssistantPanel key={session.account?.id ?? 'local'} owner={session.account?.id}
+      documentId={docName || undefined} documentTitle={visibleTitle} onOpenDocument={switchDoc} />;
   const authAction = useAuthAction();
   const signingIn =
     session.enabled &&

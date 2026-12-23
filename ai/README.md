@@ -54,10 +54,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `http://127.0.0.1:5173` and select **Mở trợ lý**. The panel is enabled by
-default in Vite development. `VITE_AI_ENABLED=false` hides it; production builds
-require an explicit `VITE_AI_ENABLED=true` and a configured service/proxy.
-`/ai-api/*` is proxied by Vite to the Python service; the API key stays server-side.
+For editor integration, set `ACCESS_MODE=backend` in `ai/.env` and
+`AI_SERVICE_URL=http://127.0.0.1:8001` in `server/.env`, then restart both services.
+Open `http://127.0.0.1:5173`, sign in and select **Mở trợ lý**. Vite proxies
+`/ai-api/*` to Node, which checks the session and streams the Python response.
+Managed authentication exposes the chatbot through the runtime `features.ai`
+capability; it does not require rebuilding with `VITE_AI_ENABLED=true`.
+An unset Node `AI_SERVICE_URL` hides the managed-auth chatbot. Local-mode Python
+APIs remain available for isolated chat experiments without editor access.
 Linux/macOS users can use `.venv/bin/python` for the Python commands.
 
 The chat controls and status/error messages are localized in Vietnamese (`Mở trợ lý`,
@@ -70,7 +74,7 @@ Paste spreadsheet cells or use **Chèn bảng vào tin nhắn** for a Markdown t
 Replies support Markdown pipe tables and column alignment.
 
 The streaming messages endpoint accepts an optional `image` data URL alongside
-`content`. Allow 7 MiB in the reverse proxy to cover base64 encoding and the text.
+`content`. The supplied reverse proxy allows 8 MiB to cover base64 encoding and text.
 Other endpoints retain the 64 KiB application limit.
 
 The source checkout loads `ai/.env` independently of the working directory.
@@ -86,16 +90,17 @@ take precedence. `/health` checks the process, not Gemini quota or backend acces
 | Recent conversation memory and reload recovery | Yes, per browser session | Yes, per verified user |
 | Stop a reply; clear the current chat | Yes | Yes |
 | Draft/rewrite user-supplied text | Yes | Yes |
-| Read an editor document or use its selected text by ID | No | Requires document API and ACL |
-| RAG across editor documents | No | Requires document API and ACL |
-| Propose create/rename/edit/delete operations | No | Requires document API and ACL |
-| Apply a proposed change | No | Requires separate approval and backend validation |
+| Read an editor document by ID | No | Yes, current ACL checked |
+| RAG across editor documents | No | Yes, lexical search over the first 20 accessible documents |
+| Propose create/append/rename/edit/delete operations | No | Yes |
+| Invite/revoke/change a collaborator role | No | Yes, owner only |
+| Apply a proposed change | No | Yes, explicit preview/approval and backend validation |
 
-The editor backend has Better Auth account sessions and document authorization,
-but does not implement `/api/ai/*` yet. Backend mode fails closed until that
-adapter exists. The current panel initializes a local cookie session; connecting
-the application's authenticated session to the AI Bearer contract is still needed.
-Local preview does not obtain privileged backend credentials.
+The editor backend implements `/api/ai/*` using the existing Better Auth session,
+ACL and live CRDT state. The same-origin gateway translates the browser session
+to a short-lived opaque delegation without exposing the cookie to Python. Changes
+require a separate human confirmation request, and stale proposals fail closed.
+See [activation instructions](../docs/chatbot-deployment.md) for deployment.
 
 ## Streaming
 

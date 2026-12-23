@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Connect the production chatbot through the existing authenticated Node gateway.
+- Add permission-checked live document tools and explicit preview/approval for create, append, replace, rename, delete and collaborator changes.
+- Persist bounded mutation receipts with Yjs/tombstones or SQL sharing transactions to prevent duplicate writes.
+- Add approval, ACL, conflict, SQL concurrency and mobile UI coverage. Activation requires the gateway URL and streaming Nginx route described in the deployment guide.
+
 ## [0.2.0] ? 2026-12-22
 
 - Account authentication, personal workspaces, document-scoped access and sharing.

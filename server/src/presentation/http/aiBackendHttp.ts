@@ -1,0 +1,106 @@
+import type { onRequestPayload } from '@hocuspocus/server';
+import type { AiDelegationBroker } from '../../application/ports/ai';
+import { RequestError } from '../../domain/requestError';
+import { replyJson, requireHttpMethod } from './httpResponse';
+import type { AiDocumentsApplication } from '../../application/ports/aiDocuments';
+import { readJsonBody } from '../security/requestSecurity';
+import type { AiSharing } from '../../application/services/aiSharing';
+
+export function createAiBackendHttp(
+  broker: AiDelegationBroker | undefined,
+  documents?: AiDocumentsApplication,
+  sharing?: AiSharing,
+) {
+  return async ({ request, response }: onRequestPayload, url: URL) => {
+    if (!url.pathname.startsWith('/api/ai/')) return;
+    if (!broker) throw new RequestError(503, 'service_unavailable');
+    const bearer = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(
+      request.headers.authorization ?? '',
+    );
+    if (!bearer) throw new RequestError(401, 'authentication_required');
+    const identity = await broker.resolve(bearer[1]);
+    if (url.pathname === '/api/ai/session') {
+      requireHttpMethod(request, response, 'GET');
+      replyJson(response, {
+        user_id: identity.account.id,
+        can_create_documents: !!documents,
+      });
+    }
+    if (!documents) throw new RequestError(503, 'document_tools_unavailable');
+    const sharingRoute =
+      /^\/api\/ai\/documents\/([A-Za-z0-9_-]{1,200})\/sharing$/.exec(
+        url.pathname,
+      );
+    if (sharingRoute && sharing) {
+      const id = sharingRoute[1];
+      if (request.method === 'GET')
+        replyJson(response, await sharing.get(identity, id));
+      requireHttpMethod(request, response, 'PATCH');
+      const action = request.headers['idempotency-key'];
+      const revision = /^"([A-Za-z0-9_-]{1,200})"$/.exec(
+        String(request.headers['if-match'] ?? ''),
+      )?.[1];
+      if (typeof action !== 'string')
+        throw new RequestError(400, 'action_key_required');
+      replyJson(
+        response,
+        await sharing.execute(
+          identity,
+          id,
+          await readJsonBody(request),
+          action,
+          revision,
+        ),
+      );
+    }
+    if (url.pathname === '/api/ai/documents') {
+      if (request.method === 'GET')
+        replyJson(response, await documents.list(identity));
+      requireHttpMethod(request, response, 'POST');
+      const action = request.headers['idempotency-key'];
+      if (typeof action !== 'string')
+        throw new RequestError(400, 'action_key_required');
+      replyJson(
+        response,
+        await documents.execute(
+          identity,
+          'create',
+          undefined,
+          await readJsonBody(request, 136 * 1024),
+          action,
+        ),
+        201,
+      );
+    }
+    const document = /^\/api\/ai\/documents\/([A-Za-z0-9_-]{1,200})$/.exec(
+      url.pathname,
+    );
+    if (document) {
+      const id = document[1];
+      if (request.method === 'GET')
+        replyJson(response, await documents.get(identity, id));
+      if (!['PATCH', 'DELETE'].includes(request.method ?? ''))
+        throw new RequestError(405, 'method-not-allowed');
+      const action = request.headers['idempotency-key'];
+      const revision = /^"([A-Za-z0-9_-]{1,200})"$/.exec(
+        String(request.headers['if-match'] ?? ''),
+      )?.[1];
+      if (typeof action !== 'string')
+        throw new RequestError(400, 'action_key_required');
+      replyJson(
+        response,
+        await documents.execute(
+          identity,
+          request.method === 'PATCH' ? 'update' : 'delete',
+          id,
+          request.method === 'PATCH'
+            ? await readJsonBody(request, 136 * 1024)
+            : {},
+          action,
+          revision,
+        ),
+      );
+    }
+    throw new RequestError(404, 'not-found');
+  };
+}

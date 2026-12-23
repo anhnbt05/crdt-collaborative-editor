@@ -4,7 +4,7 @@ from typing import Generic, TypeVar
 
 from ..agent.contracts import ToolDefinition
 from ..core.validation import StrictModel
-from . import documents
+from . import documents, sharing
 from .context import ToolContext
 from .schemas import (
     CreateDocument,
@@ -12,6 +12,7 @@ from .schemas import (
     NoArguments,
     ReadDocument,
     SearchDocuments,
+    ShareDocument,
     UpdateDocument,
 )
 
@@ -35,6 +36,20 @@ class ToolSpec(Generic[Arguments]):
 
 TOOLS = (
     ToolSpec(
+        "read_document_sharing",
+        "Read collaborators and sharing revision. Owner only.",
+        ReadDocument,
+        sharing.read,
+    ),
+    ToolSpec(
+        "propose_document_sharing",
+        "Propose an invitation, role change or revocation by email. "
+        "Read sharing first; use its revision. Null role revokes access. "
+        "Owner only; human approval required.",
+        ShareDocument,
+        sharing.propose,
+    ),
+    ToolSpec(
         "list_documents", "List accessible documents.", NoArguments, documents.list_accessible
     ),
     ToolSpec(
@@ -54,7 +69,8 @@ TOOLS = (
     ),
     ToolSpec(
         "propose_update_document",
-        "Propose a title change or exact text replacement. "
+        "Propose a title change, exact text replacement within one paragraph, "
+        "or append_text to add paragraphs. "
         "Read first; use its revision. Human approval required.",
         UpdateDocument,
         documents.propose_update,

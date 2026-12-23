@@ -9,6 +9,10 @@ async def execute_action(action: PendingAction, backend: DocumentGateway) -> dic
     payload = dict(action.payload)
     document_id = payload.pop("document_id")
     revision = payload.pop("expected_revision")
+    if action.kind == "share":
+        return await backend.share_document(
+            document_id, payload, revision=revision, action_id=action.id
+        )
     if action.kind == "delete":
         return await backend.delete_document(document_id, revision=revision, action_id=action.id)
     return await backend.update_document(
