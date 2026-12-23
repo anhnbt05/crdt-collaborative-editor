@@ -9,6 +9,7 @@ export interface Account {
   username?: string | null;
 }
 export interface AuthFeatures {
+  ai?: boolean;
   managedAuth: boolean;
   google: boolean;
   email: boolean;

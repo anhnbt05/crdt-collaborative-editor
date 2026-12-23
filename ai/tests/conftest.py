@@ -44,7 +44,7 @@ class FakeModel:
 
 
 class ContractBackend:
-    """Test-only server implementing the documented future backend contract.
+    """Test-only server implementing the authenticated backend contract.
 
     Deliberately isolated from the anonymous editor server and its real documents.
     """
@@ -73,6 +73,7 @@ class ContractBackend:
         self.writes = []
         self.auth_implemented = True
         self.stale_listing = False
+        self.sharing = {"id": "doc-1", "revision": "s1", "members": [], "link_role": None}
 
     def handle(self, request: httpx.Request):
         self.requests.append(request)
@@ -100,6 +101,17 @@ class ContractBackend:
             assert request.headers.get("Idempotency-Key")
             self.writes.append(request)
             return httpx.Response(201, json={"id": "new-document", "revision": "r1"})
+        if path == "/api/ai/documents/doc-1/sharing":
+            if self.roles.get((token, "doc-1")) != "owner":
+                return httpx.Response(403)
+            if request.method == "GET":
+                return httpx.Response(200, json=self.sharing)
+            if request.headers.get("If-Match") != f'"{self.sharing["revision"]}"':
+                return httpx.Response(409)
+            assert request.headers.get("Idempotency-Key")
+            self.writes.append(request)
+            self.sharing["revision"] = "s2"
+            return httpx.Response(200, json={"id": "doc-1", "applied": True})
         doc_id = path.rsplit("/", 1)[-1]
         role = self.roles.get((token, doc_id))
         if doc_id not in self.documents:
@@ -109,7 +121,7 @@ class ContractBackend:
         doc = self.documents[doc_id]
         if request.method == "GET":
             return httpx.Response(200, json={**doc, "role": role})
-        if role == "viewer" or (request.method == "DELETE" and role != "owner"):
+        if role in {"viewer", "commenter"} or (request.method == "DELETE" and role != "owner"):
             return httpx.Response(403)
         if request.headers.get("If-Match") != f'"{doc["revision"]}"':
             return httpx.Response(409)
@@ -125,6 +137,8 @@ class ContractBackend:
             doc["title"] = changes["title"]
         if "find_text" in changes:
             doc["text"] = doc["text"].replace(changes["find_text"], changes["replacement"], 1)
+        if "append_text" in changes:
+            doc["text"] += "\n" + changes["append_text"]
         doc["revision"] = "r2"
         return httpx.Response(200, json={"id": doc_id, "revision": doc["revision"]})
 

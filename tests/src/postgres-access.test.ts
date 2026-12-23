@@ -795,6 +795,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(mailbox.filter((message) => message.to === email)).toHaveLength(1);
     }, 30_000);
 
+    it('commits approved sharing and its receipt together, serializes replays and rejects stale approval', async () => {
+      const owner = await signup('AI sharing owner');
+      const session = runtime.access.token(owner.cookie);
+      const document = await runtime.access.create(session, 'AI sharing');
+      const email = `ai-invite-${randomUUID()}@syncwrite.invalid`;
+      emails.push(email);
+      const before = await runtime.access.sharing(document, session);
+      const approval = {
+        expectedRevision: before.revision,
+        receipt: {
+          id: randomUUID(), actor: owner.id, fingerprint: 'a'.repeat(64),
+          expiresAt: Date.now() + 86400_000, result: { id: document, applied: true },
+        },
+      };
+      const body = { email, role: 'viewer' };
+      await Promise.all([
+        runtime.access.share(document, session, body, approval),
+        runtime.access.share(document, session, body, approval),
+      ]);
+      const counts = await runtime.db.$client.query(
+        `select (select count(*) from syncwrite.ai_sharing_receipts where actor_id=$1 and action_id=$2) as receipts,
+          (select count(*) from syncwrite.email_outbox where recipient=$3) as deliveries`,
+        [owner.id, approval.receipt.id, email],
+      );
+      expect(counts.rows[0]).toEqual({ receipts: '1', deliveries: '1' });
+      await runtime.access.share(document, session, { email, role: 'commenter', notify: false });
+      await runtime.access.share(document, session, body, approval);
+      expect((await runtime.access.sharing(document, session)).members).toEqual([{ email, role: 'commenter' }]);
+      await expect(runtime.access.share(document, session, body, {
+        ...approval, receipt: { ...approval.receipt, id: randomUUID() },
+      })).rejects.toMatchObject({ status: 409, message: 'document_changed' });
+      await expect(runtime.access.share(document, session, body, {
+        ...approval, receipt: { ...approval.receipt, fingerprint: 'b'.repeat(64) },
+      })).rejects.toMatchObject({ status: 409, message: 'action_payload_changed' });
+      expect((await runtime.access.sharing(document, session)).members).toEqual([{ email, role: 'commenter' }]);
+    });
     it('does not poll an idle queue and wakes for a new delivery or an exhausted lease', async () => {
       await runtime.mail.flush();
       await new Promise((done) => setTimeout(done, 50));

@@ -108,9 +108,8 @@ export default defineConfig(({ command }) => {
       port: 5173,
       proxy: {
         '/ai-api': {
-          target: 'http://127.0.0.1:8001',
+          target: `http://127.0.0.1:${process.env.CRDT_PORT || 1234}`,
           changeOrigin: false,
-          rewrite: path => path.replace(/^\/ai-api/, ''),
         },
         '/collaboration': {
           target: `ws://127.0.0.1:${process.env.CRDT_PORT || 1234}`,

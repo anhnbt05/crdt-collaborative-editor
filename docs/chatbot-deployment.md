@@ -1,8 +1,8 @@
 # Chatbot: vận hành, deploy và các phần còn thiếu
 
-Cập nhật 2026-12-22. Đã triển khai chia tải/fallback, cảnh báo ngữ cảnh hội thoại,
-xác nhận xóa/bắt đầu lại hội thoại và CI/CD AI qua GHCR đến Render Free. Xác nhận thay đổi tài liệu
-và quản lý collaborator bên dưới vẫn là hướng dẫn, chưa triển khai thêm.
+Cập nhật 2026-12-23. Đã triển khai gateway đăng nhập, công cụ đọc/sửa/tạo/xóa tài
+liệu và chia sẻ theo email, cùng preview Chấp nhận/Hủy trên website. AI tiếp tục
+chạy riêng trên Render Free; cấu hình kích hoạt production nằm bên dưới.
 
 ## Lựa chọn kiến trúc
 
@@ -12,14 +12,11 @@ request và model router còn nằm trong bộ nhớ tiến trình. Redis chỉ 
 lịch sử tạm sống qua lần restart Python; chưa cần thêm database cho chat archive.
 Không đổi topology một backend writer đã quyết định trong ADR 0001.
 
-Hiện có chat/streaming/ảnh/lịch sử tạm, draft và API proposal/confirm phía Python.
-Backend ứng dụng **đã có Better Auth và phân quyền tài liệu**, nhưng chưa có adapter
-`/api/ai/*` theo [hợp đồng AI](../ai/BACKEND.md). Python hiện yêu cầu Bearer,
-trong khi ứng dụng dùng session cookie; panel vẫn tạo local session. Đây là phần
-tích hợp còn thiếu, không phải yêu cầu xây lại đăng nhập.
-
-Panel chưa render `pending_actions` thành preview và nút duyệt. Vì vậy chưa thể
-coi tính năng sửa trực tiếp tài liệu bằng chatbot là hoàn thiện.
+Gateway `/ai-api/*` dùng cookie Better Auth hiện có, cấp delegation ngắn hạn
+cho từng request tới Python. Cookie gốc chỉ ở Node, không chuyển tới Render hay
+Gemini. Chat được đọc; chỉ request confirm từ người dùng mới có quyền thực thi
+đúng action ID. `/api/ai/*` kiểm tra lại session, ACL và revision khi commit.
+Chi tiết giao thức và giới hạn ở [hợp đồng AI](../ai/BACKEND.md).
 
 ## Chọn model, tiết kiệm token và chịu lỗi quota
 
@@ -126,8 +123,10 @@ không tồn tại/không hỗ trợ GenerateContent làm lệnh exit 1; metadat
 chưa chứng minh có quota generation. Không tự động chạy live probe khi test CI.
 
 Ở terminal khác, từ root chạy `pnpm dev`, mở `http://127.0.0.1:5173`.
-Vite đã proxy `/ai-api` đến Python. `ACCESS_MODE=local` chỉ dành cho localhost,
-không có quyền đọc/sửa tài liệu editor. Kiểm tra session qua Network:
+Vite proxy `/ai-api` đến Node. Đặt `AI_SERVICE_URL=http://127.0.0.1:8001` trong
+`server/.env`, `ACCESS_MODE=backend` và `BACKEND_URL=http://127.0.0.1:1234` trong
+`ai/.env`; restart cả hai rồi đăng nhập. `ACCESS_MODE=local` chỉ dành cho API thử
+nghiệm độc lập, không có quyền đọc/sửa tài liệu editor. Kiểm tra session qua Network:
 `model_routing=round_robin`, `model_name` liệt kê primary và `fallback_model` đúng ID.
 
 ## Deploy AI
@@ -135,6 +134,32 @@ không có quyền đọc/sửa tài liệu editor. Kiểm tra session qua Netwo
 AI có image riêng với Node. Sau khi publish GHCR, workflow tự deploy đúng digest
 đến Render khi đã cấu hình service ID/API key, kiểm tra Free plan và đợi trạng thái
 live. Không tạo hosting mới hoặc đổi plan qua CI; không deploy AI lên VM.
+
+Sau khi merge và CI thành công, cần cấu hình **một lần**:
+
+1. Render → Environment: `ACCESS_MODE=backend`,
+   `BACKEND_URL=https://crdt.ngocanh2005it.site`, `HISTORY_STORE=memory`.
+   Giữ Gemini key/model pool đang có, một worker và cổng 8001.
+2. Trên VM backend hiện tại, `sudoedit /etc/syncwrite/server.env`, thêm
+   `AI_SERVICE_URL=https://syncwrite-ai.onrender.com`. Đây chỉ là URL gateway,
+   không chạy thêm tiến trình AI trên VM và không sao chép Gemini key lên đó.
+3. Bổ sung block `location /ai-api/` từ `infra/nginx/syncwrite.conf` vào HTTPS site
+   đang dùng: proxy Node 1234, giới hạn body 8m, timeout 190s, tắt buffering/cache.
+   Giữ cấu hình domain/TLS hiện tại. Chạy `sudo nginx -t` rồi mới
+   `sudo systemctl reload nginx`. CI kiểm tra template; deployment chủ động giữ
+   nguyên Nginx và `server.env` trên VM, nên không tự ghi đè hai cấu hình này.
+4. `sudo systemctl restart syncwrite` sau khi image mới đã deploy. Migration
+   `0004_ai_sharing_receipts` được deployment chạy trước khi đổi image.
+   Không cần bật `VITE_AI_ENABLED`: backend trả `features.ai=true` khi có URL.
+5. Đăng nhập website: mở trợ lý, hỏi danh sách tài liệu, đề xuất thêm một câu,
+   kiểm tra Live state chưa đổi, bấm Hủy; đề xuất lại và Chấp nhận. Thử tài khoản
+   Viewer/Commenter để xác nhận đọc được nhưng không sửa được. Chỉ dùng tài liệu
+   thử nghiệm. Đây là smoke generation có dùng quota; test tự động dùng model giả.
+
+Render Free có thể cần thời gian khởi động sau khi ngủ; gateway chờ tối đa 180s,
+hiển thị lỗi và nút kết nối lại khi không tải được. Không tự retry thao tác ghi.
+Các lần cập nhật code tiếp theo vẫn dùng CI/CD GHCR → Render/Azure đã thiết lập;
+không dán lại digest. Nếu tạm ngừng chatbot, bỏ `AI_SERVICE_URL` và restart Node.
 
 ## Lịch sử hội thoại hiện tại
 
@@ -179,35 +204,42 @@ không ghi plaintext thẳng xuống file khi collaborators đang làm việc.
 Admin đã có dialog xác nhận xóa tài liệu/tài khoản; cần giữ và rà soát tính nhất quán
 các entry point. Nút xóa hội thoại AI đã có dialog xác nhận, hỗ trợ Escape/Hủy và
 quản lý focus bàn phím.
-Thêm collaborator qua chatbot chưa có tool. Theo ADR 0001, quyền là **theo tài liệu**,
-không tạo mô hình “thêm người vào personal workspace”.
+Chatbot đã có tool mời/thu hồi/đổi role theo email, chỉ Owner được dùng và phải
+duyệt. Theo ADR 0001, quyền là **theo tài liệu**, không thêm người vào personal
+workspace. Chưa có tool quản trị tài khoản, hàng loạt hoặc đổi link access.
+
+Preview hết hạn sau 5 phút. Đóng/mở lại hoặc reload panel khôi phục phần chữ
+hội thoại, không khôi phục nút duyệt cũ; yêu cầu đề xuất mới để kiểm tra trạng thái
+hiện tại. Thay đoạn văn hỗ trợ một paragraph; thay qua nhiều block bị từ chối.
+Receipt chống lặp lưu tối đa 24 giờ; đây chưa phải audit log cho người quản trị.
 
 ## Danh sách hoàn thiện
 
 - [x] Round-robin primary, fallback cuối, cooldown, xử lý lỗi streaming và pin tool continuation.
 - [x] Cấu hình mẫu, diagnostic toàn pool và test không dùng key thật.
-- [ ] Adapter session Better Auth ↔ AI: ưu tiên gateway cùng origin kiểm tra session,
+- [x] Adapter session Better Auth ↔ AI: gateway cùng origin kiểm tra session,
   cấp identity nội bộ đáng tin; chọn cách nối với Bearer contract hiện tại và chống CSRF.
-- [ ] Triển khai `/api/ai/*` dựa trên application services sẵn có; kiểm tra
+- [x] Triển khai `/api/ai/*` dựa trên application services sẵn có; kiểm tra
   Owner/Editor/Commenter/Viewer, kể cả list/search và history. Commenter không có quyền sửa nội dung.
-- [ ] Revision capture, exact-span mapping và commit CRDT; conflict/Restore fencing;
+- [x] Revision capture, exact-span mapping và commit CRDT; conflict/Restore fencing;
   idempotency bền vững gắn với mutation, không dùng quyền system admin thay user.
-- [ ] UI giữ `pending_actions`, preview/diff, approve/cancel, stale/expired/replay/error states;
+- [x] UI giữ `pending_actions` trong panel, preview trước/sau, approve/cancel, stale/expired/error states;
   AI insert và rename cũng đi qua flow này.
 - [x] Cảnh báo thiếu ngữ cảnh, tiếp tục/tạo mới và xác nhận xóa hội thoại.
-- [ ] Rà các entry point xóa tài liệu tay còn lại; giữ dialog admin đang có.
-- [ ] Thiết kế tool mời/thu hồi/đổi quyền theo tài liệu với approval tương tự; audit ai làm gì.
-- [ ] Đồng bộ Python contract/docs với Better Auth và đủ 4 document roles hiện có.
+- [x] Xóa tài liệu từ workspace/admin và xóa hội thoại đều có xác nhận.
+- [x] Tool mời/thu hồi/đổi quyền theo tài liệu với approval và receipt chống lặp.
+- [x] Đồng bộ Python contract/docs với Better Auth và đủ 4 document roles hiện có.
+- [ ] Audit log tra cứu theo actor/thao tác/kết quả, không lưu nội dung nhạy cảm.
 - [ ] Đánh giá chất lượng theo tác vụ/ngôn ngữ để chọn model mạnh; thêm task routing
   nếu đem lại lợi ích đo được. RAG hiện mới lexical trên trang tối đa 20 doc, chưa là
   tìm kiếm toàn bộ kho tài liệu.
 - [ ] Ngân sách token/tiền theo user/ngày, metrics và cảnh báo; xử lý UI tất cả model
   bận bằng thử lại có kiểm soát; không retry tự động thao tác ghi đã có thể commit.
-- [ ] Kiểm thử E2E auth/ACL/approve/CRDT, giả lập 429/5xx/partial stream và quota cạn;
-  live smoke có chủ đích trên project thật trước release.
+- [x] Test auth/ACL/approve/CRDT và model giả lập 429/5xx/partial stream/quota cạn.
+- [ ] Live smoke có chủ đích trên project thật sau khi kích hoạt gateway.
 - [x] Image AI riêng, kiểm tra container, CI build/scan/publish/attest lên GHCR và tự deploy Render Free khi đã cấu hình.
-- [ ] Tạo hosting Free, nối auth/proxy và xử lý cold start trước khi bật feature flag public;
-  dùng history memory tạm, chưa cần Redis/database trả phí.
+- [x] Render Free và CI/CD đã kiểm tra; gateway hỗ trợ streaming/cold start.
+- [ ] Áp dụng URL gateway/Nginx trên VM backend và smoke website; history memory tạm.
 - [ ] Nếu scale nhiều worker: dùng shared approval store, quota limiter và router state;
   Redis history đơn thuần chưa đủ.
 

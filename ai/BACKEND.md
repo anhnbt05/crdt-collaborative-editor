@@ -1,21 +1,20 @@
 # Authenticated document backend contract
 
-This is the contract the Python document tools call. **The existing Hocuspocus
-server does not implement these `/api/ai/*` endpoints yet.** Local preview is useful
-without them, but cannot read or mutate editor documents. The application now has
-Better Auth sessions and document-scoped authorization (ADR 0001); reuse those
-services rather than introducing a second identity/ownership system. The AI client
-still expects a Bearer contract, so a session integration adapter is required.
-The three-role contract below also needs mapping to the application's Commenter
-role (read/comment, no document-content edits). See the
+The Node backend implements these endpoints using Better Auth, document-scoped
+authorization and live Hocuspocus/Yjs state. The browser calls the same-origin
+`/ai-api/v1/*` gateway with its existing session cookie. Node gives Python a new
+opaque delegation for that HTTP request; Python passes it back on `/api/ai/*`.
+The original session credential stays inside Node. See the
 [deployment and completion guide](../docs/chatbot-deployment.md).
 
 ## Identity and roles
 
-The backend verifies the access token/session, including signature, issuer,
-audience, expiry and account state as applicable. Do not trust unverified decoded
-JWT claims, display names, body-supplied user IDs, or `X-User-Id` headers.
-The agent forwards the user's bearer token; it never substitutes a shared admin key.
+The backend resolves the opaque token to an authenticated account and rechecks
+the original session. Delegations expire after 180 seconds and are revoked when
+the gateway request completes or disconnects. Chat requests receive read access;
+only a human POST to `/ai-api/v1/actions/{id}/confirm` authorizes that action ID
+to write. There is no shared admin key, copied cookie or model-visible credential.
+Direct Better Auth cookies/tokens cannot substitute for an AI delegation.
 
 A minimal data model is:
 
@@ -24,7 +23,7 @@ users(id, ...)
 documents(id, owner_id, revision, deleted_at, ...)
 document_members(document_id, user_id, role)
   UNIQUE(document_id, user_id)
-  role IN {editor, viewer}
+  role IN {editor, commenter, viewer}
 ```
 
 The owner comes from `documents.owner_id`; newly created documents belong to the
@@ -33,18 +32,17 @@ authenticated creator. Membership is document-specific, not a global account rol
 | Document role | Read and RAG | Edit | Delete/manage sharing |
 | --- | --- | --- | --- |
 | viewer | Yes | No | No |
+| commenter | Yes | No | No |
 | editor | Yes | Yes | No |
 | owner | Yes | Yes | Yes |
 
-Creating a document is an account capability. The agent currently has no tool to
-change membership or grant permissions. Apply the same policy to WebSocket
-admission/messages, history/preview/compare/metadata/restore, attachments and every
-new document API. Protecting only AI endpoints does not secure the anonymous editor;
-the repository's [security scope](../SECURITY.md) already requires this broader work.
+Creating a document is an account capability. Only owners may read sharing or
+propose email invitations, role changes and revocations. All writes require
+explicit approval; the agent has no tool for confirming its own proposals.
 
 ## Endpoints
 
-All endpoints take `Authorization: Bearer <user-access-token>`. The Python client
+All endpoints take `Authorization: Bearer <opaque-delegation>`. The Python client
 uses fixed paths and does not follow redirects. Error bodies must not expose
 document content, secrets or stack traces.
 
@@ -115,7 +113,9 @@ Idempotency-Key: <action-id>
 If-Match: "opaque_revision"
 ```
 
-The body contains a title change, one exact text replacement, or both:
+The body contains a title change, one exact text replacement, an append, or a
+title combined with one content change. Titles are limited to 80 characters,
+content changes to 16,000 characters:
 
 ```json
 {"find_text":"Original sentence.","replacement":"Revised sentence."}
@@ -124,6 +124,9 @@ The body contains a title change, one exact text replacement, or both:
 Require owner/editor access and the expected revision. Verify the original passage
 occurs exactly once. Map the plain-text span to editor/CRDT positions and apply a
 transaction through Hocuspocus/Yjs, preserving formatting outside the affected span.
+The current adapter supports replacement within one Y.XmlText node; replacement
+across blocks returns `replacement_crosses_blocks` (409). Use
+`{"append_text":"A new paragraph.\nAnother paragraph."}` to add paragraphs.
 Do not replace the entire rich-text document with flattened text or write storage
 files behind active collaboration sessions.
 
@@ -137,6 +140,39 @@ leave an asynchronous gap between the final check and commit. Return 200 with
 Require owner access and the expected revision, then reuse the existing tombstone,
 session-disconnection and cleanup orchestration. Return 200 `{"deleted":true}`.
 Do not route user operations through the shared admin credential.
+
+### Document sharing
+
+`GET /api/ai/documents/{id}/sharing` requires owner access and returns:
+
+```json
+{"id":"document-id","revision":"sharing_revision","members":[{"email":"linh@example.com","role":"viewer"}],"link_role":null}
+```
+
+Members combine accepted collaborators and unexpired invitations. This revision
+tracks sharing state independently from the document content revision.
+
+`PATCH /api/ai/documents/{id}/sharing` uses the same action ID/If-Match headers and
+`{"email":"linh@example.com","role":"commenter"}`. A null role revokes access
+or cancels an invitation. SQL commits the membership/invitation, email outbox and
+approval receipt in the same transaction under a document lock. Replays do not
+send another invitation. AI responses never include private invitation tokens.
+The chatbot does not manage workspace-wide members, system accounts or link access.
+
+### Commit and retry boundaries
+
+Yjs writes are staged on a clone. The updated state and server-owned receipt are
+saved atomically before applying to the live document; receipts are outside the
+client-editable Yjs state. Content commits share the history/restore queue and
+fence incoming collaborative messages while saving. Delete receipts live with the
+tombstone; creation first reserves a stable document ID. Receipts last up to 24
+hours, with bounded capacity. This requires the existing single Node writer.
+
+Python proposals are single-use, expire in five minutes, and disappear on restart.
+No automatic write retry runs after a failed or disconnected confirmation. A
+timeout can mean the write committed: inspect the document before proposing again.
+Closing/reloading the panel restores chat text, not pending approval cards; ask
+for a fresh proposal to review current content and permissions.
 
 ## Approval, replay and idempotency
 

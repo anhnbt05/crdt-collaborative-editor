@@ -1,9 +1,14 @@
 import type { CatalogDocument } from '../../domain/documentCatalog';
+import type { MutationReceipt } from '../../domain/mutationReceipt';
 
 /** Inventory and durable deletion intent; independent of the persistence format. */
 export interface DocumentCatalogPort {
   list(): Promise<CatalogDocument[]>;
-  markDeleted(storageKey: string): Promise<CatalogDocument>;
+  markDeleted(
+    storageKey: string,
+    receipt?: MutationReceipt,
+    guard?: () => void,
+  ): Promise<CatalogDocument>;
   markPurged(storageKey: string): Promise<void>;
 }
 

@@ -11,7 +11,10 @@ import {
   upgradeStoredContract,
   RestoreGenerationError,
 } from '../../../../shared/compatibility';
-import type { ComparisonSource, HistoryComparison } from '../../../../shared/historyComparison';
+import type {
+  ComparisonSource,
+  HistoryComparison,
+} from '../../../../shared/historyComparison';
 import { HistoryComparisonError } from '../../domain/historyErrors';
 import { DocumentDeletedError } from '../../../../shared/documentAdmin';
 
@@ -23,7 +26,9 @@ export class RestoreConflict extends Error {
 
 export class RestoreWriteError extends Error {
   constructor(readonly applied: boolean) {
-    super(applied ? 'restore-applied-history-unavailable' : 'restore-save-failed');
+    super(
+      applied ? 'restore-applied-history-unavailable' : 'restore-save-failed',
+    );
   }
 }
 
@@ -31,7 +36,10 @@ export class VersionHistoryService<Document> {
   private readonly observedHashes = new Map<string, string>();
   private readonly pendingAuthors = new Map<string, Set<string>>();
   private readonly documentTasks = new Map<string, Promise<void>>();
-  private readonly checkpoints = new Map<string, { hash: string; token: string }>();
+  private readonly checkpoints = new Map<
+    string,
+    { hash: string; token: string }
+  >();
   private readonly generations = new Map<string, number>();
   private readonly restoring = new Map<string, Promise<void>>();
   private readonly retired = new Set<string>();
@@ -44,13 +52,15 @@ export class VersionHistoryService<Document> {
     await this.ready(name);
     if (!this.generations.has(name)) {
       const stored = await this.persistence.loadRecord(name);
-      if (!this.generations.has(name)) this.generations.set(name, stored?.restoreGeneration ?? 0);
+      if (!this.generations.has(name))
+        this.generations.set(name, stored?.restoreGeneration ?? 0);
     }
     return this.generations.get(name)!;
   }
 
   requireGeneration(name: string, generation: number): void {
-    if (generation !== this.generations.get(name)) throw new RestoreGenerationError();
+    if (generation !== this.generations.get(name))
+      throw new RestoreGenerationError();
   }
 
   isRestoring(name: string): boolean {
@@ -59,21 +69,33 @@ export class VersionHistoryService<Document> {
 
   private checkpoint(name: string, document: Document): string {
     const hash = this.runtime.documents.contentHash(document);
-    if (this.checkpoints.get(name)?.hash !== hash) this.checkpoints.set(name, { hash, token: this.runtime.newToken() });
+    if (this.checkpoints.get(name)?.hash !== hash)
+      this.checkpoints.set(name, { hash, token: this.runtime.newToken() });
     return this.checkpoints.get(name)!.token;
   }
 
-  private requireCheckpoint(name: string, document: Document, precondition: unknown): void {
-    if (typeof precondition !== 'string' || !precondition) throw new RestoreConflict('missing-or-invalid-precondition');
-    if (precondition !== this.checkpoint(name, document)) throw new RestoreConflict('stale-preview');
+  private requireCheckpoint(
+    name: string,
+    document: Document,
+    precondition: unknown,
+  ): void {
+    if (typeof precondition !== 'string' || !precondition)
+      throw new RestoreConflict('missing-or-invalid-precondition');
+    if (precondition !== this.checkpoint(name, document))
+      throw new RestoreConflict('stale-preview');
   }
 
   constructor(
     private readonly persistence: DocumentPersistence,
     private readonly history: HistoryStore,
     private readonly runtime: HistoryRuntime<Document>,
-    private readonly contractFor: (name: string) => Readonly<CollaborationContract> = () => CURRENT_CONTRACT,
-    private readonly restorePhase: (name: string, phase: 'prepare' | 'commit' | 'finish') => void = () => {},
+    private readonly contractFor: (
+      name: string,
+    ) => Readonly<CollaborationContract> = () => CURRENT_CONTRACT,
+    private readonly restorePhase: (
+      name: string,
+      phase: 'prepare' | 'commit' | 'finish',
+    ) => void = () => {},
   ) {}
 
   private async serialize<T>(name: string, task: () => Promise<T>): Promise<T> {
@@ -90,8 +112,20 @@ export class VersionHistoryService<Document> {
     try {
       return await current;
     } finally {
-      if (this.documentTasks.get(name) === settled) this.documentTasks.delete(name);
+      if (this.documentTasks.get(name) === settled)
+        this.documentTasks.delete(name);
     }
+  }
+
+  async withExclusiveDocument<T>(
+    name: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    return this.serialize(name, async () => {
+      if (this.retired.has(name)) throw new DocumentDeletedError();
+      await this.ready(name);
+      return task();
+    });
   }
 
   async load(name: string, document: Document): Promise<void> {
@@ -130,7 +164,10 @@ export class VersionHistoryService<Document> {
       this.pendingAuthors.set(name, new Set());
       try {
         await this.persistence.store(name, state, generation);
-        if (this.runtime.documents.hasContent(document) || (await this.history.list(name)).length > 0) {
+        if (
+          this.runtime.documents.hasContent(document) ||
+          (await this.history.list(name)).length > 0
+        ) {
           await this.history.record({
             docName: name,
             update: state,
@@ -164,7 +201,11 @@ export class VersionHistoryService<Document> {
   async list(
     name: string,
     activeDocument?: Document,
-  ): Promise<Array<Omit<HistoryEntry, 'contentHash' | 'authorIds'> & { authors: string[] }>> {
+  ): Promise<
+    Array<
+      Omit<HistoryEntry, 'contentHash' | 'authorIds'> & { authors: string[] }
+    >
+  > {
     const entries = await this.history.list(name);
     const document = activeDocument ?? this.runtime.documents.create();
     try {
@@ -172,23 +213,39 @@ export class VersionHistoryService<Document> {
         const stored = await this.persistence.load(name);
         if (stored) this.runtime.documents.apply(document, stored);
       }
-      return entries.map(({ id, docName, timestamp, size, kind, authorIds, name, pinned, metadataVersion }) => ({
-        id,
-        docName,
-        timestamp,
-        size,
-        kind,
-        name,
-        pinned,
-        metadataVersion,
-        authors: this.runtime.documents.authorNames(document, authorIds),
-      }));
+      return entries.map(
+        ({
+          id,
+          docName,
+          timestamp,
+          size,
+          kind,
+          authorIds,
+          name,
+          pinned,
+          metadataVersion,
+        }) => ({
+          id,
+          docName,
+          timestamp,
+          size,
+          kind,
+          name,
+          pinned,
+          metadataVersion,
+          authors: this.runtime.documents.authorNames(document, authorIds),
+        }),
+      );
     } finally {
       if (!activeDocument) this.runtime.documents.destroy(document);
     }
   }
 
-  async updateMetadata(name: string, id: string, input: Record<string, unknown>) {
+  async updateMetadata(
+    name: string,
+    id: string,
+    input: Record<string, unknown>,
+  ) {
     return this.serialize(name, async () => {
       if (this.retired.has(name)) throw new DocumentDeletedError();
       this.contractFor(name);
@@ -211,7 +268,12 @@ export class VersionHistoryService<Document> {
     name: string,
     id: string,
     activeDocument?: Document,
-  ): Promise<{ found: boolean; html?: string; fontId?: string; precondition?: string }> {
+  ): Promise<{
+    found: boolean;
+    html?: string;
+    fontId?: string;
+    precondition?: string;
+  }> {
     await this.ready(name);
     const update = await this.history.getUpdate(name, id);
     if (!update) return { found: false };
@@ -221,7 +283,11 @@ export class VersionHistoryService<Document> {
         const stored = await this.persistence.load(name);
         if (stored) this.runtime.documents.apply(document, stored);
       }
-      return { found: true, ...this.runtime.documents.preview(update), precondition: this.checkpoint(name, document) };
+      return {
+        found: true,
+        ...this.runtime.documents.preview(update),
+        precondition: this.checkpoint(name, document),
+      };
     } finally {
       if (!activeDocument) this.runtime.documents.destroy(document);
     }
@@ -241,7 +307,8 @@ export class VersionHistoryService<Document> {
     // A collaborator may have opened the document while disk I/O was pending.
     const opened = getDocument();
     if (opened) return read(opened);
-    if (generation !== this.generations.get(name)) return this.readLive(name, getDocument, read);
+    if (generation !== this.generations.get(name))
+      return this.readLive(name, getDocument, read);
     const document = this.runtime.documents.create();
     try {
       if (stored) this.runtime.documents.apply(document, stored);
@@ -251,8 +318,13 @@ export class VersionHistoryService<Document> {
     }
   }
 
-  async revision(name: string, getDocument: () => Document | undefined): Promise<{ revision: string }> {
-    return this.readLive(name, getDocument, (document) => ({ revision: this.runtime.documents.contentHash(document) }));
+  async revision(
+    name: string,
+    getDocument: () => Document | undefined,
+  ): Promise<{ revision: string }> {
+    return this.readLive(name, getDocument, (document) => ({
+      revision: this.runtime.documents.contentHash(document),
+    }));
   }
 
   async compare(
@@ -261,25 +333,42 @@ export class VersionHistoryService<Document> {
     to: string,
     getDocument: () => Document | undefined,
   ): Promise<HistoryComparison> {
-    if (!from || !to || (from === 'live' && to === 'live')) throw new HistoryComparisonError('invalid-sources');
+    if (!from || !to || (from === 'live' && to === 'live'))
+      throw new HistoryComparisonError('invalid-sources');
     const entries = await this.history.list(name);
-    const snapshots = new Map<string, { update: Uint8Array; entry: HistoryEntry }>();
+    const snapshots = new Map<
+      string,
+      { update: Uint8Array; entry: HistoryEntry }
+    >();
     for (const id of new Set([from, to].filter((value) => value !== 'live'))) {
       const entry = entries.find((item) => item.id === id);
       if (!entry) throw new HistoryComparisonError('snapshot-not-found');
       const contract = readContract(entry.contract ?? BASELINE_CONTRACT);
-      requireContract(contract ? upgradeStoredContract(contract) : null, this.contractFor(name));
+      requireContract(
+        contract ? upgradeStoredContract(contract) : null,
+        this.contractFor(name),
+      );
       const update = await this.history.getUpdate(name, id);
       if (!update) throw new HistoryComparisonError('snapshot-not-found');
       snapshots.set(id, { update, entry });
     }
     return this.readLive(name, getDocument, (document) => {
       const timestamp = Date.now();
-      const live = from === 'live' || to === 'live' ? this.runtime.documents.encode(document) : null;
-      const source = (id: string): { metadata: ComparisonSource; update: Uint8Array } => {
+      const live =
+        from === 'live' || to === 'live'
+          ? this.runtime.documents.encode(document)
+          : null;
+      const source = (
+        id: string,
+      ): { metadata: ComparisonSource; update: Uint8Array } => {
         if (id === 'live')
           return {
-            metadata: { id, timestamp, authors: [], fontId: this.runtime.documents.fontId(document) },
+            metadata: {
+              id,
+              timestamp,
+              authors: [],
+              fontId: this.runtime.documents.fontId(document),
+            },
             update: live!,
           };
         const { update, entry } = snapshots.get(id)!;
@@ -287,7 +376,10 @@ export class VersionHistoryService<Document> {
           metadata: {
             id,
             timestamp: entry.timestamp,
-            authors: this.runtime.documents.authorNames(document, entry.authorIds),
+            authors: this.runtime.documents.authorNames(
+              document,
+              entry.authorIds,
+            ),
             fontId: this.runtime.documents.preview(update).fontId,
             name: entry.name,
             pinned: entry.pinned,
@@ -301,7 +393,9 @@ export class VersionHistoryService<Document> {
         from: left.metadata,
         to: right.metadata,
         ...this.runtime.documents.compare(left.update, right.update),
-        liveRevision: live ? this.runtime.documents.contentHash(document) : null,
+        liveRevision: live
+          ? this.runtime.documents.contentHash(document)
+          : null,
       };
     });
   }
@@ -317,10 +411,17 @@ export class VersionHistoryService<Document> {
     return this.serialize(name, async () => {
       if (this.retired.has(name)) throw new DocumentDeletedError();
       requireContract(clientContract, this.contractFor(name));
-      const entry = (await this.history.list(name)).find((item) => item.id === id);
-      const snapshotContract = readContract(entry?.contract ?? BASELINE_CONTRACT);
+      const entry = (await this.history.list(name)).find(
+        (item) => item.id === id,
+      );
+      const snapshotContract = readContract(
+        entry?.contract ?? BASELINE_CONTRACT,
+      );
       if (entry)
-        requireContract(snapshotContract ? upgradeStoredContract(snapshotContract) : null, this.contractFor(name));
+        requireContract(
+          snapshotContract ? upgradeStoredContract(snapshotContract) : null,
+          this.contractFor(name),
+        );
       const update = await this.history.getUpdate(name, id);
       if (typeof precondition !== 'string' || !precondition)
         throw new RestoreConflict('missing-or-invalid-precondition');
@@ -341,15 +442,22 @@ export class VersionHistoryService<Document> {
         throw new RestoreWriteError(false);
       }
       requireContract(clientContract, this.contractFor(name));
-      requireContract(snapshotContract ? upgradeStoredContract(snapshotContract) : null, this.contractFor(name));
+      requireContract(
+        snapshotContract ? upgradeStoredContract(snapshotContract) : null,
+        this.contractFor(name),
+      );
       this.requireCheckpoint(name, document, precondition);
       const planned = this.runtime.documents.create();
       let release!: () => void;
       try {
-        this.runtime.documents.apply(planned, this.runtime.documents.encode(document));
+        this.runtime.documents.apply(
+          planned,
+          this.runtime.documents.encode(document),
+        );
         this.runtime.documents.restore(planned, update);
         const currentState = this.runtime.documents.encode(planned);
-        if (!Number.isSafeInteger(generation + 1)) throw new RestoreConflict('restore-generation-exhausted');
+        if (!Number.isSafeInteger(generation + 1))
+          throw new RestoreConflict('restore-generation-exhausted');
         this.restoring.set(
           name,
           new Promise<void>((resolve) => {
@@ -370,7 +478,10 @@ export class VersionHistoryService<Document> {
           token: this.runtime.newToken(),
         });
         this.pendingAuthors.delete(name);
-        this.observedHashes.set(name, this.runtime.documents.contentHash(document));
+        this.observedHashes.set(
+          name,
+          this.runtime.documents.contentHash(document),
+        );
         try {
           await this.history.record({
             docName: name,

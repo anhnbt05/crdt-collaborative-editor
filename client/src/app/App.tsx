@@ -19,6 +19,7 @@ import LoadingStatus from '../shared/components/LoadingStatus';
 import { useAppUpdate } from './hooks/useAppUpdate';
 import Welcome from '../features/home/components/Welcome';
 import AssistantPanel from '../features/ai/components/AssistantPanel';
+import MovablePortal from '../shared/ui/MovablePortal';
 import DemoNotice from './components/DemoNotice';
 import { usePageMetadata } from '../shared/hooks/usePageMetadata';
 import { useSignOut } from '../features/access/hooks/useSignOut';
@@ -46,6 +47,7 @@ function Workspace() {
   const { session } = useAccessSession();
   const documentAccess = useDocumentAccess(docName, session);
   const [panel, setPanel] = useState<'account' | 'share' | 'comments' | null>(null);
+  const [assistantContainer, setAssistantContainer] = useState<HTMLElement | null>(null);
   const { dialogRef, closeRef } = useDialogFocus(() => setPanel(null), panel !== null);
   const role = documentAccess?.access?.role;
   const editable = role ? canEdit(role) : false;
@@ -72,7 +74,12 @@ function Workspace() {
   }, [openingAdmin]);
   const visibleTitle = role ? docTitle : 'Tài liệu';
   usePageMetadata(docName, visibleTitle);
-  const assistant = aiEnabled && !session.features?.managedAuth && <AssistantPanel />;
+  const assistant = (aiEnabled || session.features?.ai) &&
+    (!session.features?.managedAuth || (session.features.ai && session.account)) &&
+    <MovablePortal container={assistantContainer}>
+      <AssistantPanel key={session.account?.id ?? 'local'} owner={session.account?.id}
+        documentId={docName || undefined} documentTitle={visibleTitle} onOpenDocument={switchDoc} />
+    </MovablePortal>;
   const authAction = useAuthAction();
   const signingIn =
     session.enabled &&
@@ -139,7 +146,7 @@ function Workspace() {
               onTitleChange={setDocTitle}
               onReloadGuardChange={setReloadGuard}
               appUpdate={appUpdate}
-              floatingContent={assistant}
+              floatingContent={<div ref={setAssistantContainer} style={{ display: 'contents' }} />}
             />
           </Suspense>
         ) : session.features?.workspace && session.account ? (
@@ -157,7 +164,7 @@ function Workspace() {
           <Welcome onOpen={switchDoc} />
         )}
       </main>
-      {!docName && assistant}
+      {assistant}
       {panel && (
         <Dialog
           ref={dialogRef}

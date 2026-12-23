@@ -2,10 +2,15 @@
 
 from typing import Protocol
 
-from .documents import Document, DocumentList, Session
+from .documents import Document, DocumentList, Session, SharingSnapshot
 
 
 class DocumentGateway(Protocol):
+    async def get_sharing(self, document_id: str) -> SharingSnapshot: ...
+
+    async def share_document(
+        self, document_id: str, payload: dict, *, revision: str, action_id: str
+    ) -> dict: ...
     async def session(self) -> Session: ...
 
     async def list_documents(self) -> DocumentList: ...

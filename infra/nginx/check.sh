@@ -7,6 +7,10 @@ cleanup() {
   if [[ -f $work/nginx.pid ]]; then
     nginx -s quit -p "$work/" -c "$work/nginx.conf"
   fi
+  if [[ -n ${upstream_pid:-} ]]; then
+    kill "$upstream_pid" 2>/dev/null || true
+    wait "$upstream_pid" 2>/dev/null || true
+  fi
   rm -rf -- "$work"
 }
 trap cleanup EXIT
@@ -25,6 +29,7 @@ sed 's/SYNCWRITE_HOST/syncwrite.test/g' "$directory/security-headers.conf" > "$w
   sed -e 's/SYNCWRITE_HOST/syncwrite.test/g' \
     -e 's/listen 80/listen 127.0.0.1:18080/g' \
     -e 's/listen 443/listen 127.0.0.1:18443/g' \
+    -e 's|http://127.0.0.1:1234|http://127.0.0.1:19349|g' \
     -e "s|/opt/syncwrite/current/client/dist|$work/site|g" \
     -e "s|/srv/syncwrite/assets/|$work/assets/|g" \
     -e "s|/etc/letsencrypt/live/syncwrite.test/fullchain.pem|$work/cert.pem|g" \
@@ -35,6 +40,20 @@ sed 's/SYNCWRITE_HOST/syncwrite.test/g' "$directory/security-headers.conf" > "$w
 } > "$work/nginx.conf"
 nginx -t -p "$work/" -c "$work/nginx.conf"
 nginx -p "$work/" -c "$work/nginx.conf"
+node --input-type=module -e '
+  import { createServer } from "node:http";
+  createServer(async (request, response) => {
+    let bytes = 0;
+    for await (const chunk of request) bytes += chunk.length;
+    response.writeHead(200, { "Content-Type": "text/event-stream" });
+    response.end("event: done\ndata: " + JSON.stringify({ path: request.url, bytes }) + "\n\n");
+  }).listen(19349, "127.0.0.1");
+' &
+upstream_pid=$!
+for _ in {1..30}; do
+  if curl --silent --fail --noproxy '*' http://127.0.0.1:19349/ >/dev/null; then break; fi
+  sleep 0.1
+done
 
 expect_robots() {
   local route=$1 expected=$2
@@ -58,4 +77,11 @@ expect_robots '/?doc=fixture' 'noindex, nofollow'
 expect_robots '/?user=fixture' 'noindex, nofollow'
 expect_robots '/?preview=1&doc=fixture' 'noindex, nofollow'
 expect_robots '/?utm_source=admin' 'index, follow'
-printf 'Nginx syntax and SPA indexing checks passed.\n'
+head -c 70000 /dev/zero | tr '\0' a > "$work/payload"
+curl --fail --silent --show-error --insecure --noproxy '*' \
+  --connect-timeout 2 --max-time 5 --resolve syncwrite.test:18443:127.0.0.1 \
+  --data-binary "@$work/payload" --dump-header "$work/headers" --output "$work/response-body" \
+  https://syncwrite.test:18443/ai-api/v1/conversations/fixture/messages
+grep -Fq '"path":"/ai-api/v1/conversations/fixture/messages","bytes":70000' "$work/response-body"
+tr -d '\r' < "$work/headers" | grep -Fixq 'X-Robots-Tag: noindex, nofollow'
+printf 'Nginx syntax, SPA indexing and AI gateway routing checks passed.\n'

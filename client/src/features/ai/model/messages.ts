@@ -2,7 +2,8 @@
 export const assistantMessages = {
   title: 'Trợ lý soạn thảo',
   subtitle: 'Viết, chỉnh sửa và lên ý tưởng',
-  emptyDescription: 'Một bản nháp, một câu văn hay một ý tưởng. Bắt đầu từ điều bạn đang nghĩ.',
+  emptyDescription:
+    'Một bản nháp, một câu văn hay một ý tưởng. Bắt đầu từ điều bạn đang nghĩ.',
   latest: 'Tin mới nhất',
   scrollToLatest: 'Xuống tin nhắn mới nhất',
   thinking: 'Đang soạn câu trả lời…',
@@ -11,14 +12,16 @@ export const assistantMessages = {
   hide: 'Thu gọn trợ lý',
   close: 'Đóng trợ lý',
   clear: 'Xóa hội thoại',
-  contextNotice: 'Cuộc hội thoại đã dài. Trợ lý chỉ ghi nhớ phần trao đổi gần nhất nên có thể bỏ sót thông tin trước đó.',
+  contextNotice:
+    'Cuộc hội thoại đã dài. Trợ lý chỉ ghi nhớ phần trao đổi gần nhất nên có thể bỏ sót thông tin trước đó.',
   contextNoticeLabel: 'Ngữ cảnh hội thoại',
   continueConversation: 'Tiếp tục hội thoại',
   continueAction: 'Tiếp tục',
   newConversationAction: 'Hội thoại mới',
   newConversation: 'Bắt đầu hội thoại mới',
   resetTitle: 'Bắt đầu hội thoại mới?',
-  resetDescription: 'Lịch sử tạm của hội thoại hiện tại sẽ bị xóa và không thể mở lại. Trợ lý sẽ không mang ngữ cảnh cũ sang hội thoại mới.',
+  resetDescription:
+    'Lịch sử tạm của hội thoại hiện tại sẽ bị xóa và không thể mở lại. Trợ lý sẽ không mang ngữ cảnh cũ sang hội thoại mới.',
   resetConfirm: 'Xóa và bắt đầu mới',
   resetting: 'Đang bắt đầu lại…',
   cancel: 'Hủy',
@@ -45,7 +48,10 @@ export const assistantMessages = {
   insertTable: 'Chèn bảng vào tin nhắn',
   tableHelp: 'Chèn bảng Markdown',
   tableTooLarge: 'Bảng và tin nhắn vượt quá 8.000 ký tự.',
-  tableTemplate: [['Cột 1', 'Cột 2'], ['A', 'B']],
+  tableTemplate: [
+    ['Cột 1', 'Cột 2'],
+    ['A', 'B'],
+  ],
   temporaryHistory: 'Lịch sử tạm thời',
   notConnected: 'chưa kết nối',
   retention: (hours: number) => `lưu ${hours} giờ`,
@@ -58,20 +64,34 @@ const errorMessages: Record<string, string> = {
   invalid_image: 'Ảnh không hợp lệ. Hãy chọn ảnh PNG, JPEG hoặc WebP.',
   body_too_large: 'Ảnh quá lớn. Hãy chọn ảnh tối đa 5 MiB.',
   authentication_required: 'Vui lòng đăng nhập.',
+  document_changed:
+    'Tài liệu đã thay đổi. Hãy yêu cầu trợ lý đọc lại và đề xuất mới.',
+  document_access_denied: 'Bạn không có quyền thực hiện thao tác này.',
+  document_not_found: 'Tài liệu không còn khả dụng.',
+  document_too_large:
+    'Tài liệu quá dài để xử lý trong một lượt. Hãy dùng một đoạn ngắn hơn.',
+  action_missing_or_expired: 'Đề xuất đã hết hạn. Hãy yêu cầu đề xuất mới.',
+  action_approval_required: 'Thao tác này cần được bạn duyệt trước.',
+  replacement_crosses_blocks:
+    'Hãy đề xuất sửa từng đoạn văn để giữ nguyên định dạng tài liệu.',
   local_session_expired: 'Phiên đã hết hạn. Hãy mở lại trợ lý.',
   conversation_not_found: 'Hội thoại đã hết hạn hoặc bị xóa.',
   conversation_busy: 'Trợ lý đang trả lời. Vui lòng chờ.',
   gemini_not_configured: 'Dịch vụ AI chưa được cấu hình.',
-  gemini_rate_limited: 'Gemini đang giới hạn truy cập (429). Vui lòng thử lại sau.',
-  gemini_quota_unavailable: 'Model này có hạn mức bằng 0. Hãy kiểm tra model và project.',
+  gemini_rate_limited:
+    'Gemini đang giới hạn truy cập (429). Vui lòng thử lại sau.',
+  gemini_quota_unavailable:
+    'Model này có hạn mức bằng 0. Hãy kiểm tra model và project.',
   gemini_model_not_found: 'Không tìm thấy model. Hãy kiểm tra cấu hình.',
   gemini_invalid_api_key: 'API key không hợp lệ.',
   gemini_access_denied: 'Project chưa được phép dùng model này.',
   gemini_invalid_request: 'Cấu hình gửi đến Gemini chưa hợp lệ.',
-  gemini_response_incomplete_or_blocked: 'Chưa nhận đủ câu trả lời. Hãy thử yêu cầu ngắn hơn.',
+  gemini_response_incomplete_or_blocked:
+    'Chưa nhận đủ câu trả lời. Hãy thử yêu cầu ngắn hơn.',
   history_store_unavailable: 'Chưa tải được lịch sử. Vui lòng thử lại.',
   agent_rate_limited: 'Bạn gửi quá nhanh. Vui lòng chờ một chút.',
-  document_tools_require_backend_auth: 'Vui lòng đăng nhập để truy cập tài liệu.',
+  document_tools_require_backend_auth:
+    'Vui lòng đăng nhập để truy cập tài liệu.',
   backend_auth_contract_not_implemented: 'Backend chưa hỗ trợ đăng nhập.',
   turn_timeout: 'Hết thời gian chờ. Vui lòng thử lại.',
   service_unavailable: 'Chưa kết nối được dịch vụ AI.',
@@ -83,4 +103,21 @@ const errorMessages: Record<string, string> = {
 
 export function aiErrorMessage(code: string): string {
   return errorMessages[code] || 'Chưa thể trả lời. Vui lòng thử lại.';
+}
+
+export function aiReplyText(text: string, hasActions = false): string {
+  if (text === '[confirmation_required]' || (!text && hasActions)) {
+    return hasActions
+      ? 'Mình đã chuẩn bị đề xuất bên dưới. Bạn kiểm tra và duyệt trước khi áp dụng nhé.'
+      : 'Lượt này đã tạo đề xuất thay đổi. Nếu chưa duyệt, hãy yêu cầu đề xuất mới để kiểm tra lại.';
+  }
+  const messages: Record<string, string> = {
+    '[tool_results_ready]':
+      'Đã đọc thông tin. Bạn có thể hỏi tiếp để mình giải thích hoặc đề xuất thay đổi.',
+    '[model_call_limit]':
+      'Đã đến giới hạn xử lý của lượt này. Bạn hãy chia yêu cầu thành các bước nhỏ hơn.',
+    '[tool_call_limit]':
+      'Yêu cầu cần quá nhiều thao tác. Bạn hãy chia thành các bước nhỏ hơn.',
+  };
+  return messages[text] ?? text;
 }
