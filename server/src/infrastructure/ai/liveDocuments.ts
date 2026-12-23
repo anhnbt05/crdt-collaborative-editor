@@ -2,10 +2,10 @@ import * as Y from 'yjs';
 import { setImmediate as settleMessages } from 'node:timers/promises';
 import type { Hocuspocus } from '@hocuspocus/server';
 import type {
-  AiDocumentChange,
   AiDocumentContent,
   MutationGuard,
 } from '../../application/ports/aiDocuments';
+import type { AiDocumentChange } from '../../domain/aiDocumentMutation';
 import type { MutationReceipt } from '../../domain/mutationReceipt';
 import type { VersionHistoryService } from '../../application/services/versionHistory';
 import type { DocumentAdminService } from '../../application/services/documentAdmin';

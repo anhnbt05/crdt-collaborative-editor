@@ -1,6 +1,10 @@
 import type { Role } from '../../../../shared/access';
 import type { AiIdentity } from './ai';
 import type { MutationReceipt } from '../../domain/mutationReceipt';
+import type {
+  AiDocumentChange,
+  AiDocumentMutation,
+} from '../../domain/aiDocumentMutation';
 
 export interface AiDocumentSnapshot {
   id: string;
@@ -9,12 +13,6 @@ export interface AiDocumentSnapshot {
   revision: string;
 }
 export type AiDocumentView = AiDocumentSnapshot & { role: Role };
-export interface AiDocumentChange {
-  title?: string;
-  find_text?: string;
-  replacement?: string;
-  append_text?: string;
-}
 export type MutationGuard = () => Promise<() => void>;
 
 export interface AiDocumentContent {
@@ -39,19 +37,14 @@ export interface AiCreationKeys {
 }
 
 export interface AiDocumentsApplication {
-  list(
-    identity: AiIdentity,
-  ): Promise<{
+  list(identity: AiIdentity): Promise<{
     documents: Array<Omit<AiDocumentView, 'text'>>;
     has_more: boolean;
   }>;
   get(identity: AiIdentity, id: string): Promise<AiDocumentView>;
   execute(
     identity: AiIdentity,
-    kind: 'create' | 'update' | 'delete',
-    id: string | undefined,
-    body: Record<string, unknown>,
+    mutation: AiDocumentMutation,
     action: string,
-    revision?: string,
   ): Promise<Record<string, unknown>>;
 }

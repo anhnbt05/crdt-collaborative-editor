@@ -59,6 +59,9 @@ delegations cannot commit a proposal. A confirmation delegation is bound to the
 human-approved action ID. The backend's application services use ports for live
 content, creation reservations and sharing; infrastructure adapters coordinate
 Yjs, atomic files and SQL receipts. This preserves the single-writer topology.
+Document mutation factories validate inputs and return typed create/update/delete
+commands before the use case runs. Application services depend on the specific
+access/workspace operations they need; the HTTP adapters consume application ports.
 
 The flat files inside `core/` are small shared modules: `documents.py` defines
 backend data, `ports.py` defines the backend protocol, `errors.py` and

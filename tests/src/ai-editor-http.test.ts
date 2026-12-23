@@ -244,6 +244,88 @@ it('rejects stale revisions without changing the document', async () => {
   expect((await f.read()).body.title).toBe('Peer title');
 });
 
+it('rejects malformed changes and missing revisions before creating a mutation receipt', async () => {
+  const f = await fixture();
+  const before = (await f.read()).body;
+  const invalidChanges = [
+    {},
+    { owner_id: f.bob.account.id },
+    { title: '' },
+    { title: 'x'.repeat(81) },
+    { title: 12 },
+    { find_text: 'Hello' },
+    { replacement: 'Hi' },
+    { find_text: '', replacement: 'Hi' },
+    { find_text: 'Hello', replacement: 'Hi', append_text: 'Additional text' },
+    { append_text: 'x'.repeat(16001) },
+    { find_text: 'Hello', replacement: null },
+  ];
+  for (const change of invalidChanges) {
+    f.forward((request) =>
+      f.callback(
+        request,
+        `/documents/${f.doc}`,
+        'PATCH',
+        change,
+        before.revision,
+      ),
+    );
+    expect((await f.proxy(`/actions/${actionId}/confirm`)).status).toBe(400);
+  }
+  for (const revision of [undefined, 'invalid revision']) {
+    f.forward((request) =>
+      f.callback(
+        request,
+        `/documents/${f.doc}`,
+        'PATCH',
+        { title: 'Must not apply' },
+        revision,
+      ),
+    );
+    expect((await f.proxy(`/actions/${actionId}/confirm`)).status).toBe(409);
+  }
+  expect((await f.read()).body).toEqual(before);
+  const stored = await new FileDocumentPersistence(f.directory).loadRecord(
+    f.doc,
+  );
+  expect(stored?.receipts ?? []).toEqual([]);
+});
+
+it('applies a rename and paragraph append together, preserving existing rich text and replay behavior', async () => {
+  const f = await fixture();
+  const before = (await f.read()).body;
+  const apply = () => {
+    f.forward((request) =>
+      f.callback(
+        request,
+        `/documents/${f.doc}`,
+        'PATCH',
+        {
+          title: 'Approved report',
+          append_text: 'First new paragraph.\nSecond new paragraph.',
+        },
+        before.revision,
+      ),
+    );
+    return f.proxy(`/actions/${actionId}/confirm`);
+  };
+  expect((await apply()).status).toBe(200);
+  expect((await apply()).status).toBe(200);
+  const after = (await f.read()).body;
+  expect(after.title).toBe('Approved report');
+  expect(after.text).toBe(
+    'Hello world\nFirst new paragraph.\nSecond new paragraph.',
+  );
+  const live = await f.server.openDirectConnection(f.doc);
+  try {
+    expect(firstParagraphText(live.document!).toString()).toContain(
+      '<bold>world</bold>',
+    );
+  } finally {
+    await live.disconnect();
+  }
+});
+
 it.each(['viewer', 'commenter'] as const)(
   '%s may read but cannot approve document edits',
   async (role) => {

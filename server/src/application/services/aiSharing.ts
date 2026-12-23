@@ -1,11 +1,15 @@
 import type { AccessService } from '../ports/access';
 import type { AiIdentity } from '../ports/ai';
+import type { AiSharingApplication } from '../ports/aiSharing';
 import { RequestError } from '../../domain/requestError';
 import { isSharedRole } from '../../../../shared/access';
 
-export class AiSharing {
+export class AiSharing implements AiSharingApplication {
   constructor(
-    private readonly access: AccessService,
+    private readonly access: Pick<
+      AccessService,
+      'account' | 'require' | 'sharing' | 'share' | 'invalidate'
+    >,
     private readonly changed: () => Promise<void>,
     private readonly fingerprint: (parts: unknown[]) => string,
   ) {}

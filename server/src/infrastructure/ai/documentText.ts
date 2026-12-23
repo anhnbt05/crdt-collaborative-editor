@@ -2,7 +2,7 @@ import * as Y from 'yjs';
 import { createHash } from 'node:crypto';
 import { contentHash } from '../collaboration/historyContent';
 import { documentTitle } from '../collaboration/documentTitle';
-import type { AiDocumentChange } from '../../application/ports/aiDocuments';
+import type { AiDocumentChange } from '../../domain/aiDocumentMutation';
 import { RequestError } from '../../domain/requestError';
 
 interface Span {

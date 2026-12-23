@@ -27,7 +27,7 @@ import type { AiDelegationBroker } from '../../application/ports/ai';
 import { createAiGatewayHttp } from './aiGatewayHttp';
 import { createAiBackendHttp } from './aiBackendHttp';
 import type { AiDocumentsApplication } from '../../application/ports/aiDocuments';
-import type { AiSharing } from '../../application/services/aiSharing';
+import type { AiSharingApplication } from '../../application/ports/aiSharing';
 
 const identityMutations = new Set([
   '/api/auth/sign-in/email',
@@ -44,7 +44,7 @@ interface HttpDependencies {
   aiServiceUrl?: string;
   aiDelegations?: AiDelegationBroker;
   aiDocuments?: AiDocumentsApplication;
-  aiSharing?: AiSharing;
+  aiSharing?: AiSharingApplication;
   onApiActivity?: () => void;
   access?: AccessService;
   accessChanged: () => void | Promise<void>;

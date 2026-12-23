@@ -4,12 +4,17 @@ import { RequestError } from '../../domain/requestError';
 import { replyJson, requireHttpMethod } from './httpResponse';
 import type { AiDocumentsApplication } from '../../application/ports/aiDocuments';
 import { readJsonBody } from '../security/requestSecurity';
-import type { AiSharing } from '../../application/services/aiSharing';
+import type { AiSharingApplication } from '../../application/ports/aiSharing';
+import {
+  createAiDocumentMutation,
+  updateAiDocumentMutation,
+  deleteAiDocumentMutation,
+} from '../../domain/aiDocumentMutation';
 
 export function createAiBackendHttp(
   broker: AiDelegationBroker | undefined,
   documents?: AiDocumentsApplication,
-  sharing?: AiSharing,
+  sharing?: AiSharingApplication,
 ) {
   return async ({ request, response }: onRequestPayload, url: URL) => {
     if (!url.pathname.startsWith('/api/ai/')) return;
@@ -64,9 +69,7 @@ export function createAiBackendHttp(
         response,
         await documents.execute(
           identity,
-          'create',
-          undefined,
-          await readJsonBody(request, 136 * 1024),
+          createAiDocumentMutation(await readJsonBody(request, 136 * 1024)),
           action,
         ),
         201,
@@ -91,13 +94,14 @@ export function createAiBackendHttp(
         response,
         await documents.execute(
           identity,
-          request.method === 'PATCH' ? 'update' : 'delete',
-          id,
           request.method === 'PATCH'
-            ? await readJsonBody(request, 136 * 1024)
-            : {},
+            ? updateAiDocumentMutation(
+                id,
+                revision,
+                await readJsonBody(request, 136 * 1024),
+              )
+            : deleteAiDocumentMutation(id, revision),
           action,
-          revision,
         ),
       );
     }
