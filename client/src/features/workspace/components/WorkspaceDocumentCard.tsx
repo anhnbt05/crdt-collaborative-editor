@@ -3,6 +3,12 @@ import type { WorkspaceDocument } from '../../../../../shared/workspace';
 import Button from '../../../shared/ui/Button';
 import { labels } from '../../access/model/presentation';
 
+const updatedAtFormat = new Intl.DateTimeFormat('vi-VN', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+
 export default function WorkspaceDocumentCard({
   document,
   onOpen,
@@ -37,9 +43,7 @@ export default function WorkspaceDocumentCard({
       </Button>
       <div className="document-card-metadata">
         <time dateTime={new Date(document.updatedAt).toISOString()} title="Cập nhật gần nhất">
-          {new Intl.DateTimeFormat('vi', { day: 'numeric', month: 'short' }).format(
-            document.updatedAt,
-          )}
+          {updatedAtFormat.format(document.updatedAt)}
         </time>
         {document.role !== 'owner' && <span className="role-badge">{labels[document.role]}</span>}
       </div>
