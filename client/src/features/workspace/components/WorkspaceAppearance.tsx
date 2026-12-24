@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react';
 import { Check, ImagePlus, RotateCcw } from 'lucide-react';
 import { BACKGROUNDS, type PersonalWorkspace } from '../../../../../shared/workspace';
+import { IMAGE_TYPES } from '../../../../../shared/images';
 import Button from '../../../shared/ui/Button';
 import FormField from '../../../shared/ui/FormField';
 import { THEMES } from '../../../shared/theme/themes';
@@ -103,7 +104,7 @@ export default function WorkspaceAppearance({
           <span>{uploading ? 'Đang tải ảnh…' : 'Tải ảnh nền của bạn'}</span>
           <input
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
+            accept={IMAGE_TYPES.join(',')}
             disabled={busy}
             onChange={(e) => {
               void upload(e.target.files?.[0]);

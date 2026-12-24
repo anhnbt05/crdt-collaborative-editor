@@ -1,5 +1,6 @@
 import { accessRequest, AccessError } from '../../../shared/access/session';
 import { httpClient } from '../../../shared/http/httpClient';
+import { IMAGE_TYPES, MAX_IMAGE_BYTES } from '../../../../../shared/images';
 import type {
   PersonalWorkspace,
   WorkspaceOverview,
@@ -51,8 +52,8 @@ export async function removeDocument(id: string) {
 }
 export function validateBackgroundFile(file: File): void {
   if (
-    file.size > 5 * 1024 * 1024 ||
-    !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)
+    file.size > MAX_IMAGE_BYTES ||
+    !IMAGE_TYPES.some(type => type === file.type)
   )
     throw new AccessError(400, 'invalid-background');
 }
