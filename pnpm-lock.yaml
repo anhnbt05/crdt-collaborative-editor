@@ -23,7 +23,7 @@ importers:
         version: 5.9.3
       vite:
         specifier: 6.4.6
-        version: 6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16)
+        version: 6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16)
 
   client:
     dependencies:
@@ -108,16 +108,16 @@ importers:
         version: 18.3.7(@types/react@18.3.32)
       '@vitejs/plugin-react':
         specifier: ^4.2.0
-        version: 4.7.0(vite@6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16))
+        version: 4.7.0(vite@6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16))
       typescript:
         specifier: ^5.3.3
         version: 5.9.3
       vite:
         specifier: 6.4.6
-        version: 6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16)
+        version: 6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16)
       vite-plugin-pwa:
         specifier: ^2.0.0
-        version: 2.0.0(vite@6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16))(workbox-build@7.4.1(@types/babel__core@7.20.5))(workbox-window@7.4.1)
+        version: 2.0.0(vite@6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16))(workbox-build@7.4.1(@types/babel__core@7.20.5))(workbox-window@7.4.1)
 
   server:
     dependencies:
@@ -144,8 +144,8 @@ importers:
         version: 13.6.33
     devDependencies:
       '@types/node':
-        specifier: ^20.11.0
-        version: 20.19.43
+        specifier: ^22.20.8
+        version: 22.20.8
       '@types/nodemailer':
         specifier: 8.0.2
         version: 8.0.2
@@ -165,8 +165,8 @@ importers:
         specifier: ^1.66.1
         version: 1.66.1
       '@types/node':
-        specifier: ^20.11.0
-        version: 20.19.43
+        specifier: ^22.20.8
+        version: 22.20.8
       '@types/nodemailer':
         specifier: 8.0.2
         version: 8.0.2
@@ -190,7 +190,7 @@ importers:
         version: 4.23.16
       vitest:
         specifier: 4.1.12
-        version: 4.1.12(@types/node@20.19.43)(vite@6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16))
+        version: 4.1.12(@types/node@22.20.8)(vite@6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16))
       ws:
         specifier: ^8.23.4
         version: 8.23.4
@@ -1803,8 +1803,8 @@ packages:
   '@types/mdurl@2.0.0':
     resolution: {integrity: sha512-RGdgjQUZba5p6QEFAVx2OGb8rQDL/cPRG7GiedRzMcJ1tYnUANBncjbSB1NRGwbvjcPeikRABz2nshyPk1bhWg==}
 
-  '@types/node@20.19.43':
-    resolution: {integrity: sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA==}
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
   '@types/nodemailer@8.0.2':
     resolution: {integrity: sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA==}
@@ -4846,17 +4846,17 @@ snapshots:
 
   '@types/mdurl@2.0.0': {}
 
-  '@types/node@20.19.43':
+  '@types/node@22.20.8':
     dependencies:
       undici-types: 6.21.0
 
   '@types/nodemailer@8.0.2':
     dependencies:
-      '@types/node': 20.19.43
+      '@types/node': 22.20.8
 
   '@types/pg@8.23.1':
     dependencies:
-      '@types/node': 20.19.43
+      '@types/node': 22.20.8
       pg-protocol: 1.16.1
       pg-types: 2.2.0
 
@@ -4879,9 +4879,9 @@ snapshots:
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 20.19.43
+      '@types/node': 22.20.8
 
-  '@vitejs/plugin-react@4.7.0(vite@6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16))':
+  '@vitejs/plugin-react@4.7.0(vite@6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16))':
     dependencies:
       '@babel/core': 7.29.16
       '@babel/plugin-transform-react-jsx-self': 7.29.7(@babel/core@7.29.16)
@@ -4889,7 +4889,7 @@ snapshots:
       '@rolldown/pluginutils': 1.0.0-beta.27
       '@types/babel__core': 7.20.5
       react-refresh: 0.17.0
-      vite: 6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16)
+      vite: 6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16)
     transitivePeerDependencies:
       - supports-color
 
@@ -4902,13 +4902,13 @@ snapshots:
       chai: 6.3.0
       tinyrainbow: 3.2.1
 
-  '@vitest/mocker@4.1.12(vite@6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16))':
+  '@vitest/mocker@4.1.12(vite@6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16)
+      vite: 6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16)
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
@@ -6252,18 +6252,18 @@ snapshots:
 
   uuid@11.1.1: {}
 
-  vite-plugin-pwa@2.0.0(vite@6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16))(workbox-build@7.4.1(@types/babel__core@7.20.5))(workbox-window@7.4.1):
+  vite-plugin-pwa@2.0.0(vite@6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16))(workbox-build@7.4.1(@types/babel__core@7.20.5))(workbox-window@7.4.1):
     dependencies:
       debug: 4.4.3
       pretty-bytes: 6.1.1
       tinyglobby: 0.2.17
-      vite: 6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16)
+      vite: 6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16)
       workbox-build: 7.4.1(@types/babel__core@7.20.5)
       workbox-window: 7.4.1
     transitivePeerDependencies:
       - supports-color
 
-  vite@6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16):
+  vite@6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16):
     dependencies:
       esbuild: 0.25.12
       fdir: 6.5.0(picomatch@4.0.7)
@@ -6272,15 +6272,15 @@ snapshots:
       rollup: 4.69.2
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 20.19.43
+      '@types/node': 22.20.8
       fsevents: 2.3.3
       terser: 5.51.4
       tsx: 4.23.16
 
-  vitest@4.1.12(@types/node@20.19.43)(vite@6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16)):
+  vitest@4.1.12(@types/node@22.20.8)(vite@6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16)):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16))
+      '@vitest/mocker': 4.1.12(vite@6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -6297,10 +6297,10 @@ snapshots:
       tinyexec: 1.5.1
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.1
-      vite: 6.4.6(@types/node@20.19.43)(terser@5.51.4)(tsx@4.23.16)
+      vite: 6.4.6(@types/node@22.20.8)(terser@5.51.4)(tsx@4.23.16)
       why-is-node-running: 2.3.0
     optionalDependencies:
-      '@types/node': 20.19.43
+      '@types/node': 22.20.8
     transitivePeerDependencies:
       - msw
 

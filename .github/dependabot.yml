@@ -22,6 +22,10 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: vite
         update-types: ['version-update:semver-major']
+      - dependency-name: '@vitejs/plugin-react'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
       - dependency-name: vitest
@@ -51,8 +55,9 @@ updates:
     schedule:
       interval: weekly
     ignore:
+      # Python feature releases change the minor number; CI and runtime stay on 3.12.
       - dependency-name: python
-        update-types: ['version-update:semver-major']
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
   - package-ecosystem: docker
     directory: /
     schedule:
