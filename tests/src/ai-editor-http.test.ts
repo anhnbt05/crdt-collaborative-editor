@@ -19,7 +19,10 @@ import {
   contractParameters,
 } from '../../shared/compatibility';
 import { waitForSynced } from './benchmarks/runtime';
-import { createServer } from '../../server/src/bootstrap/createServer';
+import {
+  createServer,
+  type CreateServerOptions,
+} from '../../server/src/bootstrap/createServer';
 import { FileAccessService } from '../../server/src/infrastructure/security/fileAccess';
 import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
 import { documentStorageKey } from '../../server/src/infrastructure/persistence/documentStorageKey';
@@ -34,6 +37,7 @@ const actionId = 'approved_action_0123456789012345';
 
 async function fixture(
   persistenceFactory?: (directory: string) => FileDocumentPersistence,
+  createDocumentSearch?: CreateServerOptions['createDocumentSearch'],
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'syncwrite-ai-http-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
@@ -89,6 +93,7 @@ async function fixture(
     access,
     workspace,
     persistence: persistenceFactory?.(directory),
+    createDocumentSearch,
     aiServiceUrl: endpoint,
     quiet: true,
     stopOnSignals: false,
@@ -371,6 +376,45 @@ it('an unshared account cannot list or read another account document', async () 
   f.forward((request) => f.callback(request, '/documents'));
   const response = await f.proxy('/session', f.bob.token);
   expect(await response.json()).toEqual({ documents: [], has_more: false });
+});
+
+it('searches as the delegated account over persisted documents and validates the query', async () => {
+  const search = vi.fn(async (_user: string, _query: string) => ({
+    document_ids: ['match'],
+    has_more: false,
+    incomplete: false,
+  }));
+  let load!: (id: string) => Promise<Uint8Array | undefined>;
+  const f = await fixture(undefined, (loader) => {
+    load = loader;
+    return { search };
+  });
+  const send = (body: object) => {
+    f.forward((request) => f.callback(request, '/search', 'POST', body));
+    return f.proxy('/session', f.bob.token);
+  };
+  const result = await send({ query: ' báo cáo ' });
+  expect(result.status).toBe(200);
+  expect(await result.json()).toEqual({
+    document_ids: ['match'],
+    has_more: false,
+    incomplete: false,
+  });
+  expect(search.mock.calls).toEqual([[f.bob.account.id, 'báo cáo']]);
+  for (const body of [{}, { query: ' ' }, { query: 'a'.repeat(1001) }])
+    expect((await send(body)).status).toBe(400);
+  f.forward((request) => f.callback(request, '/search'));
+  expect((await f.proxy('/session')).status).toBe(405);
+
+  const stored = new Y.Doc();
+  Y.applyUpdate(stored, (await load(f.doc))!);
+  expect(firstParagraphText(stored).toString()).toContain('world');
+});
+
+it('reports document search as unavailable without an index', async () => {
+  const f = await fixture();
+  f.forward((request) => f.callback(request, '/search', 'POST', { query: 'a' }));
+  expect((await f.proxy('/session')).status).toBe(503);
 });
 
 it('a failed atomic save leaves live content unchanged and clears the mutation fence', async () => {

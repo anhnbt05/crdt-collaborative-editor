@@ -266,14 +266,15 @@ Receipt chống lặp lưu tối đa 24 giờ; đây chưa phải audit log cho 
   idempotency bền vững gắn với mutation, không dùng quyền system admin thay user.
 - [x] UI giữ `pending_actions` trong panel, preview trước/sau, approve/cancel, stale/expired/error states;
   AI insert và rename cũng đi qua flow này.
+- [x] Tìm theo từ khóa trong mọi tài liệu có quyền xem; tự lập chỉ mục khi tìm, không cần
+  chạy script. Chưa tìm theo ngữ nghĩa hoặc không dấu.
 - [x] Cảnh báo thiếu ngữ cảnh, tiếp tục/tạo mới và xác nhận xóa hội thoại.
 - [x] Xóa tài liệu từ workspace/admin và xóa hội thoại đều có xác nhận.
 - [x] Tool mời/thu hồi/đổi quyền theo tài liệu với approval và receipt chống lặp.
 - [x] Đồng bộ Python contract/docs với Better Auth và đủ 4 document roles hiện có.
 - [ ] Audit log tra cứu theo actor/thao tác/kết quả, không lưu nội dung nhạy cảm.
 - [ ] Đánh giá chất lượng theo tác vụ/ngôn ngữ để chọn model mạnh; thêm task routing
-  nếu đem lại lợi ích đo được. RAG hiện mới lexical trên trang tối đa 20 doc, chưa là
-  tìm kiếm toàn bộ kho tài liệu.
+  nếu đem lại lợi ích đo được.
 - [ ] Ngân sách token/tiền theo user/ngày, metrics và cảnh báo; xử lý UI tất cả model
   bận bằng thử lại có kiểm soát; không retry tự động thao tác ghi đã có thể commit.
 - [x] Test auth/ACL/approve/CRDT và model giả lập 429/5xx/partial stream/quota cạn.

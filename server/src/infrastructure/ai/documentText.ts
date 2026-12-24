@@ -5,13 +5,16 @@ import { documentTitle } from '../collaboration/documentTitle';
 import type { AiDocumentChange } from '../../domain/aiDocumentMutation';
 import { RequestError } from '../../domain/requestError';
 
+/** Longest document the assistant contract can read. */
+export const MAX_AI_TEXT = 100000;
+
 interface Span {
   node: Y.XmlText;
   start: number;
   text: string;
 }
 
-function documentText(document: Y.Doc) {
+export function documentText(document: Y.Doc) {
   const spans: Span[] = [];
   let text = '';
   function visit(node: Y.XmlElement | Y.XmlText | Y.XmlHook) {
@@ -45,7 +48,7 @@ export function captureAiDocument(
   generation: number,
 ) {
   const text = documentText(document).text;
-  if (text.length > 100000) throw new RequestError(413, 'document_too_large');
+  if (text.length > MAX_AI_TEXT) throw new RequestError(413, 'document_too_large');
   const title = documentTitle(document) || 'Tài liệu chưa đặt tên';
   const revision = createHash('sha256')
     .update(contentHash(document))

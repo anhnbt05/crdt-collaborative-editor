@@ -188,6 +188,14 @@ export const documents = appSchema.table(
     ),
   ],
 );
+/** Distinct words only; the text itself stays in the document files. */
+export const documentSearch = appSchema.table('document_search', {
+  documentId: text('document_id')
+    .primaryKey()
+    .references(() => documents.id, { onDelete: 'cascade' }),
+  sourceUpdatedAt: timestamp('source_updated_at', { withTimezone: true }).notNull(),
+  terms: text('terms').array().notNull(),
+});
 export const documentMembers = appSchema.table(
   'document_members',
   {

@@ -70,7 +70,21 @@ Return 401 for missing/invalid/expired identity. A 404 here becomes
 
 Filter ACLs before pagination. Do not disclose inaccessible document IDs/titles.
 Return at most 20 non-deleted documents; indicate additional results with
-`has_more`. The initial lexical retriever only searches this page.
+`has_more`.
+
+### Search documents
+
+`POST /api/ai/search` with `{"query":"quarterly report"}` (at most 1,000 characters):
+
+```json
+{"document_ids":["document-id"],"has_more":false,"incomplete":false}
+```
+
+Return at most ten candidates the account owns or was invited to, best match first.
+`has_more` means further documents matched. `incomplete` means some accessible
+documents could not be indexed in time or read, so an empty result is not conclusive.
+The query travels in the body because URLs can reach access logs. Candidates carry no
+content: the agent reads each one through the endpoint below, which rechecks access.
 
 ### Read Live state
 
@@ -196,12 +210,17 @@ operation, document ID and result, not raw content or credentials.
 
 ## RAG integration limits
 
-The current retriever reads the first 20 accessible documents, considers the first
-60K characters of each, chunks into 1000 characters with 200 overlap, scores
-keywords and returns at most five passages with document/revision/offset metadata.
-It explicitly reports limited coverage; it is not semantic/vector search.
+`syncwrite.document_search` stores the distinct lowercase words of each document's
+title and text, not the text itself. A search first reindexes accessible documents
+whose `documents.updated_at` changed since they were indexed, for up to five seconds;
+the next search continues with the rest. No backfill command is required. Edits become
+searchable once the editor saves them, normally within a few seconds.
 
-For larger collections, add an authorized search endpoint or a revision-aware
-hybrid index. Update or remove indexed content on edit/deletion and apply current
-ACLs before returning passages to the model. Redis conversation storage does not
-provide this document retrieval/indexing capability.
+The backend ranks documents by matched words, weighting rare words higher. The agent
+reads up to ten candidates from Live state, chunks them into 1000 characters with 200
+overlap, scores keywords and returns at most five passages with document, revision and
+offset metadata. This is keyword matching: synonyms and words typed without Vietnamese
+diacritics do not match. Documents over 100K characters are never candidates.
+
+Deleting a document erases its words in the same transaction. Redis conversation
+storage does not provide document retrieval or indexing.

@@ -1,4 +1,5 @@
 import copy
+import json
 from contextlib import asynccontextmanager
 
 import httpx
@@ -72,7 +73,7 @@ class ContractBackend:
         self.requests = []
         self.writes = []
         self.auth_implemented = True
-        self.stale_listing = False
+        self.search_result = {"document_ids": ["doc-1"], "has_more": False, "incomplete": False}
         self.sharing = {"id": "doc-1", "revision": "s1", "members": [], "link_role": None}
 
     def handle(self, request: httpx.Request):
@@ -94,9 +95,13 @@ class ContractBackend:
                 for doc in self.documents.values()
                 if (token, doc["id"]) in self.roles
             ]
-            if self.stale_listing:
-                docs.append({"id": "doc-2", "title": "Private", "revision": "r1", "role": "viewer"})
             return httpx.Response(200, json={"documents": docs, "has_more": False})
+        if request.method == "POST" and path == "/api/ai/search":
+            if self.search_result is None:
+                return httpx.Response(404)
+            assert not request.url.query
+            assert json.loads(request.content)["query"]
+            return httpx.Response(200, json=self.search_result)
         if request.method == "POST" and path == "/api/ai/documents":
             assert request.headers.get("Idempotency-Key")
             self.writes.append(request)
@@ -130,8 +135,6 @@ class ContractBackend:
         if request.method == "DELETE":
             del self.documents[doc_id]
             return httpx.Response(200, json={"deleted": True})
-        import json
-
         changes = json.loads(request.content)
         if "title" in changes:
             doc["title"] = changes["title"]

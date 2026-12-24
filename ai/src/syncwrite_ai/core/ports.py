@@ -2,7 +2,7 @@
 
 from typing import Protocol
 
-from .documents import Document, DocumentList, Session, SharingSnapshot
+from .documents import Document, DocumentList, SearchCandidates, Session, SharingSnapshot
 
 
 class DocumentGateway(Protocol):
@@ -14,6 +14,8 @@ class DocumentGateway(Protocol):
     async def session(self) -> Session: ...
 
     async def list_documents(self) -> DocumentList: ...
+
+    async def search_documents(self, query: str) -> SearchCandidates: ...
 
     async def get_document(self, document_id: str) -> Document: ...
 

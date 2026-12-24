@@ -7,5 +7,6 @@ export async function assertDatabaseReady(db: Database) {
     from syncwrite.workspaces w cross join syncwrite.comments c
     cross join syncwrite.email_outbox e cross join syncwrite.users u
     cross join syncwrite.ai_sharing_receipts a
-    cross join syncwrite.workspace_background_images b limit 0`);
+    cross join syncwrite.workspace_background_images b
+    cross join syncwrite.document_search s limit 0`);
 }

@@ -20,6 +20,7 @@ import {
   comments,
   documentMembers,
   documents,
+  documentSearch,
   emailOutbox,
   invitations,
   session,
@@ -614,6 +615,7 @@ export class PostgresAccessService implements AccessService {
         .where(eq(documentMembers.documentId, doc.id));
       await tx.delete(invitations).where(eq(invitations.documentId, doc.id));
       await tx.delete(comments).where(eq(comments.documentId, doc.id));
+      await tx.delete(documentSearch).where(eq(documentSearch.documentId, doc.id));
     });
   }
 }

@@ -32,6 +32,17 @@ export interface AiDocumentContent {
   ): Promise<Record<string, unknown>>;
 }
 
+export interface AiSearchCandidates {
+  document_ids: string[];
+  has_more: boolean;
+  /** Some accessible documents could not be indexed in time to be searched. */
+  incomplete: boolean;
+}
+
+export interface AiDocumentSearch {
+  search(userId: string, query: string): Promise<AiSearchCandidates>;
+}
+
 export interface AiCreationKeys {
   reserve(actor: string, action: string, fingerprint: string): Promise<string>;
 }
@@ -41,6 +52,7 @@ export interface AiDocumentsApplication {
     documents: Array<Omit<AiDocumentView, 'text'>>;
     has_more: boolean;
   }>;
+  search(identity: AiIdentity, query: string): Promise<AiSearchCandidates>;
   get(identity: AiIdentity, id: string): Promise<AiDocumentView>;
   execute(
     identity: AiIdentity,
