@@ -188,6 +188,18 @@ it('read-only chat delegation cannot execute a model-requested write', async () 
   expect((await f.read()).body.title).toBe('Report');
 });
 
+it('preserves AI busy status and retry timing through the authenticated gateway', async () => {
+  const f = await fixture();
+  f.setHandler(async (_request, response) => {
+    response.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '2' });
+    response.end(JSON.stringify({ error: 'agent_busy', retry_after_seconds: 2 }));
+  });
+  const result = await f.proxy('/session');
+  expect(result.status).toBe(503);
+  expect(result.headers.get('retry-after')).toBe('2');
+  expect(await result.json()).toEqual({ error: 'agent_busy', retry_after_seconds: 2 });
+});
+
 it('commits a confirmed edit once, preserves marks and rejects changed payload under the same action', async () => {
   const f = await fixture();
   const before = (await f.read()).body;

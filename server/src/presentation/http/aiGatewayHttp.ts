@@ -67,11 +67,13 @@ export function createAiGatewayHttp(
           ...(body?.length ? { 'Content-Type': 'application/json' } : {}),
         },
       });
+      const retryAfter = upstream.headers.get('retry-after');
       response.writeHead(upstream.status, {
         'Content-Type':
           upstream.headers.get('content-type') ?? 'application/json',
         'Cache-Control': 'no-store',
         'X-Accel-Buffering': 'no',
+        ...(retryAfter && /^\d{1,6}$/.test(retryAfter) ? { 'Retry-After': retryAfter } : {}),
       });
       if (upstream.body) {
         const reader = upstream.body.getReader();

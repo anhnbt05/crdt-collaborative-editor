@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     gemini_models: list[str] = Field(default_factory=list, max_length=5)
     gemini_fallback_model: str = ""
     model_cooldown_seconds: float = Field(default=60, ge=1, le=3600)
+    model_queue_seconds: float = Field(default=5, ge=0, le=15)
     backend_url: HttpUrl = HttpUrl("http://127.0.0.1:1234")
     max_model_calls: int = Field(default=6, ge=1, le=6)
     max_tool_calls: int = Field(default=6, ge=1, le=12)

@@ -224,7 +224,8 @@ on a publicly exposed deployment. Backend mode requires verified bearer identity
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Empty | Credentials and legacy single-model selection |
 | `GEMINI_MODELS` | `[]` in code; two Flash-Lite IDs in example | JSON array of primary text models, equal round robin; overrides `GEMINI_MODEL` |
 | `GEMINI_FALLBACK_MODEL` | Empty in code; `gemini-3-flash-preview` in example | Final fallback after eligible primaries |
-| `MODEL_COOLDOWN_SECONDS` | `60` | Failed model cooldown; longer provider RetryInfo is respected |
+| `MODEL_COOLDOWN_SECONDS` | `60` | Fallback cooldown when the provider gives no RetryInfo |
+| `MODEL_QUEUE_SECONDS` | `5` | Maximum short cooldown wait, once per model operation |
 | `ACCESS_MODE` | `backend` in code; `local` in the example | Explicit preview or delegated backend authorization |
 | `HISTORY_STORE` | `memory` | `memory` or `redis` |
 | `REDIS_URL` | Loopback port 6379 | Redis connection; treated as a secret |
@@ -233,16 +234,19 @@ on a publicly exposed deployment. Backend mode requires verified bearer identity
 | `HISTORY_CAPACITY` | `512` | Maximum in-memory cache entries, including sessions and leases |
 | `TURN_TIMEOUT_SECONDS` | `90` | Overall streamed turn timeout |
 | `MODEL_TIMEOUT_SECONDS` | `30` | Timeout for each generation |
-| `MAX_MODEL_CALLS`, `MAX_TOOL_CALLS` | `3`, `6` | Agent turn limits |
+| `MAX_MODEL_CALLS`, `MAX_TOOL_CALLS` | `6`, `6` | Safety bounds within one user request |
 | `MAX_OUTPUT_TOKENS` | `2048` | Per-generation output limit |
 | `BACKEND_URL` | `http://127.0.0.1:1234` | Fixed backend origin |
 
 SDK retries, automatic continuation and automatic function execution are disabled.
-The adapter makes at most one attempt per eligible model per generation. Local
+The adapter makes at most two bounded selection passes with one short cooldown wait. Local
 chat normally makes one generation call. History, session and approval API
-requests do not themselves call Gemini. Generation is limited to 20 requests per
-user/minute and 4 concurrent requests per process. These limits are not a monetary
-budget or a distributed limiter. Approval storage remains process-local: run one
+requests do not themselves call Gemini. There is no application-level message
+counter or per-minute user usage quota. Each process runs at most four tasks and
+queues at most eight more, with at most two waiting tasks per user. Queue waits
+are bounded to ten seconds and count toward the streamed turn timeout; overload
+returns `agent_busy` (503), not a Google quota error. These are capacity bounds,
+not unlimited provider allocation. Approval storage remains process-local: run one
 worker until approval and rate-limit coordination are shared too.
 
 ## Development and verification
@@ -289,9 +293,14 @@ the same project does not create a new allowance.
 Model routing uses process-local round robin, trying other healthy primaries then
 the final fallback on quota, missing model, transient server/connection or timeout
 failures. It stops on invalid requests, credentials, permission errors or blocked
-responses. Once any text was streamed, it never switches models. Tool continuations
-stay on their original model to preserve thought signatures and avoid tool replay.
-All models cooling down returns a controlled error immediately. This reduces
+responses. Once text was emitted by a generation, that generation is not restarted.
+Read-only tool phases may switch models using the original request and verified
+read results as reference data, without replaying tools or forwarding another
+model's thought signatures. New continuations retain their rebased prefix for
+subsequent tool rounds. Write/unknown-tool histories remain pinned.
+Google RetryInfo is honored even when shorter than the default cooldown. If all
+eligible models have a short cooldown, the router waits once with bounded jitter;
+longer waits return retry metadata instead of keeping a request open indefinitely. This reduces
 disruption but cannot guarantee available project quota. Routing selects for
 availability, not task difficulty. Run one worker with this process-local policy.
 

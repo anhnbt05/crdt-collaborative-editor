@@ -112,8 +112,8 @@ class ConversationService:
     async def run(self, prepared: PreparedTurn) -> AsyncIterator[AgentEvent]:
         lease = prepared.lease
         try:
-            async with self.budget.reserve(prepared.session.user_id):
-                async with asyncio.timeout(self.settings.turn_timeout_seconds):
+            async with asyncio.timeout(self.settings.turn_timeout_seconds):
+                async with self.budget.reserve(prepared.session.user_id):
                     yield AgentEvent(
                         "start",
                         {
@@ -155,7 +155,7 @@ class ConversationService:
         except TimeoutError:
             yield AgentEvent("error", {"error": "turn_timeout"})
         except ServiceError as error:
-            yield AgentEvent("error", {"error": error.code})
+            yield AgentEvent("error", error.public_data())
         except Exception:
             yield AgentEvent("error", {"error": "stream_failed"})
         finally:

@@ -25,9 +25,15 @@ class ToolSpec(Generic[Arguments]):
     description: str
     arguments: type[Arguments]
     handler: Callable[[ToolContext, Arguments], Awaitable[dict]]
+    read_only: bool = False
 
     def definition(self) -> ToolDefinition:
-        return ToolDefinition(self.name, self.description, self.arguments.model_json_schema())
+        return ToolDefinition(
+            self.name,
+            self.description,
+            self.arguments.model_json_schema(),
+            read_only=self.read_only,
+        )
 
     async def execute(self, context: ToolContext, raw_arguments: dict) -> dict:
         arguments = self.arguments.model_validate(raw_arguments)
@@ -40,6 +46,7 @@ TOOLS = (
         "Read collaborators and sharing revision. Owner only.",
         ReadDocument,
         sharing.read,
+        read_only=True,
     ),
     ToolSpec(
         "propose_document_sharing",
@@ -50,16 +57,25 @@ TOOLS = (
         sharing.propose,
     ),
     ToolSpec(
-        "list_documents", "List accessible documents.", NoArguments, documents.list_accessible
+        "list_documents",
+        "List accessible documents.",
+        NoArguments,
+        documents.list_accessible,
+        read_only=True,
     ),
     ToolSpec(
-        "read_document", "Read a document's text, title and revision.", ReadDocument, documents.read
+        "read_document",
+        "Read a document's text, title and revision.",
+        ReadDocument,
+        documents.read,
+        read_only=True,
     ),
     ToolSpec(
         "search_documents",
         "Find relevant passages in accessible documents.",
         SearchDocuments,
         documents.search,
+        read_only=True,
     ),
     ToolSpec(
         "propose_create_document",
