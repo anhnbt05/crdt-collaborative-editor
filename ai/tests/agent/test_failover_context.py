@@ -53,3 +53,22 @@ def test_rebase_discards_old_vendor_objects_without_treating_them_as_sources():
     rebuilt = read_only_context(original, {"read_document"})
     assert rebuilt[1].text == "Earlier answer"
     assert rebuilt[1].provider_data is None
+
+
+def test_second_failover_keeps_reads_verified_before_the_first_failover():
+    first = read_only_context(transcript(), {"read_document"})
+    second = read_only_context(
+        [
+            *first,
+            ModelTurn(
+                calls=[ToolCall("read_document_sharing", {"document_id": "doc-1"}, "read-2")]
+            ),
+            ToolMessage([ToolResponse("read_document_sharing", {"ok": True}, "read-2")]),
+        ],
+        {"read_document", "read_document_sharing"},
+    )
+    assert [item["tool"] for item in second[0].context["completed_read_only_tools"]] == [
+        "read_document",
+        "read_document_sharing",
+    ]
+    assert len(first[0].context["completed_read_only_tools"]) == 1

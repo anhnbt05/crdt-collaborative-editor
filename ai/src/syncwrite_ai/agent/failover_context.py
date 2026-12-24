@@ -49,7 +49,10 @@ def read_only_context(
             current,
             context={
                 **current.context,
-                "completed_read_only_tools": completed,
+                "completed_read_only_tools": [
+                    *current.context.get("completed_read_only_tools", []),
+                    *completed,
+                ],
             },
         )
     )
