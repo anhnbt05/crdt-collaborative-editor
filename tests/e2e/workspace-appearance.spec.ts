@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockCollaborationUi } from './helpers/collaborationUi';
+import { mockCollaborationUi, uiOwner } from './helpers/collaborationUi';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -7,6 +7,10 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const imageUrl = `/api/workspace/background/${'a'.repeat(64)}/${'b'.repeat(64)}.png`;
 
 async function openSettings(page: Page) {
+  await page.route('**/api/auth/session', route => route.fulfill({ json: {
+    enabled: true, account: uiOwner,
+    features: { managedAuth: true, workspace: true, email: true, google: true, ai: true },
+  } }));
   await page.goto(process.env.WORKSPACE_APPEARANCE_ORIGIN || '/');
   await page.getByRole('button', { name: 'Cài đặt workspace', exact: true }).click();
 }
@@ -86,5 +90,11 @@ test('refreshing saved preferences preserves an unfinished draft until undo', as
   await expect(page.getByLabel('Tên workspace', { exact: true })).toHaveValue('Tên từ thiết bị khác');
   await expect(page.getByRole('button', { name: 'Mặc định', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const save = page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
+  await save.scrollIntoViewIfNeeded();
+  expect(await save.evaluate(button => {
+    const box = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(box.right - 4, box.bottom - 4));
+  })).toBe(true);
   await page.screenshot({ path: test.info().outputPath('appearance-mobile.png'), fullPage: true });
 });
