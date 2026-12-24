@@ -49,18 +49,24 @@ export async function removeDocument(id: string) {
   const result = (await response.json()) as { error?: string };
   if (!response.ok) throw new AccessError(response.status, result.error || 'request-failed');
 }
-export async function uploadBackground(file: File): Promise<string> {
+export function validateBackgroundFile(file: File): void {
   if (
     file.size > 5 * 1024 * 1024 ||
     !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)
   )
     throw new AccessError(400, 'invalid-background');
+}
+export async function uploadBackground(file: File, signal?: AbortSignal): Promise<string> {
+  validateBackgroundFile(file);
   const response = await httpClient('/api/workspace/background', {
     method: 'POST',
     body: file,
+    signal,
+    timeout: 60_000,
     headers: { 'Content-Type': file.type },
   });
-  const result = (await response.json()) as { error?: string; src: string };
+  const result = (await response.json().catch(() => ({}))) as { error?: string; src?: string };
   if (!response.ok) throw new AccessError(response.status, result.error || 'request-failed');
-  return result.src as string;
+  if (typeof result.src !== 'string') throw new AccessError(502, 'request-failed');
+  return result.src;
 }

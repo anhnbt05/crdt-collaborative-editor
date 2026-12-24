@@ -1,27 +1,50 @@
-import { useRef, useState } from 'react';
-import type { PersonalWorkspace } from '../../../../../shared/workspace';
-import { uploadBackground } from '../api/workspaceApi';
-import { errorMessage } from '../../access/model/presentation';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Background, PersonalWorkspace } from '../../../../../shared/workspace';
+import { useBackgroundUpload } from './useBackgroundUpload';
 
-export function useWorkspaceAppearance(value: PersonalWorkspace) {
+function sameAppearance(left: PersonalWorkspace, right: PersonalWorkspace) {
+  return left.name === right.name && left.theme === right.theme
+    && left.background === right.background && left.backgroundImage === right.backgroundImage
+    && left.revision === right.revision;
+}
+
+export function useWorkspaceAppearance(
+  value: PersonalWorkspace,
+  onSave: (draft: PersonalWorkspace) => Promise<PersonalWorkspace | null>,
+) {
   const [draft, setDraft] = useState(value);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState('');
-  const pending = useRef(false);
-  async function upload(file?: File) {
-    if (!file || pending.current) return;
-    pending.current = true;
-    setUploading(true);
-    setError('');
-    try {
-      const backgroundImage = await uploadBackground(file);
-      setDraft((old) => ({ ...old, backgroundImage }));
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      pending.current = false;
-      setUploading(false);
+  const baseline = useRef(value);
+  const acceptUpload = useCallback((backgroundImage: string) => {
+    setDraft(current => ({ ...current, backgroundImage }));
+  }, []);
+  const background = useBackgroundUpload(acceptUpload);
+  const { uploading, clearPreview } = background;
+  useEffect(() => {
+    const previous = baseline.current;
+    baseline.current = value;
+    if (!uploading && sameAppearance(draft, previous)) {
+      setDraft(value);
+      clearPreview();
     }
+  }, [draft, value, uploading, clearPreview]);
+
+  function selectBackground(selection: Background) {
+    background.cancel();
+    setDraft(current => ({ ...current, background: selection, backgroundImage: null }));
   }
-  return { draft, setDraft, uploading, error, upload };
+  function reset(defaults = false) {
+    background.cancel();
+    setDraft(defaults ? { ...value, theme: 'light', background: 'default', backgroundImage: null } : value);
+  }
+  async function save() {
+    if (uploading) return;
+    const saved = await onSave(draft);
+    if (saved) setDraft(saved);
+  }
+  return {
+    draft, setDraft, uploading, error: background.error,
+    preview: background.preview ?? draft.backgroundImage,
+    dirty: !sameAppearance(draft, value),
+    upload: background.upload, selectBackground, reset, save,
+  };
 }

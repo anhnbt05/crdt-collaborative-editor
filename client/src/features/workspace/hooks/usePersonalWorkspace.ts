@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAccessSession } from '../../../shared/access/session';
 import { errorMessage } from '../../access/model/presentation';
@@ -10,7 +10,7 @@ import {
   renameDocument,
   saveWorkspace,
 } from '../api/workspaceApi';
-import type { PersonalWorkspace } from '../../../../../shared/workspace';
+import type { PersonalWorkspace, WorkspaceOverview } from '../../../../../shared/workspace';
 import { useTheme } from '../../../shared/theme/ThemeContext';
 import { isThemeId } from '../../../shared/theme/themes';
 
@@ -71,6 +71,7 @@ export function usePersonalWorkspace() {
       setPage((value) => value - 1);
   }, [documentQuery.isFetching, documentQuery.data, page]);
   const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const noticeDuration = 5000;
@@ -95,22 +96,38 @@ export function usePersonalWorkspace() {
     () => client.invalidateQueries({ queryKey: ['workspace', userId] }),
     [client, userId],
   );
-  const perform = async (work: () => Promise<unknown>, message: string) => {
-    if (busy) return false;
+  const clearFeedback = () => { setError(''); setNotice(''); };
+  const perform = async (
+    work: () => Promise<unknown>,
+    message: string,
+    { refreshData = true }: { refreshData?: boolean } = {},
+  ) => {
+    if (pending.current) return false;
+    pending.current = true;
     setBusy(true);
-    setError('');
-    setNotice('');
+    clearFeedback();
     try {
       await work();
-      await refresh();
+      if (refreshData) await refresh();
       setNotice(message);
       return true;
     } catch (cause) {
       setError(errorMessage(cause));
       return false;
     } finally {
+      pending.current = false;
       setBusy(false);
     }
+  };
+  const save = async (value: PersonalWorkspace): Promise<PersonalWorkspace | null> => {
+    let saved: PersonalWorkspace | null = null;
+    const success = await perform(async () => {
+      saved = await saveWorkspace(value);
+      await client.cancelQueries({ queryKey: key, exact: true });
+      client.setQueryData<WorkspaceOverview>(key, current =>
+        current && saved ? { ...current, workspace: saved } : current);
+    }, 'Đã lưu workspace của bạn.', { refreshData: false });
+    return success ? saved : null;
   };
   return {
     ...query,
@@ -142,6 +159,7 @@ export function usePersonalWorkspace() {
       resetPages();
     },
     busy,
+    clearFeedback,
     error: error || (documentQuery.error ? errorMessage(documentQuery.error) : ''),
     notice,
     noticeDuration,
@@ -157,7 +175,6 @@ export function usePersonalWorkspace() {
         () => answerInvitation(id, accept),
         accept ? 'Đã nhận lời mời cộng tác.' : 'Đã từ chối lời mời.',
       ),
-    save: (value: PersonalWorkspace) =>
-      perform(() => saveWorkspace(value), 'Đã lưu workspace của bạn.'),
+    save,
   };
 }

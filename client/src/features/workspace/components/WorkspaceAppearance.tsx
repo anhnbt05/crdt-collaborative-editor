@@ -18,24 +18,28 @@ export default function WorkspaceAppearance({
   value,
   busy,
   onSave,
+  onClearFeedback,
 }: {
   value: PersonalWorkspace;
   busy: boolean;
-  onSave: (value: PersonalWorkspace) => Promise<boolean>;
+  onSave: (value: PersonalWorkspace) => Promise<PersonalWorkspace | null>;
+  onClearFeedback: () => void;
 }) {
-  const { draft, setDraft, uploading, error, upload } = useWorkspaceAppearance(value);
+  const { draft, setDraft, uploading, error, preview, dirty, upload, selectBackground, reset, save } =
+    useWorkspaceAppearance(value, onSave);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void onSave(draft);
+    if (!busy && !uploading) void save();
   };
   return (
-    <form className="workspace-settings" onSubmit={submit}>
+    <form className="workspace-settings" onSubmit={submit} aria-busy={busy || uploading}>
       <section className="workspace-settings-card">
         <h2>Thông tin workspace</h2>
         <FormField
           label="Tên workspace"
           maxLength={80}
           required
+          disabled={busy}
           value={draft.name}
           onChange={(e) => setDraft({ ...draft, name: e.target.value })}
         />
@@ -47,6 +51,7 @@ export default function WorkspaceAppearance({
             <Button
               key={theme.id}
               className={draft.theme === theme.id ? 'theme-card is-selected' : 'theme-card'}
+              disabled={busy}
               aria-pressed={draft.theme === theme.id}
               onClick={() => setDraft({ ...draft, theme: theme.id })}
             >
@@ -66,7 +71,7 @@ export default function WorkspaceAppearance({
       </section>
       <section className="workspace-settings-card">
         <h2>Nền workspace</h2>
-        <p>Nền chỉ áp dụng cho workspace.</p>
+        <p>Chọn nền để xem trước, rồi bấm Lưu thay đổi để áp dụng.</p>
         <div className="background-options">
           {BACKGROUNDS.map((background) => (
             <Button
@@ -74,7 +79,8 @@ export default function WorkspaceAppearance({
               className={`background-option workspace-bg-${background}`}
               aria-label={names[background]}
               aria-pressed={draft.background === background && !draft.backgroundImage}
-              onClick={() => setDraft({ ...draft, background, backgroundImage: null })}
+              disabled={busy}
+              onClick={() => selectBackground(background)}
             >
               {draft.background === background && !draft.backgroundImage && (
                 <Check size={20} aria-hidden="true" />
@@ -85,8 +91,8 @@ export default function WorkspaceAppearance({
         <div
           className={`workspace-background-preview workspace-bg-${draft.background}`}
           style={
-            draft.backgroundImage
-              ? { backgroundImage: `url("${draft.backgroundImage}")` }
+            preview
+              ? { backgroundImage: `url("${preview}")` }
               : undefined
           }
         >
@@ -98,7 +104,7 @@ export default function WorkspaceAppearance({
           <input
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
-            disabled={uploading || busy}
+            disabled={busy}
             onChange={(e) => {
               void upload(e.target.files?.[0]);
               e.target.value = '';
@@ -115,17 +121,21 @@ export default function WorkspaceAppearance({
       <div className="workspace-settings-actions">
         <Button
           variant="ghost"
-          disabled={busy || uploading}
-          onClick={() =>
-            setDraft({ ...value, theme: 'light', background: 'default', backgroundImage: null })
-          }
+          disabled={busy}
+          onClick={() => { reset(true); onClearFeedback(); }}
         >
           <RotateCcw size={16} aria-hidden="true" />
           Đặt lại mặc định
         </Button>
-        <Button variant="primary" type="submit" disabled={busy || uploading}>
-          {busy ? 'Đang lưu…' : 'Lưu thay đổi'}
-        </Button>
+        <div className="workspace-settings-submit">
+          <Button variant="ghost" disabled={busy || (!dirty && !uploading)}
+            onClick={() => { reset(); onClearFeedback(); }}>
+            Hoàn tác
+          </Button>
+          <Button variant="primary" type="submit" disabled={busy || uploading}>
+            {busy ? 'Đang lưu…' : 'Lưu thay đổi'}
+          </Button>
+        </div>
       </div>
     </form>
   );
