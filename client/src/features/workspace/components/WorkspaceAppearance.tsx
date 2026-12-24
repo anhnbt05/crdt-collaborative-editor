@@ -128,7 +128,7 @@ export default function WorkspaceAppearance({
           Đặt lại mặc định
         </Button>
         <div className="workspace-settings-submit">
-          <Button variant="ghost" disabled={busy || (!dirty && !uploading && !preview)}
+          <Button variant="ghost" disabled={busy || (!dirty && !uploading)}
             onClick={() => { reset(); onClearFeedback(); }}>
             Hoàn tác
           </Button>
