@@ -163,6 +163,28 @@ replacement, so a failed creation can recover on retry. It treats permission err
 as errors rather than silently creating another conversation. Browser storage uses
 the existing shared storage helpers and never stores chat text or API credentials.
 
+## Admission and model availability
+
+`core/budget.py` limits capacity rather than lifetime or per-minute usage: four
+active tasks and eight queued tasks per process, at most two queued per user.
+Cancellation and queue timeouts release capacity. Queue overload reports
+`agent_busy` (503) with retry timing, distinct from provider rate limits (429).
+The streamed turn deadline includes admission waiting.
+
+`integrations/model_routing.py` selects healthy models and allows one bounded
+cooldown wait with jitter. `RetryInfo` from Google supplies the actual cooldown;
+the configured fallback is used only when that information is absent. Requests
+do not wait indefinitely for daily quotas or long cooldowns.
+
+`agent/failover_context.py` can reconstruct a read-only tool phase using the
+human request and matched, completed read results. Registry definitions explicitly
+mark read-only tools; unknown tools and write proposals fail closed. A different
+model receives this data without vendor continuation objects and without executing
+tools again. The Gemini adapter keeps the rebased prefix opaque to the agent so
+subsequent tool rounds use only the new model's thought signatures. A generation
+that already emitted output is not restarted. HTTP and SSE errors carry safe retry
+metadata; the authenticated gateway preserves the HTTP retry header.
+
 ## Request and streaming flow
 
 ```mermaid

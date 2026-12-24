@@ -5,7 +5,7 @@ import json
 import logging
 from collections.abc import AsyncIterator, Sequence
 from contextlib import aclosing, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from google import genai
 from google.genai import errors, types
@@ -19,10 +19,12 @@ from ..agent.contracts import (
     ToolMessage,
     UserMessage,
 )
+from ..agent.failover_context import read_only_context
 from ..core.config import Settings
 from ..core.errors import ServiceError
-from .gemini_errors import provider_error, retry_delay
+from .gemini_errors import provider_error
 from .model_pool import ModelPool
+from .model_routing import ModelRouting
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +33,21 @@ logger = logging.getLogger(__name__)
 class GeminiContinuation:
     model: str
     content: types.Content
+    prefix: tuple[ConversationMessage, ...] | None = field(default=None, repr=False)
+
+
+def _resume_contents(contents: list[ConversationMessage]) -> list[ConversationMessage]:
+    for index in range(len(contents) - 1, -1, -1):
+        message = contents[index]
+        data = message.provider_data if isinstance(message, ModelTurn) else None
+        if isinstance(data, GeminiContinuation) and data.prefix is not None:
+            return [*data.prefix, *contents[index:]]
+    return contents
+
+
+def _remember_prefix(turn: ModelTurn, prefix: list[ConversationMessage]) -> None:
+    if isinstance(turn.provider_data, GeminiContinuation):
+        turn.provider_data = replace(turn.provider_data, prefix=tuple(prefix))
 
 
 def _pinned_model(contents: list[ConversationMessage]) -> str | None:
@@ -79,6 +96,7 @@ class GeminiModel:
         self.settings = settings
         self._tools = tuple(tools)
         self.pool = ModelPool(settings)
+        self.routing = ModelRouting(self.pool, settings.model_queue_seconds)
         self.client = None
         if settings.gemini_api_key.get_secret_value() and settings.primary_models:
             self.client = genai.Client(
@@ -96,21 +114,38 @@ class GeminiModel:
     async def generate(
         self, contents: list[ConversationMessage], instruction: str, *, use_tools: bool
     ) -> ModelTurn:
-        candidates = self.pool.candidates(_pinned_model(contents))
-        for index, model in enumerate(candidates):
+        contents = _resume_contents(contents)
+        pinned = _pinned_model(contents)
+        alternative = read_only_context(
+            contents, {tool.name for tool in self._tools if tool.read_only}
+        )
+        last_error = None
+        async for route in self.routing.routes(contents, pinned, alternative):
             try:
-                return await self._generate(contents, instruction, use_tools=use_tools, model=model)
+                turn = await self._generate(
+                    route.contents,
+                    instruction,
+                    use_tools=use_tools,
+                    model=route.model,
+                )
+                if route.contents is not contents:
+                    _remember_prefix(turn, route.contents)
+                return turn
             except ServiceError as error:
-                retryable = self.pool.failed(model, error)
-                if not retryable or index == len(candidates) - 1:
+                if not self.pool.failed(route.model, error):
                     raise
+                last_error = error
                 logger.warning("Gemini failover (%s)", error.code)
-        raise ServiceError("gemini_not_configured", 503)
+        raise last_error or ServiceError(
+            "gemini_rate_limited",
+            429,
+            retry_after=self.pool.next_ready_delay(pinned if alternative is None else None),
+        )
 
     async def _generate(
         self, contents: list[ConversationMessage], instruction: str, *, use_tools: bool, model: str
     ) -> ModelTurn:
-        async with self._request_scope(model):
+        async with self._request_scope():
             response = await self.client.aio.models.generate_content(
                 model=model,
                 contents=[_serialize_message(message) for message in contents],
@@ -148,7 +183,7 @@ class GeminiModel:
         )
 
     @asynccontextmanager
-    async def _request_scope(self, model: str):
+    async def _request_scope(self):
         if not self.client:
             raise ServiceError("gemini_not_configured", 503)
         try:
@@ -160,8 +195,6 @@ class GeminiModel:
             raise ServiceError("gemini_timeout", 504) from error
         except errors.APIError as error:
             logger.warning("Gemini generation request failed (HTTP %s)", error.code)
-            if error.code in {429, 503}:
-                self.pool.defer(model, retry_delay(error.details))
             raise provider_error(error.code, error.details) from error
         except Exception as error:
             raise ServiceError("gemini_unavailable", 502) from error
@@ -190,28 +223,43 @@ class GeminiModel:
     async def stream(
         self, contents: list[ConversationMessage], instruction: str, *, use_tools: bool
     ) -> AsyncIterator[ModelChunk]:
-        candidates = self.pool.candidates(_pinned_model(contents))
-        for index, model in enumerate(candidates):
+        contents = _resume_contents(contents)
+        pinned = _pinned_model(contents)
+        alternative = read_only_context(
+            contents, {tool.name for tool in self._tools if tool.read_only}
+        )
+        last_error = None
+        async for route in self.routing.routes(contents, pinned, alternative):
             emitted = False
             try:
                 async with aclosing(
-                    self._stream(contents, instruction, use_tools=use_tools, model=model)
+                    self._stream(
+                        route.contents, instruction, use_tools=use_tools, model=route.model
+                    )
                 ) as chunks:
                     async for chunk in chunks:
+                        if chunk.turn and route.contents is not contents:
+                            _remember_prefix(chunk.turn, route.contents)
                         emitted = True
                         yield chunk
                 return
             except ServiceError as error:
-                retryable = self.pool.failed(model, error)
-                if emitted or not retryable or index == len(candidates) - 1:
+                retryable = self.pool.failed(route.model, error)
+                if emitted or not retryable:
                     raise
+                last_error = error
                 logger.warning("Gemini stream failover (%s)", error.code)
+        raise last_error or ServiceError(
+            "gemini_rate_limited",
+            429,
+            retry_after=self.pool.next_ready_delay(pinned if alternative is None else None),
+        )
 
     async def _stream(
         self, contents: list[ConversationMessage], instruction: str, *, use_tools: bool, model: str
     ) -> AsyncIterator[ModelChunk]:
         parts, finish_reason, usage = [], None, None
-        async with self._request_scope(model):
+        async with self._request_scope():
             stream = await self.client.aio.models.generate_content_stream(
                 model=model,
                 contents=[_serialize_message(message) for message in contents],

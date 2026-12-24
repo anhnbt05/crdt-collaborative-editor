@@ -175,3 +175,45 @@ async def test_source_explanation_and_title_proposal_survive_the_same_turn(backe
     assert result["pending_actions"][0]["preview"]["next_title"] == "Duyên mình lỡ"
     assert result["pending_actions"][0]["preview"]["after"] is None
     assert backend.writes == []
+
+
+async def test_revision_conflict_allows_a_fresh_read_instead_of_a_false_loop_stop(backend):
+    class ChangedDocumentModel(FakeModel):
+        async def generate(self, contents, instruction, *, use_tools):
+            if len(self.calls) == 1:
+                backend.documents["doc-1"]["revision"] = "r2"
+            return await super().generate(contents, instruction, use_tools=use_tools)
+
+    model = ChangedDocumentModel(
+        tool_turn("read_document", {"document_id": "doc-1"}),
+        tool_turn(
+            "propose_update_document",
+            {
+                "document_id": "doc-1",
+                "expected_revision": "r1",
+                "title": "Meeting notes",
+            },
+        ),
+        tool_turn("read_document", {"document_id": "doc-1"}),
+        tool_turn(
+            "propose_update_document",
+            {
+                "document_id": "doc-1",
+                "expected_revision": "r2",
+                "title": "Meeting notes",
+            },
+        ),
+    )
+    async with running_app(backend, model) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers=ALICE,
+            json={
+                "messages": [{"role": "user", "content": "Rename the document Meeting notes."}],
+            },
+        )
+    result = response.json()
+    assert result["status"] == "awaiting_confirmation"
+    assert result["model_calls"] == 4
+    assert len(result["pending_actions"]) == 1
+    assert backend.writes == []

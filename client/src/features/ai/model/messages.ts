@@ -79,7 +79,7 @@ const errorMessages: Record<string, string> = {
   conversation_busy: 'Trợ lý đang trả lời. Vui lòng chờ.',
   gemini_not_configured: 'Dịch vụ AI chưa được cấu hình.',
   gemini_rate_limited:
-    'Gemini đang giới hạn truy cập (429). Vui lòng thử lại sau.',
+    'Google đang tạm giới hạn lưu lượng AI (429). Yêu cầu chưa hoàn tất; vui lòng thử lại sau.',
   gemini_quota_unavailable:
     'Model này có hạn mức bằng 0. Hãy kiểm tra model và project.',
   gemini_model_not_found: 'Không tìm thấy model. Hãy kiểm tra cấu hình.',
@@ -89,7 +89,8 @@ const errorMessages: Record<string, string> = {
   gemini_response_incomplete_or_blocked:
     'Chưa nhận đủ câu trả lời. Hãy thử yêu cầu ngắn hơn.',
   history_store_unavailable: 'Chưa tải được lịch sử. Vui lòng thử lại.',
-  agent_rate_limited: 'Bạn gửi quá nhanh. Vui lòng chờ một chút.',
+  agent_rate_limited: 'Trợ lý đang bận xử lý các yêu cầu khác. Vui lòng chờ một chút.',
+  agent_busy: 'Hàng chờ của trợ lý đang đầy. Vui lòng thử lại sau ít giây.',
   document_tools_require_backend_auth:
     'Vui lòng đăng nhập để truy cập tài liệu.',
   backend_auth_contract_not_implemented: 'Backend chưa hỗ trợ đăng nhập.',

@@ -61,6 +61,7 @@ class ToolDefinition:
     name: str
     description: str
     parameters: dict
+    read_only: bool = False
 
 
 class LanguageModel(Protocol):

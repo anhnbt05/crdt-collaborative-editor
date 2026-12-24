@@ -62,6 +62,7 @@ def provider_error(code: int, details: object) -> ServiceError:
         return ServiceError(
             "gemini_quota_unavailable" if quota_has_zero_limit(details) else "gemini_rate_limited",
             429,
+            retry_after=retry_delay(details) or None,
         )
     return ServiceError(
         {
@@ -75,4 +76,5 @@ def provider_error(code: int, details: object) -> ServiceError:
             504: "gemini_timeout",
         }.get(code, "gemini_failed"),
         502,
+        retry_after=retry_delay(details) or None,
     )

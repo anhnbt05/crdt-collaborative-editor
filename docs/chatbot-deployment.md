@@ -62,18 +62,22 @@ Chưa chạy generation probe để xác nhận quota thực tế.
 
 Các bảo đảm của router:
 
-- Không gọi song song nhiều model cho cùng câu hỏi; mỗi model tối đa một lần trong
-  một lần failover. SDK vẫn tắt retry, continuation và tự chạy function.
+- Không gọi song song nhiều model cho cùng câu hỏi. Mỗi operation có tối đa hai
+  vòng chọn model, ngăn bởi tối đa một lần chờ cooldown ngắn. SDK vẫn tắt retry,
+  continuation và tự chạy function.
 - Fallback khi 429, quota bằng 0, model 404, lỗi server 500/502/503/504, timeout
   hoặc lỗi kết nối. 400/401/403 và câu trả lời bị chặn/cắt không được thử vòng model.
-- Model lỗi được cooldown tối thiểu 60 giây, tôn trọng thời gian dài hơn trong
-  structured `RetryInfo` của Google. Hết model khả dụng thì trả mã lỗi có kiểm soát,
-  không đợi vô hạn hoặc làm dừng service. Không tự sửa key/billing.
+- Model lỗi dùng thời gian trong structured `RetryInfo` của Google; chỉ dùng
+  mặc định 60 giây khi Google không gửi thời gian chờ. Router có thể đợi một lần
+  nếu cooldown ngắn hơn `MODEL_QUEUE_SECONDS` (mặc định 5 giây), kèm jitter nhỏ.
+  Hết thời gian chờ thì trả thông tin retry, không tự sửa key/billing.
 - Streaming chỉ failover **trước delta đầu tiên**. Lỗi sau đó kết thúc stream bằng
   error; câu trả lời dở không được lưu thành lượt hoàn chỉnh. Không nối hai câu trả
   lời khác nhau. Stop đóng upstream và không gọi model dự phòng.
-- Chuỗi gọi tool giữ nguyên model và thought signature. Nếu model đó lỗi giữa
-  chuỗi, kết thúc lượt; không phát lại tool hoặc chuyển signature sang model khác.
+- Chuỗi chỉ gồm tool đọc có thể chuyển model bằng yêu cầu ban đầu và kết quả đọc
+  đã có. Không phát lại tool hoặc chuyển thought signature sang model khác; các
+  vòng tiếp theo giữ đúng ngữ cảnh của model mới. Lịch sử có tool ghi hoặc tool
+  chưa được khai báo read-only vẫn giữ nguyên model.
 - Lượt chat tiếp theo có thể sang model khác vì history chỉ giữ text đã hoàn tất.
 - Router/cooldown là process-local. Khởi động lại sẽ reset; chưa hỗ trợ điều phối
   nhiều worker. Request đã bắt đầu đồng thời có thể vẫn gặp 429 trước khi cooldown
@@ -83,6 +87,11 @@ Quota áp dụng theo **project**, không phải key; một số hạn mức kh�
 Chia tải tận dụng quota còn lại nhưng không tạo thêm quota, không bảo đảm không có
 429 khi chạm RPD/TPM hoặc giới hạn chung. Nguồn:
 [Google rate limits](https://aistudio.google.com/docs/rate-limits).
+
+Ứng dụng không đặt hạn mức tổng số tin nhắn hoặc 20 request/phút/người. Khi bận,
+process xử lý tối đa 4 tác vụ và giữ tối đa 8 tác vụ chờ (tối đa 2/người), chờ
+tối đa 10 giây. Hàng đầy hoặc chờ quá lâu báo dịch vụ bận 503; quota Google là
+lỗi 429 riêng. Giới hạn bước trong một yêu cầu và timeout vẫn bảo vệ vòng tool.
 
 Để giảm token/chi phí:
 

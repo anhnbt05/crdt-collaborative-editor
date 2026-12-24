@@ -9,7 +9,7 @@ import pytest
 from google.genai import errors, types
 from pydantic import ValidationError
 
-from syncwrite_ai.agent.contracts import ToolMessage, ToolResponse, UserMessage
+from syncwrite_ai.agent.contracts import ToolDefinition, ToolMessage, ToolResponse, UserMessage
 from syncwrite_ai.core.config import Settings
 from syncwrite_ai.core.errors import ServiceError
 from syncwrite_ai.integrations.gemini import GeminiModel
@@ -41,7 +41,7 @@ def failure(code):
     return errors.APIError(code, {"error": {"code": code, "message": "private details"}})
 
 
-def adapter(monkeypatch, *, generate=None, stream=None):
+def adapter(monkeypatch, *, generate=None, stream=None, tools=()):
     client = SimpleNamespace(
         aio=SimpleNamespace(
             models=SimpleNamespace(generate_content=generate, generate_content_stream=stream),
@@ -49,7 +49,7 @@ def adapter(monkeypatch, *, generate=None, stream=None):
         )
     )
     monkeypatch.setattr("syncwrite_ai.integrations.gemini.genai.Client", lambda **_: client)
-    return GeminiModel(settings())
+    return GeminiModel(settings(), tools=tools)
 
 
 async def test_concurrent_requests_distribute_evenly_without_using_last_resort(monkeypatch):
@@ -219,3 +219,169 @@ async def test_timeout_and_missing_model_can_fail_over(monkeypatch):
     model = adapter(monkeypatch, generate=generate)
     assert (await model.generate([], "", use_tools=False)).text == "OK"
     assert generate.await_count == 3
+
+
+async def test_short_provider_retry_is_not_extended_to_default_cooldown(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr("syncwrite_ai.integrations.model_pool.time.monotonic", lambda: now[0])
+    error = errors.APIError(
+        429,
+        {
+            "error": {
+                "details": [
+                    {
+                        "@type": "type.googleapis.com/google.rpc.RetryInfo",
+                        "retryDelay": "2s",
+                    }
+                ]
+            }
+        },
+    )
+    generate = AsyncMock(side_effect=[error, response()])
+    model = adapter(monkeypatch, generate=generate)
+    await model.generate([], "", use_tools=False)
+    now[0] += 2.1
+    assert "primary-a" in model.pool.candidates()
+
+
+async def test_read_only_continuation_switches_models_without_replaying_vendor_state(monkeypatch):
+    part = types.Part(
+        function_call=types.FunctionCall(
+            name="read_document", args={"document_id": "doc-1"}, id="read-1"
+        ),
+        thought_signature=b"opaque",
+    )
+    generate = AsyncMock(side_effect=[response([part]), failure(429), response()])
+    model = adapter(
+        monkeypatch,
+        generate=generate,
+        tools=[
+            ToolDefinition("read_document", "Read", {}, read_only=True),
+        ],
+    )
+    question = UserMessage("Summarize this document")
+    first = await model.generate([question], "", use_tools=True)
+    contents = [
+        question,
+        first,
+        ToolMessage(
+            [
+                ToolResponse(
+                    "read_document", {"ok": True, "data": {"text": "verified passage"}}, "read-1"
+                ),
+            ]
+        ),
+    ]
+    assert (await model.generate(contents, "", use_tools=True)).text == "OK"
+    assert [call.kwargs["model"] for call in generate.call_args_list] == [
+        "primary-a",
+        "primary-a",
+        "primary-b",
+    ]
+    forwarded = generate.call_args.kwargs["contents"]
+    assert "verified passage" in forwarded[0].parts[0].text
+    assert all(
+        not part.function_call and not part.function_response and not part.thought_signature
+        for message in forwarded
+        for part in message.parts
+    )
+    assert first.provider_data.content.parts[0].thought_signature == b"opaque"
+
+
+async def test_streaming_read_only_continuation_can_use_another_healthy_model(monkeypatch):
+    part = types.Part(
+        function_call=types.FunctionCall(name="read_document", args={}, id="read-1"),
+        thought_signature=b"opaque",
+    )
+
+    async def first_stream():
+        yield response([part])
+
+    async def blocked():
+        raise failure(429)
+        yield  # pragma: no cover
+
+    async def healthy():
+        yield response()
+
+    stream = AsyncMock(side_effect=[first_stream(), blocked(), healthy()])
+    model = adapter(
+        monkeypatch,
+        stream=stream,
+        tools=[
+            ToolDefinition("read_document", "Read", {}, read_only=True),
+        ],
+    )
+    question = UserMessage("Summarize")
+    first = [chunk async for chunk in model.stream([question], "", use_tools=True)][-1].turn
+    contents = [
+        question,
+        first,
+        ToolMessage(
+            [
+                ToolResponse("read_document", {"ok": True, "data": {"text": "verified"}}, "read-1"),
+            ]
+        ),
+    ]
+    chunks = [chunk async for chunk in model.stream(contents, "", use_tools=True)]
+    assert "".join(chunk.delta for chunk in chunks) == "OK"
+    assert stream.await_count == 3
+    assert stream.call_args.kwargs["model"] != "primary-a"
+
+
+async def test_after_failover_followup_tools_keep_only_the_new_models_continuation(monkeypatch):
+    def read_part(call_id, signature):
+        return types.Part(
+            function_call=types.FunctionCall(name="read_document", args={}, id=call_id),
+            thought_signature=signature,
+        )
+
+    generate = AsyncMock(
+        side_effect=[
+            response([read_part("read-1", b"A")]),
+            failure(429),
+            response([read_part("read-2", b"B")]),
+            response(),
+        ]
+    )
+    model = adapter(
+        monkeypatch,
+        generate=generate,
+        tools=[
+            ToolDefinition("read_document", "Read", {}, read_only=True),
+        ],
+    )
+    contents = [UserMessage("Summarize two documents")]
+    first = await model.generate(contents, "", use_tools=True)
+    contents += [
+        first,
+        ToolMessage(
+            [
+                ToolResponse(
+                    "read_document", {"ok": True, "data": {"text": "first facts"}}, "read-1"
+                ),
+            ]
+        ),
+    ]
+    second = await model.generate(contents, "", use_tools=True)
+    contents += [
+        second,
+        ToolMessage(
+            [
+                ToolResponse(
+                    "read_document", {"ok": True, "data": {"text": "second facts"}}, "read-2"
+                ),
+            ]
+        ),
+    ]
+    assert (await model.generate(contents, "", use_tools=True)).text == "OK"
+    forwarded = generate.call_args.kwargs["contents"]
+    signatures = [
+        part.thought_signature
+        for message in forwarded
+        for part in message.parts
+        if part.thought_signature
+    ]
+    assert signatures == [b"B"]
+    assert "first facts" in forwarded[0].parts[0].text
+    assert generate.call_args.kwargs["model"] == "primary-b"

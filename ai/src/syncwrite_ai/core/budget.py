@@ -1,24 +1,39 @@
 import asyncio
-import time
 from contextlib import asynccontextmanager
 
 from .errors import ServiceError
 
 
 class RequestBudget:
-    """Bound generation traffic per user and per process, before invoking the model."""
+    """Bound concurrent work and queue bursts without a per-message usage quota."""
 
-    def __init__(self):
-        self._windows: dict[str, tuple[float, int]] = {}
-        self._active = asyncio.Semaphore(4)
+    def __init__(self, *, max_active: int = 4, max_waiting: int = 8, wait_timeout: float = 10):
+        self._active = asyncio.Semaphore(max_active)
+        self._waiting: dict[str, int] = {}
+        self._max_waiting = max_waiting
+        self._wait_timeout = wait_timeout
 
     @asynccontextmanager
     async def reserve(self, user_id: str):
-        now = time.monotonic()
-        self._windows = {key: value for key, value in self._windows.items() if value[0] > now}
-        expires, count = self._windows.get(user_id, (now + 60, 0))
-        if count >= 20 or len(self._windows) >= 4096 or self._active.locked():
-            raise ServiceError("agent_rate_limited", 429)
-        self._windows[user_id] = expires, count + 1
-        async with self._active:
+        if self._active.locked():
+            if (
+                sum(self._waiting.values()) >= self._max_waiting
+                or self._waiting.get(user_id, 0) >= 2
+            ):
+                raise ServiceError("agent_busy", 503, retry_after=1)
+            self._waiting[user_id] = self._waiting.get(user_id, 0) + 1
+            try:
+                async with asyncio.timeout(self._wait_timeout):
+                    await self._active.acquire()
+            except TimeoutError as error:
+                raise ServiceError("agent_busy", 503, retry_after=1) from error
+            finally:
+                self._waiting[user_id] -= 1
+                if not self._waiting[user_id]:
+                    del self._waiting[user_id]
+        else:
+            await self._active.acquire()
+        try:
             yield
+        finally:
+            self._active.release()

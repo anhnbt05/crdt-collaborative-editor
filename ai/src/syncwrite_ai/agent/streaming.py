@@ -132,6 +132,11 @@ class StreamingAgent:
                 except ServiceError as error:
                     if error.status == 401 or error.status >= 500:
                         raise
+                    if error.code == "document_changed":
+                        for name in ("read_document", "read_document_sharing"):
+                            guard.allow_retry(
+                                name, {"document_id": call.arguments.get("document_id")}
+                            )
                     outcome = {"ok": False, "error": error.code}
                 result.tool_results.append({"tool": call.name, **outcome})
                 responses.append(ToolResponse(call.name, outcome, call.id))
