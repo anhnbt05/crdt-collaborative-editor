@@ -96,9 +96,10 @@ async function assistant(
   });
   await page.goto(`/?doc=${documentId}`);
   await page.getByRole('button', { name: 'Mở trợ lý', exact: true }).click();
-  await page
-    .getByRole('textbox', { name: 'Nhắn tin cho trợ lý' })
-    .fill('Giúp mình sửa tài liệu');
+  const composer = page.getByRole('textbox', { name: 'Nhắn tin cho trợ lý' });
+  await expect(composer).toBeEnabled();
+  await composer.fill('Giúp mình sửa tài liệu');
+  await expect(composer).toHaveValue('Giúp mình sửa tài liệu');
   await page.getByRole('button', { name: 'Gửi', exact: true }).click();
   await expect(page.locator('.ai-action')).toBeVisible();
   return { writes, messages, release, documentId };

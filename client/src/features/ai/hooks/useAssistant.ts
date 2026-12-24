@@ -16,7 +16,7 @@ export function useAssistant(owner?: string, documentId?: string) {
   const [error, setError] = useState<string | null>(null);
   const [contextLimited, setContextLimited] = useState(false);
   const [contextAcknowledged, setContextAcknowledged] = useState(false);
-  const conversation = useRef<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const operation = useRef<AbortController | null>(null);
 
   const begin = useCallback((kind: 'loading' | 'streaming') => {
@@ -49,7 +49,7 @@ export function useAssistant(owner?: string, documentId?: string) {
       const currentSession = await openAiSession(abort.signal);
       const current = await restoreConversation(abort.signal, owner);
       if (operation.current !== abort) return;
-      conversation.current = current.id;
+      setConversationId(current.id);
       setContextLimited(current.context_limited ?? false);
       setSession(currentSession);
       setMessages(
@@ -81,7 +81,7 @@ export function useAssistant(owner?: string, documentId?: string) {
 
   const send = useCallback(
     async (content: string, image?: string) => {
-      const id = conversation.current;
+      const id = conversationId;
       if (!id || !content.trim()) return;
       const abort = begin('streaming');
       if (!abort) return;
@@ -138,35 +138,35 @@ export function useAssistant(owner?: string, documentId?: string) {
         finish(abort);
       }
     },
-    [begin, finish, reportError, documentId, session?.document_tools],
+    [begin, finish, reportError, conversationId, documentId, session?.document_tools],
   );
 
   const clear = useCallback(async () => {
-    const id = conversation.current;
+    const id = conversationId;
     if (!id) return;
     const abort = begin('loading');
     if (!abort) return;
     try {
       const current = await replaceConversation(id, abort.signal, owner);
       if (operation.current !== abort) return;
-      conversation.current = current.id;
+      setConversationId(current.id);
       setMessages([]);
       setContextLimited(false);
       setContextAcknowledged(false);
     } catch (cause) {
       if (operation.current === abort) {
         // Initialization can recover whether deletion or replacement failed.
-        conversation.current = null;
+        setConversationId(null);
         setSession(null);
       }
       reportError(cause, abort);
     } finally {
       finish(abort);
     }
-  }, [begin, finish, reportError, owner]);
+  }, [begin, finish, reportError, owner, conversationId]);
 
   return {
-    conversationId: conversation.current,
+    conversationId,
     session,
     messages,
     busy,
