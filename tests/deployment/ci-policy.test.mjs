@@ -13,15 +13,25 @@ function condition(job) {
   return match[1].trim() === '>-' ? match[2].trim().replace(/\s+/g, ' ') : match[1].trim();
 }
 
-function runs(job, { ref = 'refs/heads/main', event = 'push', enabled = 'true', scope = {}, results = {} } = {}) {
-  const dependencies = jobs[job].match(/^    needs: (.+)$/m)?.[1].replaceAll(/[\[\]]/g, '').split(',').map(name => name.trim()) ?? [];
+function dependenciesOf(job) {
+  return jobs[job].match(/^    needs: (.+)$/m)?.[1].replaceAll(/[\[\]]/g, '').split(',').map(name => name.trim()) ?? [];
+}
+
+function ancestorsSucceeded(job, results) {
+  return dependenciesOf(job).every(name =>
+    (results[name] ?? 'success') === 'success' && ancestorsSucceeded(name, results));
+}
+
+function runs(job, { ref = 'refs/heads/main', event = 'push', enabled = 'true', scope = {}, results = {}, cancelled = false } = {}) {
+  const dependencies = dependenciesOf(job);
   const needs = Object.fromEntries(dependencies.map(name => [name, { result: results[name] ?? 'success' }]));
   if (needs.changes) needs.changes.outputs = { app: 'true', ai: 'true', infrastructure: 'true', delivery: 'true', app_release: 'true', ...scope };
   const expression = condition(job).replaceAll('needs.*.result', 'results');
+  if (!/\b(?:always|cancelled|failure|success)\s*\(/.test(expression) && !ancestorsSucceeded(job, results)) return false;
   return runInNewContext(expression, {
     github: { ref, event_name: event }, vars: { DEPLOY_ENABLED: enabled }, needs,
     results: Object.values(needs).map(value => value.result),
-    cancelled: () => false, always: () => true, contains: (values, value) => values.includes(value),
+    cancelled: () => cancelled, always: () => true, contains: (values, value) => values.includes(value),
   }, { timeout: 100 });
 }
 
@@ -73,6 +83,15 @@ test('app delivery tolerates unrelated skipped jobs but blocks selected failures
   for (const job of ['quality', 'browser', 'secrets', 'container']) {
     assert.equal(runs('publish', { results: { [job]: 'skipped' } }), false);
   }
+});
+
+test('Azure deployment accepts skipped optional ancestors after publication, but requires a successful image and active workflow', () => {
+  const results = { infrastructure: 'skipped', delivery: 'skipped', publish: 'success' };
+  assert.equal(runs('deploy', { results }), true);
+  for (const publish of ['skipped', 'failure', 'cancelled']) {
+    assert.equal(runs('deploy', { results: { ...results, publish } }), false);
+  }
+  assert.equal(runs('deploy', { results, cancelled: true }), false);
 });
 
 test('AI delivery is independent of web tests and accepts skipped delivery tooling', () => {

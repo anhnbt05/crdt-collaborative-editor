@@ -337,7 +337,9 @@ jobs:
   deploy:
     name: Deploy immutable image to Azure
     needs: publish
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    if: >-
+      !cancelled() && needs.publish.result == 'success' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
