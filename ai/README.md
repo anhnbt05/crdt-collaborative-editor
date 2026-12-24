@@ -104,6 +104,26 @@ See [activation instructions](../docs/chatbot-deployment.md) for deployment.
 
 ## Streaming
 
+One user message can require several model/tool exchanges. `MAX_MODEL_CALLS=6`
+and `MAX_TOOL_CALLS=6` bound that work; they are unrelated to history retention
+or the number of user messages. The existing 90-second turn timeout also applies.
+After tool reads, the last available model call is reserved for an answer with
+tools disabled. Repeated tool plans stop early and use the results already read.
+Explicit environment settings override these defaults, including on Render.
+
+The current document's authorized metadata is supplied once so a title change
+can be proposed without redundant list/search/read calls. A title change and
+supplied appended text can share one approval proposal. Document text is still
+read when a question or exact replacement needs it. Every actual write requires
+the existing separate human approval and backend revision/access checks.
+
+Chat, drafting and proposed content share a source-integrity policy: exact text
+must come from supplied material or an authorized retrieved document. Missing
+sources must be acknowledged; generated text must not be presented as original
+lyrics or quotations. There is no public-web retrieval tool. Prompt policy and
+fake-model tests do not guarantee live-model factual accuracy; pending content
+must still be reviewed before approval.
+
 The path is **Gemini stream → Python async iterator → Server-Sent Events over a
 POST request → browser Fetch stream → React**. The server forwards real text chunks;
 it does not wait for a complete answer and then pretend to stream it. The panel

@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     gemini_fallback_model: str = ""
     model_cooldown_seconds: float = Field(default=60, ge=1, le=3600)
     backend_url: HttpUrl = HttpUrl("http://127.0.0.1:1234")
-    max_model_calls: int = Field(default=3, ge=1, le=6)
+    max_model_calls: int = Field(default=6, ge=1, le=6)
     max_tool_calls: int = Field(default=6, ge=1, le=12)
     max_output_tokens: int = Field(default=2048, ge=128, le=8192)
     model_timeout_seconds: float = Field(default=30, ge=1, le=120)

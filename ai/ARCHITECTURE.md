@@ -198,6 +198,32 @@ adapter knows `google.genai.types.Content` and preserves opaque thought signatur
 and tool call IDs across a tool loop. Tokens marked as model thoughts are not sent
 to the chat UI.
 
+The native Gemini SDK remains the transport adapter. Google's OpenAI-compatible
+endpoint is available, but switching HTTP/SDK formats alone would not supply an
+agent runner or prevent hallucinations. An Agents SDK runner would still need
+the same permission, approval, source-integrity, timeout and budget policies.
+The existing small loop keeps these controls explicit and preserves Gemini's
+opaque continuation signatures without another compatibility layer.
+
+One request defaults to at most six model calls and six tool executions within
+the existing turn timeout. A plain answer still uses one model call. After tool
+reads, the final available model call disables tools and summarizes completed
+work. `agent/tool_loop.py` detects plans containing only previously attempted
+calls; the loop supplies matching error responses for those call IDs and closes
+the tool phase rather than re-executing it. The closing model cannot stage a new
+action even if it returns an unexpected tool call. Direct-mode callers retain
+their one-tool-phase behavior without a summarization call.
+
+The authorized current-document preflight now supplies metadata, excluding text,
+to the model. Title-only and supplied-text append proposals can use that revision
+without an extra read cycle; content questions and exact replacements still read
+the required text. Proposal handlers revalidate access and revision as before.
+Shared `prompts/content.py` distinguishes drafts from existing source quotations
+and forbids invented originals or claims of unavailable web access. This is a
+model instruction, not a deterministic proof of factual correctness. Synthetic
+live evaluations complement fake-model orchestration tests, and the approval UI
+remains the user's review boundary for generated document content.
+
 ## Conversation ownership and consistency
 
 `api/attachments.py` validates and decodes the optional image data URL before

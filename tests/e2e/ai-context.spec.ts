@@ -5,6 +5,40 @@ const session = {
   history_store: 'memory', history_ttl_seconds: 86400,
 };
 
+for (const code of ['model_call_limit', 'tool_call_limit', 'tool_loop_detected']) {
+  test(`processing stop ${code} keeps the conversation usable without a history limit`, async ({ page }) => {
+    let sent = 0;
+    await page.route('**/ai-api/v1/**', route => {
+      const request = route.request();
+      if (request.url().endsWith('/session')) return route.fulfill({ json: session });
+      if (request.url().endsWith('/messages')) {
+        sent++;
+        const result = sent === 1
+          ? { text: '', status: 'limit_reached', message_code: code }
+          : { text: 'Follow-up answer', status: 'completed' };
+        return route.fulfill({ contentType: 'text/event-stream', body:
+          'event: start\ndata: {"conversation_id":"current","context_limited":false}\n\n'
+          + `event: done\ndata: ${JSON.stringify(result)}\n\n`,
+        });
+      }
+      return route.fulfill({ json: { id: 'current', messages: [], context_limited: false } });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Mở trợ lý', exact: true }).click();
+    const composer = page.getByRole('textbox', { name: 'Nhắn tin cho trợ lý' });
+    await expect(composer).toBeEnabled();
+    await composer.fill('First question');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
+    await expect(page.locator('.ai-message--assistant')).toContainText('Chưa có thay đổi', { ignoreCase: true });
+    await expect(page.getByRole('complementary', { name: 'Ngữ cảnh hội thoại' })).toHaveCount(0);
+    await expect(composer).toBeEnabled();
+    await composer.fill('Follow-up');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
+    await expect(page.locator('.ai-message--assistant').last()).toContainText('Follow-up answer');
+    expect(sent).toBe(2);
+  });
+}
+
 test('long conversation can continue or reset after explicit confirmation', async ({ page }) => {
   let deleted = 0;
   let created = 0;
