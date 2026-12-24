@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-      - run: node --test tests/deployment/ci-changes.test.mjs tests/deployment/ci-policy.test.mjs
+      - run: node --test tests/deployment/ci-changes.test.mjs tests/deployment/ci-policy.test.mjs tests/deployment/required-jobs.test.mjs
       - id: scope
         run: node scripts/ci/detect-changes.mjs
 
@@ -382,10 +382,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
       - name: Require every selected component to pass
         env:
-          RESULTS: ${{ join(needs.*.result, ',') }}
-        run: |
-          if [[ ",$RESULTS," == *",failure,"* || ",$RESULTS," == *",cancelled,"* ]]; then
-            exit 1
-          fi
+          WORKFLOW_NEEDS: ${{ toJSON(needs) }}
+          DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
+        run: node scripts/ci/verify-jobs.mjs app
