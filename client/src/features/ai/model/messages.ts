@@ -79,7 +79,7 @@ const errorMessages: Record<string, string> = {
   conversation_busy: 'Trợ lý đang trả lời. Vui lòng chờ.',
   gemini_not_configured: 'Dịch vụ AI chưa được cấu hình.',
   gemini_rate_limited:
-    'Google đang tạm giới hạn lưu lượng AI. Yêu cầu chưa hoàn tất; vui lòng thử lại sau.',
+    'Google đang tạm giới hạn lưu lượng AI (429). Yêu cầu chưa hoàn tất; vui lòng thử lại sau.',
   gemini_quota_unavailable:
     'Model này có hạn mức bằng 0. Hãy kiểm tra model và project.',
   gemini_model_not_found: 'Không tìm thấy model. Hãy kiểm tra cấu hình.',

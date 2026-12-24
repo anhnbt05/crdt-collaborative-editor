@@ -5,6 +5,8 @@ import { aiErrorMessage } from '../../client/src/features/ai/model/messages';
 describe('assistant event stream parser', () => {
   it('localizes errors and distinguishes model configuration from quota failures', () => {
     expect(aiErrorMessage('gemini_rate_limited')).toContain('429');
+    expect(aiErrorMessage('agent_busy')).toContain('Hàng chờ');
+    expect(aiErrorMessage('agent_busy')).not.toContain('429');
     expect(aiErrorMessage('gemini_model_not_found')).toContain('Không tìm thấy model');
     expect(aiErrorMessage('gemini_quota_unavailable')).toContain('hạn mức bằng 0');
     expect(aiErrorMessage('unknown')).toContain('Vui lòng thử lại');
