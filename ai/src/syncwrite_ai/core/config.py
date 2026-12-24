@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     # JSON arrays in environment variables. Empty pool preserves single-model deployments.
     gemini_models: list[str] = Field(default_factory=list, max_length=5)
     gemini_fallback_model: str = ""
+    web_search_enabled: bool = False
+    tavily_api_key: SecretStr = SecretStr("")
     model_cooldown_seconds: float = Field(default=60, ge=1, le=3600)
     model_queue_seconds: float = Field(default=5, ge=0, le=15)
     backend_url: HttpUrl = HttpUrl("http://127.0.0.1:1234")

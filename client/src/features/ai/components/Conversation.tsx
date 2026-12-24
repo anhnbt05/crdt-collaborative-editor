@@ -10,6 +10,7 @@ import ResetConversationDialog from './ResetConversationDialog';
 import { assistantMessages as copy } from '../model/messages';
 import type { AssistantPanelProps } from './AssistantPanel';
 import ActionPreview from './ActionPreview';
+import WebSources from './WebSources';
 
 export default function Conversation({
   onClose,
@@ -147,6 +148,7 @@ export default function Conversation({
                       />
                     )}
                   </div>
+                  <WebSources sources={message.webSources ?? []} />
                   {message.state === 'stopped' && <small>{copy.stopped}</small>}
                   {message.state === 'failed' && (
                     <small>{copy.interrupted}</small>

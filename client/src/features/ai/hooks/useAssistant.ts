@@ -7,6 +7,7 @@ import {
 import type { AiSession, ChatMessage } from '../model/chat';
 import { aiErrorMessage, aiReplyText } from '../model/messages';
 import { readAiActions } from '../model/actions';
+import { readWebSources } from '../model/sources';
 
 export function useAssistant(owner?: string, documentId?: string) {
   const [session, setSession] = useState<AiSession | null>(null);
@@ -60,6 +61,7 @@ export function useAssistant(owner?: string, documentId?: string) {
               ? aiReplyText(message.content)
               : message.content,
           id: `history-${index}`,
+          webSources: readWebSources(message.web_sources),
           state: 'complete',
         })),
       );
@@ -125,6 +127,7 @@ export function useAssistant(owner?: string, documentId?: string) {
                 content: aiReplyText(text, actions.length > 0),
                 state: 'complete',
                 actions,
+                webSources: readWebSources(event.data.sources),
               });
             }
           },

@@ -14,6 +14,7 @@ from ..core.config import Settings
 from ..core.documents import Session
 from ..core.errors import ServiceError
 from ..core.ports import DocumentGateway
+from ..core.web import WebSearch, WebSource
 from ..tools.executor import ToolExecutor
 from .context import ContextWindow
 from .models import Conversation, ConversationLease, ConversationView
@@ -31,7 +32,7 @@ class PreparedTurn:
 
 
 def references_from_result(result: dict) -> set[str]:
-    references = {source["document_id"] for source in result["sources"]}
+    references = {source["document_id"] for source in result["sources"] if "document_id" in source}
     for outcome in result["tool_results"]:
         data = outcome.get("data", {})
         if "id" in data:
@@ -51,9 +52,12 @@ class ConversationService:
         actions: ActionStore,
         budget: RequestBudget,
         settings: Settings,
+        *,
+        web_search: WebSearch | None = None,
     ):
         self.repository, self.agent, self.actions = repository, agent, actions
         self.budget, self.settings = budget, settings
+        self.web_search = web_search
         self.context = ContextWindow()
 
     def view(self, conversation: Conversation) -> ConversationView:
@@ -103,7 +107,9 @@ class ConversationService:
                 messages=selected.messages,
                 document_id=document_id,
             )
-            executor = ToolExecutor(backend, session, self.actions) if backend else None
+            executor = (
+                ToolExecutor(backend, session, self.actions, self.web_search) if backend else None
+            )
             return PreparedTurn(session, lease, request, executor, image, selected.limited)
         except BaseException:
             await self.repository.release(lease)
@@ -144,6 +150,11 @@ class ConversationService:
                                 item.data["text"] or f"[{item.data['message_code']}]",
                                 sorted(refs),
                                 context_limited=prepared.context_limited,
+                                web_sources=[
+                                    WebSource.model_validate(source)
+                                    for source in item.data["sources"]
+                                    if source.get("kind") == "web"
+                                ],
                             )
                             yield AgentEvent(
                                 "done",

@@ -1,6 +1,6 @@
 # Chatbot: vận hành, deploy và các phần còn thiếu
 
-Cập nhật 2026-12-23. Đã triển khai gateway đăng nhập, công cụ đọc/sửa/tạo/xóa tài
+Cập nhật 2026-12-24. Đã triển khai gateway đăng nhập, công cụ đọc/sửa/tạo/xóa tài
 liệu và chia sẻ theo email, cùng preview Chấp nhận/Hủy trên website. AI tiếp tục
 chạy riêng trên Render Free; cấu hình kích hoạt production nằm bên dưới.
 
@@ -19,6 +19,38 @@ Gemini. Chat được đọc; chỉ request confirm từ người dùng mới c�
 Chi tiết giao thức và giới hạn ở [hợp đồng AI](../ai/BACKEND.md).
 
 ## Chọn model, tiết kiệm token và chịu lỗi quota
+
+### Tra cứu web miễn phí, tách khỏi RAG tài liệu
+
+Câu hỏi kiến thức chung không cần tìm trong tài liệu riêng. Chatbot dùng công cụ
+RAG khi yêu cầu liên quan tài liệu của bạn; công cụ `search_web` chỉ dùng khi bạn
+yêu cầu tra cứu/xác minh trên web. Model không có sẵn toàn bộ internet và không
+được nói đã kiểm chứng trực tuyến nếu chưa có kết quả tìm kiếm thành công.
+
+Google Search Grounding của Gemini 3 không có trên API Free Tier. Để giữ cấu hình
+không bật Google billing, tính năng này dùng Tavily Researcher Free: hiện có 1.000
+credit/tháng, không cần thẻ, dừng khi hết credit nếu không bật pay-as-you-go.
+Nguồn: [Google pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite),
+[Tavily Free limits](https://help.tavily.com/articles/8298987937-billing-credits-usage-limits).
+
+Sau khi có bản code hỗ trợ, trên Render AI service → Environment thêm:
+
+```dotenv
+WEB_SEARCH_ENABLED=true
+TAVILY_API_KEY=your-free-plan-key
+```
+
+Lấy key trực tiếp trong tài khoản Tavily Free, không nhập thẻ, không bật
+pay-as-you-go và không đưa key vào chat, GitHub hay biến `VITE_*`. Save để Render
+khởi động lại service. Không cần server mới hay bật tính năng trả phí của Gemini.
+Thiếu một trong hai biến thì web search vẫn tắt; chat thông thường vẫn hoạt động.
+Session đã đăng nhập báo `web_search: true` khi tính năng thực sự được cấu hình.
+
+Mỗi yêu cầu chỉ một lượt tìm `basic`, tối đa năm đoạn ngắn kèm URL; không tải toàn
+trang hay crawl website. Nguồn thật hiển thị riêng dưới câu trả lời và trong lịch sử
+tạm. Hết quota tìm kiếm được báo riêng, không đồng nghĩa hết quota chat Gemini.
+Không dùng công cụ để lấy nguyên lời bài hát có bản quyền; nội dung do bạn cung cấp
+vẫn có thể được xử lý và đưa vào đề xuất để bạn duyệt.
 
 Best practice cho sản phẩm hoàn chỉnh: **chọn nhóm model theo độ khó trước, chia
 tải trong nhóm sau**. Không thể suy ra model nào thông minh hơn chỉ từ số phiên bản.

@@ -18,9 +18,11 @@ from .api.routes import router
 from .api.sessions import router as session_routes
 from .core.budget import RequestBudget
 from .core.config import Settings
+from .core.web import WebSearch
 from .integrations.backend import BackendClient
 from .integrations.gemini import GeminiModel
 from .integrations.memory_cache import MemoryCache
+from .integrations.tavily import TavilySearch
 from .memory.cache import Cache
 from .memory.repository import ConversationRepository
 from .memory.service import ConversationService
@@ -32,9 +34,16 @@ def create_app(
     *,
     model: LanguageModel | None = None,
     backend_http: httpx.AsyncClient | None = None,
+    web_search: WebSearch | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
-    model = model or GeminiModel(settings, tools=[tool.definition() for tool in TOOLS])
+    web_enabled = web_search is not None or (
+        settings.web_search_enabled and bool(settings.tavily_api_key.get_secret_value())
+    )
+    model = model or GeminiModel(
+        settings,
+        tools=[tool.definition() for tool in TOOLS if tool.name != "search_web" or web_enabled],
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -69,6 +78,17 @@ def create_app(
                     )
                 )
             actions, budget = ActionStore(), RequestBudget()
+            search = web_search
+            if search is None and web_enabled:
+                search_http = await resources.enter_async_context(
+                    httpx.AsyncClient(
+                        timeout=8,
+                        follow_redirects=False,
+                        trust_env=False,
+                        limits=httpx.Limits(max_connections=4),
+                    )
+                )
+                search = TavilySearch(search_http, settings.tavily_api_key)
             streaming = StreamingAgent(model, settings)
             history = ConversationRepository(
                 cache,
@@ -84,7 +104,10 @@ def create_app(
                 backend_for=lambda token: BackendClient(client, token),
                 history=history,
                 settings=settings,
-                conversations=ConversationService(history, streaming, actions, budget, settings),
+                conversations=ConversationService(
+                    history, streaming, actions, budget, settings, web_search=search
+                ),
+                web_search=search,
             )
             yield
 

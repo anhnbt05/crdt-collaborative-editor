@@ -4,7 +4,7 @@ from typing import Generic, TypeVar
 
 from ..agent.contracts import ToolDefinition
 from ..core.validation import StrictModel
-from . import documents, sharing
+from . import documents, sharing, web
 from .context import ToolContext
 from .schemas import (
     CreateDocument,
@@ -12,6 +12,7 @@ from .schemas import (
     NoArguments,
     ReadDocument,
     SearchDocuments,
+    SearchWeb,
     ShareDocument,
     UpdateDocument,
 )
@@ -26,6 +27,7 @@ class ToolSpec(Generic[Arguments]):
     arguments: type[Arguments]
     handler: Callable[[ToolContext, Arguments], Awaitable[dict]]
     read_only: bool = False
+    max_calls: int | None = None
 
     def definition(self) -> ToolDefinition:
         return ToolDefinition(
@@ -41,6 +43,18 @@ class ToolSpec(Generic[Arguments]):
 
 
 TOOLS = (
+    ToolSpec(
+        "search_web",
+        "Search public web facts only when the user explicitly asks for online research or "
+        "verification. One search per user request. Use public terms from the user's request; "
+        "never include private document text, credentials or account data. "
+        "Not for retrieving copyrighted lyrics or full copyrighted works. "
+        "Returns brief snippets and source URLs, not full pages.",
+        SearchWeb,
+        web.search,
+        read_only=True,
+        max_calls=1,
+    ),
     ToolSpec(
         "read_document_sharing",
         "Read collaborators and sharing revision. Owner only.",

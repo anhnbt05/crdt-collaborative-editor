@@ -25,7 +25,9 @@ async def health(services: Runtime):
 async def chat(body: ChatRequest, auth: Authorized, services: Runtime) -> ChatResult:
     async with services.budget.reserve(auth.session.user_id):
         executor = (
-            ToolExecutor(auth.backend, auth.session, services.actions) if auth.backend else None
+            ToolExecutor(auth.backend, auth.session, services.actions, services.web_search)
+            if auth.backend
+            else None
         )
         return await services.agent.chat(body, executor)
 

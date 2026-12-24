@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from pydantic import ValidationError
 
 from ..core.errors import ServiceError
+from ..core.web import WebSource
 from .cache import Cache
 from .models import Conversation, ConversationLease, HistoryMessage
 
@@ -68,11 +69,17 @@ class ConversationRepository:
         document_ids: list[str],
         *,
         context_limited: bool = False,
+        web_sources: list[WebSource] | None = None,
     ) -> Conversation:
         messages = [
             *lease.conversation.messages,
             HistoryMessage(role="user", content=user, document_ids=document_ids),
-            HistoryMessage(role="assistant", content=assistant, document_ids=document_ids),
+            HistoryMessage(
+                role="assistant",
+                content=assistant,
+                document_ids=document_ids,
+                web_sources=web_sources or [],
+            ),
         ]
         original_count = len(messages)
         messages = messages[-(self.max_messages // 2 * 2) :]

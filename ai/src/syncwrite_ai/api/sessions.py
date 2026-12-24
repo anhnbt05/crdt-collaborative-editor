@@ -51,4 +51,5 @@ async def session(
         "model_name": ", ".join(settings.primary_models) or None,
         "model_routing": "round_robin" if settings.gemini_models else "single",
         "fallback_model": settings.gemini_fallback_model or None,
+        "web_search": settings.access_mode == "backend" and services.web_search is not None,
     }

@@ -13,6 +13,7 @@ from ..core.config import Settings
 from ..core.documents import Session
 from ..core.errors import ServiceError
 from ..core.ports import DocumentGateway
+from ..core.web import WebSearch
 from ..memory.repository import ConversationRepository
 from ..memory.service import ConversationService
 
@@ -27,6 +28,7 @@ class Services:
     history: ConversationRepository
     settings: Settings
     conversations: ConversationService
+    web_search: WebSearch | None = None
 
 
 @dataclass(frozen=True)
