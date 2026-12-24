@@ -115,9 +115,11 @@ export function aiReplyText(text: string, hasActions = false): string {
     '[tool_results_ready]':
       'Đã đọc thông tin. Bạn có thể hỏi tiếp để mình giải thích hoặc đề xuất thay đổi.',
     '[model_call_limit]':
-      'Đã đến giới hạn xử lý của lượt này. Bạn hãy chia yêu cầu thành các bước nhỏ hơn.',
+      'Mình chưa hoàn tất yêu cầu trong lượt này. Đây không phải giới hạn số tin nhắn; chưa có thay đổi nào được áp dụng trong lượt này.',
     '[tool_call_limit]':
-      'Yêu cầu cần quá nhiều thao tác. Bạn hãy chia thành các bước nhỏ hơn.',
+      'Mình đã dừng vì lượt này cần thêm thao tác đọc hoặc chuẩn bị thay đổi. Chưa có thay đổi nào được áp dụng trong lượt này.',
+    '[tool_loop_detected]':
+      'Mình đã dừng một chuỗi thao tác bị lặp. Chưa có thay đổi nào được áp dụng trong lượt này. Bạn có thể thử lại yêu cầu.',
   };
   return messages[text] ?? text;
 }

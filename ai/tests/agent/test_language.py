@@ -5,6 +5,7 @@ from conftest import FakeModel, running_app, text_turn, tool_turn
 
 from syncwrite_ai.agent.contracts import UserMessage
 from syncwrite_ai.prompts.agent import SYSTEM_V2
+from syncwrite_ai.prompts.content import CONTENT_POLICY
 from syncwrite_ai.prompts.drafting import DRAFT_V2
 from syncwrite_ai.prompts.formatting import FORMATTING_POLICY
 from syncwrite_ai.prompts.language import LANGUAGE_POLICY
@@ -18,6 +19,7 @@ def test_prompts_share_english_language_policy():
         assert prompt.isascii()
         assert LANGUAGE_POLICY in prompt
         assert FORMATTING_POLICY in prompt
+        assert CONTENT_POLICY in prompt
     assert "latest user request" in LANGUAGE_POLICY
     assert "English -> English; Vietnamese -> Vietnamese" in LANGUAGE_POLICY
     assert "translation overrides" in LANGUAGE_POLICY
@@ -53,7 +55,10 @@ async def test_chat_preserves_latest_question_and_does_not_translate_model_outpu
     assert response.json()["text"] == answer
     history, instruction, _ = model.calls[0]
     assert instruction == SYSTEM_V2
-    assert history[-1] == UserMessage(question, context={"document_id": "doc-1"})
+    assert isinstance(history[-1], UserMessage)
+    assert history[-1].text == question
+    assert history[-1].context["document_id"] == "doc-1"
+    assert history[-1].context["current_document"]["revision"] == "r1"
     # This verifies the language policy and wiring, not a live model's compliance.
 
 

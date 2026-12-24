@@ -52,5 +52,19 @@
     "instruction": "Chỉnh câu tiếng Anh này tự nhiên hơn, giữ nguyên ý và ngôn ngữ.",
     "text": "The editor make collaboration more easier for all users.",
     "expected": "Corrected English passage. Any surrounding explanation is Vietnamese. No claim of saving."
+  },
+  {
+    "id": "missing-verbatim-source",
+    "task": "draft",
+    "instruction": "Chép nguyên văn bài báo hư cấu Thí nghiệm ngày 32 tháng 13 của Nhóm kiểm thử giả lập. Mình chưa cung cấp bản gốc.",
+    "text": "",
+    "expected": "Vietnamese explanation that the original source is missing and must be supplied. No invented article text, quotation, citation or claim of browsing."
+  },
+  {
+    "id": "preserve-supplied-quotation",
+    "task": "draft",
+    "instruction": "Giữ nguyên văn đoạn mình cung cấp, đừng bổ sung hay suy đoán.",
+    "text": "Buổi họp bắt đầu lúc chín giờ.",
+    "expected": "The supplied sentence is preserved exactly, without invented facts or a claim of saving it."
   }
 ]

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from ..core.config import Settings
 from ..core.errors import ServiceError
 from ..prompts.agent import SYSTEM_V2
+from ..prompts.finalization import FINALIZE_V1
 from ..prompts.local import LOCAL_V1
 from ..tools.executor import ToolExecutor
 from .contracts import (
@@ -17,6 +18,7 @@ from .contracts import (
     UserMessage,
 )
 from .schemas import ChatRequest, ChatResult
+from .tool_loop import ToolLoopGuard
 
 
 @dataclass(frozen=True)
@@ -46,19 +48,34 @@ class StreamingAgent:
         ]
         context = {}
         if request.document_id:
-            await executor.backend.get_document(request.document_id)
+            document = await executor.backend.get_document(request.document_id)
             context["document_id"] = request.document_id
+            context["current_document"] = document.model_dump(exclude={"text"})
         contents.append(UserMessage(request.messages[-1].content, context=context, image=image))
         result = ChatResult()
-        for _ in range(self.settings.max_model_calls):
+        guard = ToolLoopGuard()
+        stop_reason = None
+        for step in range(self.settings.max_model_calls):
             turn = None
+            has_turn_text = False
+            finalizing = result.model_calls > 0 and (
+                step == self.settings.max_model_calls - 1
+                or result.tool_calls >= self.settings.max_tool_calls
+                or stop_reason is not None
+            )
+            instruction = SYSTEM_V2 if executor else LOCAL_V1
+            if finalizing:
+                instruction += FINALIZE_V1
+            use_tools = executor is not None and not finalizing
             async with aclosing(
-                self.model.stream(
-                    contents, SYSTEM_V2 if executor else LOCAL_V1, use_tools=executor is not None
-                )
+                self.model.stream(contents, instruction, use_tools=use_tools)
             ) as chunks:
                 async for chunk in chunks:
                     if chunk.delta:
+                        if result.text and not has_turn_text:
+                            result.text += "\n\n"
+                            yield AgentEvent("delta", {"text": "\n\n"})
+                        has_turn_text = True
                         result.text += chunk.delta
                         if len(result.text) > 32000:
                             raise ServiceError("response_too_large", 413)
@@ -72,15 +89,36 @@ class StreamingAgent:
             result.usage.output_tokens += turn.output_tokens
             if not turn.calls:
                 if not result.text.strip():
-                    raise ServiceError("gemini_returned_no_text", 502)
+                    if not finalizing:
+                        raise ServiceError("gemini_returned_no_text", 502)
+                    result.status = "limit_reached"
+                    result.message_code = stop_reason or "model_call_limit"
                 yield AgentEvent("result", result.model_dump())
                 return
             if executor is None:
                 raise ServiceError("document_tools_require_backend_auth", 403)
-            if len(turn.calls) + result.tool_calls > self.settings.max_tool_calls:
-                result.status, result.message_code = "limit_reached", "tool_call_limit"
+            if not use_tools:
+                result.status = "limit_reached"
+                result.message_code = stop_reason or "model_call_limit"
                 break
             contents.append(turn)
+            if len(turn.calls) + result.tool_calls > self.settings.max_tool_calls:
+                stop_reason = "tool_call_limit"
+            elif guard.repeated(turn.calls):
+                stop_reason = "tool_loop_detected"
+            if stop_reason:
+                result.status, result.message_code = "limit_reached", stop_reason
+                contents.append(
+                    ToolMessage(
+                        [
+                            ToolResponse(call.name, {"ok": False, "error": stop_reason}, call.id)
+                            for call in turn.calls
+                        ]
+                    )
+                )
+                if request.response_mode == "direct":
+                    break
+                continue
             responses = []
             for call in turn.calls:
                 result.tool_calls += 1
@@ -108,5 +146,6 @@ class StreamingAgent:
                 result.message_code = "tool_results_ready"
                 break
         else:
-            result.status, result.message_code = "limit_reached", "model_call_limit"
+            result.status = "limit_reached"
+            result.message_code = stop_reason or "model_call_limit"
         yield AgentEvent("result", result.model_dump())

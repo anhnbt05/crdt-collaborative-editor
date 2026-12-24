@@ -43,7 +43,11 @@ class ChatResult(StrictModel):
     # Machine codes are localized by the UI, never mixed into model-authored text.
     message_code: (
         Literal[
-            "confirmation_required", "tool_results_ready", "model_call_limit", "tool_call_limit"
+            "confirmation_required",
+            "tool_results_ready",
+            "model_call_limit",
+            "tool_call_limit",
+            "tool_loop_detected",
         ]
         | None
     ) = None
