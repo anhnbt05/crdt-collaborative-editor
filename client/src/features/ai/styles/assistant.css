@@ -628,3 +628,9 @@
     max-height: 76px;
   }
 }
+.ai-web-sources { margin-top: 10px; font-size: 12px; line-height: 1.5; }
+.ai-web-sources > span { color: var(--text-muted); }
+.ai-web-sources ul { margin: 4px 0 0; padding-left: 16px; }
+.ai-web-sources li + li { margin-top: 3px; }
+.ai-web-sources a { color: inherit; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.ai-web-sources a:hover { opacity: .8; }

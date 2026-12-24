@@ -149,12 +149,15 @@ def backend():
 
 
 @asynccontextmanager
-async def running_app(backend, model, **settings):
+async def running_app(backend, model, *, web_search=None, **settings):
     async with httpx.AsyncClient(
         base_url="http://backend.test", transport=httpx.MockTransport(backend.handle)
     ) as backend_http:
         app = create_app(
-            Settings(_env_file=None, **settings), model=model, backend_http=backend_http
+            Settings(_env_file=None, **settings),
+            model=model,
+            backend_http=backend_http,
+            web_search=web_search,
         )
         async with app.router.lifespan_context(app):
             async with httpx.AsyncClient(

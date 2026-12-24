@@ -1,4 +1,5 @@
 import type { AiAction } from './actions';
+import type { WebSource } from './sources';
 
 export interface ChatMessage {
   id: string;
@@ -6,12 +7,13 @@ export interface ChatMessage {
   content: string;
   image?: string;
   actions?: AiAction[];
+  webSources?: WebSource[];
   state?: 'streaming' | 'complete' | 'stopped' | 'failed';
 }
 
 export interface Conversation {
   id: string;
-  messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  messages: Array<{ role: 'user' | 'assistant'; content: string; web_sources?: unknown }>;
   context_limited?: boolean;
 }
 
@@ -22,6 +24,7 @@ export interface AiSession {
   history_ttl_seconds: number;
   model_configured: boolean;
   model_name?: string | null;
+  web_search?: boolean;
 }
 
 export type StreamEvent =
@@ -39,6 +42,7 @@ export type StreamEvent =
         message_code: string | null;
         context_limited?: boolean;
         pending_actions?: unknown;
+        sources?: unknown;
       };
     }
   | { event: 'error'; data: { error: string } };

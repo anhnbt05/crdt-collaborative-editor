@@ -4,12 +4,14 @@ from typing import Literal
 from pydantic import Field
 
 from ..core.validation import StrictModel
+from ..core.web import WebSource
 
 
 class HistoryMessage(StrictModel):
     role: Literal["user", "assistant"]
     content: str
     document_ids: list[str] = Field(default_factory=list)
+    web_sources: list[WebSource] = Field(default_factory=list, max_length=5)
 
 
 class Conversation(StrictModel):

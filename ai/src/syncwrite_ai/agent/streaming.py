@@ -46,7 +46,7 @@ class StreamingAgent:
             else ModelTurn(text=message.content)
             for message in request.messages[:-1]
         ]
-        context = {}
+        context = {"web_search_available": bool(executor and executor.context.web_search)}
         if request.document_id:
             document = await executor.backend.get_document(request.document_id)
             context["document_id"] = request.document_id

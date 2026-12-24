@@ -1,6 +1,8 @@
 /** Vietnamese UI copy. Internal prompts and contributor documentation remain English. */
 export const assistantMessages = {
   title: 'Trợ lý soạn thảo',
+  webSources: 'Nguồn tra cứu web',
+  sources: 'Nguồn',
   subtitle: 'Viết, chỉnh sửa và lên ý tưởng',
   emptyDescription:
     'Một bản nháp, một câu văn hay một ý tưởng. Bắt đầu từ điều bạn đang nghĩ.',
@@ -61,6 +63,10 @@ export const assistantMessages = {
 } as const;
 
 const errorMessages: Record<string, string> = {
+  web_search_not_configured: 'Tra cứu web chưa được cấu hình. Bạn vẫn có thể hỏi kiến thức chung.',
+  web_search_quota_exhausted: 'Đã hết hạn mức tra cứu web. Chức năng chat thông thường vẫn dùng được.',
+  web_search_rate_limited: 'Dịch vụ tra cứu web đang giới hạn lưu lượng. Vui lòng thử lại sau.',
+  web_search_unavailable: 'Chưa tra cứu được nguồn web. Vui lòng thử lại sau.',
   invalid_image: 'Ảnh không hợp lệ. Hãy chọn ảnh PNG, JPEG hoặc WebP.',
   body_too_large: 'Ảnh quá lớn. Hãy chọn ảnh tối đa 5 MiB.',
   authentication_required: 'Vui lòng đăng nhập.',

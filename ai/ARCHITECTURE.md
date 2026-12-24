@@ -241,10 +241,35 @@ to the model. Title-only and supplied-text append proposals can use that revisio
 without an extra read cycle; content questions and exact replacements still read
 the required text. Proposal handlers revalidate access and revision as before.
 Shared `prompts/content.py` distinguishes drafts from existing source quotations
-and forbids invented originals or claims of unavailable web access. This is a
+and forbids invented originals or false claims of successful web access. This is a
 model instruction, not a deterministic proof of factual correctness. Synthetic
 live evaluations complement fake-model orchestration tests, and the approval UI
 remains the user's review boundary for generated document content.
+
+## Public knowledge and web retrieval
+
+Stable general knowledge is distinct from private document RAG. Document retrieval
+is reserved for document-related requests; public web research requires an explicit
+user request. The prompt specifies this distinction rather than forcing every
+factual question through private documents or claiming the model knows all web content.
+
+`core/web.py` defines the search port and bounded source contracts.
+`integrations/tavily.py` adapts Tavily's basic search API with an isolated HTTP
+client; backend delegation credentials never enter that client. It has a fixed
+provider endpoint, an eight-second timeout, a 256 KiB response bound, no redirects,
+no retries, and never fetches returned URLs. Invalid, private or credential-bearing
+source URLs are discarded. HTTP/provider details and keys are not public errors.
+
+`tools/web.py` translates results to reference data; the typed registry declares a
+single search per turn. The executor enforces that bound for different queries too.
+The composition root exposes the model tool only when explicitly enabled and keyed.
+Local preview has no document executor and does not expose public search.
+
+Search snippets enter the current tool phase; only source titles and URLs are kept
+with the completed assistant history message. They are never treated as document
+IDs or ACL references. `model/sources.ts` validates citations at the frontend boundary;
+`WebSources` renders their external links without HTML execution. Human approval
+and backend revision checks remain mandatory for proposed document changes.
 
 ## Conversation ownership and consistency
 

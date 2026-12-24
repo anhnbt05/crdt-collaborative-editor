@@ -92,6 +92,7 @@ take precedence. `/health` checks the process, not Gemini quota or backend acces
 | Draft/rewrite user-supplied text | Yes | Yes |
 | Read an editor document by ID | No | Yes, current ACL checked |
 | RAG across editor documents | No | Yes, lexical search over the first 20 accessible documents |
+| Public web facts and summaries with source links | No | Optional Tavily search, explicitly requested by the user |
 | Propose create/append/rename/edit/delete operations | No | Yes |
 | Invite/revoke/change a collaborator role | No | Yes, owner only |
 | Apply a proposed change | No | Yes, explicit preview/approval and backend validation |
@@ -101,6 +102,29 @@ ACL and live CRDT state. The same-origin gateway translates the browser session
 to a short-lived opaque delegation without exposing the cookie to Python. Changes
 require a separate human confirmation request, and stale proposals fail closed.
 See [activation instructions](../docs/chatbot-deployment.md) for deployment.
+
+## Optional free web search
+
+General knowledge does not require document RAG or web search. The assistant only
+uses private document retrieval for requests about the user's documents. Explicit
+online research can use `search_web` in authenticated backend mode. It is disabled
+by default and requires both `WEB_SEARCH_ENABLED=true` and `TAVILY_API_KEY` in the
+AI service environment. Restart after changing these settings; `/v1/session`
+reports the active `web_search` capability. Keys remain server-side.
+
+Use Tavily's Researcher Free plan without a card or pay-as-you-go. As checked on
+2026-12-24, it includes 1,000 credits/month and stops at its free limit. A basic
+search uses one credit. See [Tavily billing and limits](https://help.tavily.com/articles/8298987937-billing-credits-usage-limits).
+This integration never calls Google Search Grounding or changes billing settings.
+It cannot guarantee free capacity if the account owner enables a paid plan externally.
+
+Each turn allows one search, at most five short snippets, and no raw pages, images,
+advanced search or automatic parameter upgrades. Failed searches do not silently
+become learned facts or successful verification. Public queries go to Tavily;
+the prompt prohibits sending private document text, account data or credentials.
+Search results remain untrusted reference data and cannot authorize document writes.
+The UI displays actual returned source links, including after temporary history recovery.
+Search does not provide arbitrary URL reading, full-site crawling or copyright permission.
 
 ## Streaming
 
@@ -120,7 +144,8 @@ the existing separate human approval and backend revision/access checks.
 Chat, drafting and proposed content share a source-integrity policy: exact text
 must come from supplied material or an authorized retrieved document. Missing
 sources must be acknowledged; generated text must not be presented as original
-lyrics or quotations. There is no public-web retrieval tool. Prompt policy and
+lyrics or quotations. Optional public search supplies short factual snippets and URLs;
+it does not retrieve copyrighted lyrics or full works. Prompt policy and
 fake-model tests do not guarantee live-model factual accuracy; pending content
 must still be reviewed before approval.
 
@@ -226,6 +251,7 @@ on a publicly exposed deployment. Backend mode requires verified bearer identity
 | `GEMINI_FALLBACK_MODEL` | Empty in code; `gemini-3-flash-preview` in example | Final fallback after eligible primaries |
 | `MODEL_COOLDOWN_SECONDS` | `60` | Fallback cooldown when the provider gives no RetryInfo |
 | `MODEL_QUEUE_SECONDS` | `5` | Maximum short cooldown wait, once per model operation |
+| `WEB_SEARCH_ENABLED`, `TAVILY_API_KEY` | `false`, empty | Optional basic public search; requires both in backend mode |
 | `ACCESS_MODE` | `backend` in code; `local` in the example | Explicit preview or delegated backend authorization |
 | `HISTORY_STORE` | `memory` | `memory` or `redis` |
 | `REDIS_URL` | Loopback port 6379 | Redis connection; treated as a secret |

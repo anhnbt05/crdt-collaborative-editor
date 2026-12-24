@@ -46,6 +46,10 @@ class SearchDocuments(StrictModel):
     query: str = Field(min_length=1, max_length=500)
 
 
+class SearchWeb(StrictModel):
+    query: str = Field(min_length=1, max_length=500, pattern=r"\S")
+
+
 class ShareDocument(StrictModel):
     document_id: str = Field(min_length=1, max_length=200)
     expected_revision: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_-]+$")

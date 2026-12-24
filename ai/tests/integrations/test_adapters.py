@@ -72,7 +72,7 @@ async def test_real_sdk_serializes_tool_contract_through_mock_http():
             assert response.text == "Xin chào"
             assert len(requests) == 1
             payload = json.loads(requests[0].content)
-            assert len(payload["tools"][0]["functionDeclarations"]) == 8
+            assert len(payload["tools"][0]["functionDeclarations"]) == len(TOOLS)
             assert "propose_update_document" in json.dumps(payload)
         finally:
             await model.close()
@@ -154,7 +154,7 @@ async def test_sdk_manual_tools_disables_hidden_retries_and_continuation(monkeyp
     assert config.store is False
     assert factory["http_options"].retry_options.attempts == 1
     declarations = config.tools[0].function_declarations
-    assert len(declarations) == 8
+    assert len(declarations) == len(TOOLS)
     assert {"read_document_sharing", "propose_document_sharing"} <= {
         declaration.name for declaration in declarations
     }
