@@ -18,3 +18,7 @@ class ToolLoopGuard:
             return True
         self._attempted.update(keys)
         return False
+
+    def allow_retry(self, name: str, arguments: dict) -> None:
+        key = (name, json.dumps(arguments, sort_keys=True, separators=(",", ":")))
+        self._attempted.discard(key)
