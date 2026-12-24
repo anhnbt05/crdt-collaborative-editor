@@ -27,6 +27,7 @@ import {
 } from '@hocuspocus/server';
 import { join, resolve } from 'node:path';
 import { FileImageStore } from '../infrastructure/persistence/fileImageStore';
+import type { ImageStore } from '../application/ports/imageStore';
 import { DocumentCatalog } from '../infrastructure/persistence/documentCatalog';
 import { documentStorageKey } from '../infrastructure/persistence/documentStorageKey';
 import { DocumentAdminService } from '../application/services/documentAdmin';
@@ -99,6 +100,7 @@ export interface CreateServerOptions {
   stopOnSignals?: boolean;
   persistence?: DocumentPersistence;
   dataDirectory?: string;
+  createWorkspaceBackgroundStore?: (legacy: ImageStore) => ImageStore;
   security?: SecurityOptions;
   adminAuthorizer?: AdministratorAuthorizer;
   /** Explicitly isolated legacy protocol fixtures. */
@@ -139,6 +141,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     options.persistence ?? new FileDocumentPersistence(dataDirectory);
   const contracts = new DocumentContracts(dataDirectory);
   const images = new FileImageStore(join(dataDirectory, 'images'));
+  const backgroundFiles = new FileImageStore(join(dataDirectory, 'workspace-backgrounds'));
   const validateContract = (
     contract: CollaborationContract | null,
     name: string,
@@ -533,9 +536,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     adminAccess,
     access,
     workspace: options.workspace,
-    backgrounds: new FileImageStore(
-      join(dataDirectory, 'workspace-backgrounds'),
-    ),
+    backgrounds: options.createWorkspaceBackgroundStore?.(backgroundFiles) ?? backgroundFiles,
     keyOf: documentStorageKey,
     authRequest: options.authRequest,
     authFeatures: options.authFeatures,

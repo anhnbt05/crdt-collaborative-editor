@@ -6,5 +6,6 @@ export async function assertDatabaseReady(db: Database) {
   await db.execute(sql`select w.id, c.author_user_id, e.document_id, u.system_role
     from syncwrite.workspaces w cross join syncwrite.comments c
     cross join syncwrite.email_outbox e cross join syncwrite.users u
-    cross join syncwrite.ai_sharing_receipts a limit 0`);
+    cross join syncwrite.ai_sharing_receipts a
+    cross join syncwrite.workspace_background_images b limit 0`);
 }

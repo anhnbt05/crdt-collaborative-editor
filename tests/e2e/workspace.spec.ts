@@ -131,6 +131,13 @@ test('verified onboarding, personal workspace, appearance, invitations and owner
     await page.getByLabel('Tên workspace').fill('Góc viết của tôi');
     await page.getByRole('button', { name: 'Dracula', exact: true }).click();
     await page.getByRole('button', { name: 'Oải hương', exact: true }).click();
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHHsAAAAASUVORK5CYII=', 'base64');
+    const uploaded = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/workspace/background'
+      && response.request().method() === 'POST');
+    await page.locator('.background-upload input').setInputFiles({ name: 'workspace.png', mimeType: 'image/png', buffer: png });
+    const { src: backgroundUrl } = await (await uploaded).json() as { src: string };
+    await expect(page.locator('.workspace-background-preview')).toHaveCSS('background-image', /\/api\/workspace\/background\//);
     await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
     const settings = page.locator('.workspace-settings');
     const feedback = page.getByRole('status').filter({ hasText: 'Đã lưu workspace của bạn.' });
@@ -192,6 +199,21 @@ test('verified onboarding, personal workspace, appearance, invitations and owner
     await page.getByLabel('Tìm tài liệu').fill('Paged 03');
     await expect(page.locator('.workspace-document-card')).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Mở Paged 03', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Tài khoản của Người viết thử', exact: true }).click();
+    await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+    const signedOutImage = await page.evaluate(async path => (await fetch(path, { cache: 'no-store' })).status, backgroundUrl);
+    expect(signedOutImage).toBe(401);
+    await page.getByLabel('Email hoặc username', { exact: true }).fill(email);
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('Browser-password-123');
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Tài liệu của tôi', exact: true })).toBeVisible();
+    await expect(page.locator('.workspace-home')).toHaveCSS('background-image', `url("${new URL(backgroundUrl, baseURL).href}")`);
+    const restoredImage = await page.evaluate(async path => {
+      const response = await fetch(path);
+      return { status: response.status, bytes: [...new Uint8Array(await response.arrayBuffer())] };
+    }, backgroundUrl);
+    expect(restoredImage.status).toBe(200);
+    expect(Buffer.from(restoredImage.bytes)).toEqual(png);
   } finally {
     await runtime.server.destroy();
     const { pool } = connectDatabase(process.env.TEST_DATABASE_URL!);

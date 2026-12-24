@@ -9,6 +9,7 @@ import { createManagedAuth } from '../infrastructure/security/managedAuth';
 import { managedAuthHttp } from '../infrastructure/security/authHttpAdapter';
 import { PostgresAccessService } from '../infrastructure/security/postgresAccess';
 import { PostgresWorkspaceService } from '../infrastructure/persistence/postgresWorkspace';
+import { PostgresWorkspaceBackgrounds } from '../infrastructure/persistence/postgresWorkspaceBackgrounds';
 import { createServer, type CreateServerOptions } from './createServer';
 import type { MailSender } from '../application/ports/mail';
 import { DatabaseMaintenance } from '../infrastructure/database/maintenance';
@@ -41,6 +42,8 @@ export async function createApplication(
       access,
       adminAuthorizer: access,
       workspace,
+      createWorkspaceBackgroundStore: options.createWorkspaceBackgroundStore
+        ?? (legacy => new PostgresWorkspaceBackgrounds(db, legacy)),
       onApiActivity: () => {
         maintenance.run();
         options.onApiActivity?.();
