@@ -1,6 +1,7 @@
 import {
   boolean,
   check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -13,6 +14,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { THEME_IDS } from '../../../../shared/themes';
+import { MAX_IMAGE_BYTES } from '../../../../shared/images';
 import { BACKGROUNDS } from '../../../../shared/workspace';
 
 const literalList = (values: readonly string[]) =>
@@ -27,6 +29,7 @@ const dates = () => ({
     .defaultNow()
     .notNull(),
 });
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 export const user = appSchema.table(
   'users',
   {
@@ -130,6 +133,23 @@ export const workspaces = appSchema.table(
       sql`${t.background} in (${literalList(BACKGROUNDS)})`,
     ),
     check('workspaces_revision', sql`${t.revision} >= 0`),
+  ],
+);
+export const workspaceBackgroundImages = appSchema.table(
+  'workspace_background_images',
+  {
+    storageKey: text('storage_key').notNull(),
+    filename: text('filename').notNull(),
+    workspaceId: text('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+    contentType: text('content_type').notNull(),
+    bytes: bytea('bytes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.storageKey, t.filename] }),
+    index('workspace_background_images_workspace').on(t.workspaceId),
+    check('workspace_background_images_size', sql`octet_length(${t.bytes}) between 1 and ${sql.raw(String(MAX_IMAGE_BYTES))}`),
+    check('workspace_background_images_type', sql`${t.contentType} in ('image/png', 'image/jpeg', 'image/gif', 'image/webp')`),
   ],
 );
 export const documents = appSchema.table(
