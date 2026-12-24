@@ -137,7 +137,7 @@ test('verified onboarding, personal workspace, appearance, invitations and owner
       && response.request().method() === 'POST');
     await page.locator('.background-upload input').setInputFiles({ name: 'workspace.png', mimeType: 'image/png', buffer: png });
     const { src: backgroundUrl } = await (await uploaded).json() as { src: string };
-    await expect(page.locator('.workspace-background-preview')).toHaveCSS('background-image', /\/api\/workspace\/background\//);
+    await expect(page.locator('.workspace-background-preview')).toHaveCSS('background-image', /^url\("blob:/);
     await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
     const settings = page.locator('.workspace-settings');
     const feedback = page.getByRole('status').filter({ hasText: 'Đã lưu workspace của bạn.' });

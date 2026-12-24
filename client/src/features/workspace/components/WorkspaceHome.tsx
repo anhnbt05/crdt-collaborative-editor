@@ -247,10 +247,11 @@ export default function WorkspaceHome({
           ))}
         {state.section === 'settings' && (
           <WorkspaceAppearance
-            key={`${workspace.id}:${workspace.revision}`}
+            key={workspace.id}
             value={workspace}
             busy={state.busy}
             onSave={state.save}
+            onClearFeedback={state.clearFeedback}
           />
         )}
       </section>

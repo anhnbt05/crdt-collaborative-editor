@@ -469,6 +469,12 @@
   justify-content: space-between;
   gap: 12px;
 }
+.workspace-settings-submit {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
 .workspace-dialog {
   padding: 30px;
 }
