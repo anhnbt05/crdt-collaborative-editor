@@ -14,6 +14,14 @@ Integrate feature work into `dev` first. Pushes to `main`/`dev` and PRs select c
 from the changed paths. Detection and full-history secret scanning always run;
 documentation edits do not build images, run browser/Python suites or deploy.
 
+The final check requires `success` for every job selected by these scopes. A
+selected job reporting `skipped` or missing its result fails CI. Main app releases
+require GHCR publication and, when `DEPLOY_ENABLED=true`, Azure deployment. The
+reusable AI workflow applies the same rule to image verification, selected
+publication and configured Render deployment. Unrelated jobs and intentionally
+disabled deployments may still be skipped; documentation-only changes retain
+their small validation scope.
+
 | Changed input | Validation | Main delivery |
 | --- | --- | --- |
 | Contributor Markdown, `docs/`, issue templates | Scope/policy checks and secret scan | None |

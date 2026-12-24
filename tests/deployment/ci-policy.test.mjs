@@ -115,6 +115,6 @@ test('publishing keeps image verification, immutable references and provenance',
   assert.match(jobs.publish, /packages: write/);
   assert.match(jobs.changes, /fetch-depth: 0/);
   assert.match(jobs.checks, /if: always\(\)/);
-  assert.match(jobs.checks, /failure/);
-  assert.match(jobs.checks, /cancelled/);
+  assert.match(jobs.checks, /WORKFLOW_NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
+  assert.match(jobs.checks, /node scripts\/ci\/verify-jobs\.mjs app/);
 });
