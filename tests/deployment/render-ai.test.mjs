@@ -159,3 +159,21 @@ test('a missing deployment ID cannot be used to construct another request', asyn
   await assert.rejects(f.run(), /valid deployment ID/);
   assert.equal(f.calls.length, 2);
 });
+
+test('sets only the dedicated embedding token before deploying and keeps it out of summaries', async () => {
+  const token = 'synthetic-service-token-for-tests-only';
+  const f = fixture([service, { key: 'SEARCH_EMBEDDING_SERVICE_TOKEN', value: token }, deployment('live')]);
+  await f.run({ SEARCH_EMBEDDING_SERVICE_TOKEN: token });
+  assert.equal(f.calls[1].method, 'PUT');
+  assert.equal(f.calls[1].url, 'https://api.render.com/v1/services/srv-test/env-vars/SEARCH_EMBEDDING_SERVICE_TOKEN');
+  assert.deepEqual(JSON.parse(f.calls[1].body), { value: token });
+  assert.equal(f.calls[2].method, 'POST');
+  assert.ok(!JSON.stringify(f.summaries).includes(token));
+});
+
+test('does not deploy or retry when the credential update fails', async () => {
+  const f = fixture([service, new Response('private token', { status: 503 })]);
+  await assert.rejects(f.run({ SEARCH_EMBEDDING_SERVICE_TOKEN: 'synthetic-service-token-for-tests-only' }), /HTTP 503/);
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.posts().length, 0);
+});

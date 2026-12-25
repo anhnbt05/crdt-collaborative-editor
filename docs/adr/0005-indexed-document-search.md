@@ -23,6 +23,13 @@ Infrastructure adapters implement Gemini embeddings, PostgreSQL persistence and
 the single background worker. The composition root selects those adapters. Do not
 add frameworks or generic factories for hypothetical alternative databases.
 
+The embedding adapter can call the existing AI service using a dedicated service
+token, with that service calling Gemini through its existing provider credential.
+This transport option addresses provider location restrictions observed on the
+Azure VM. It adds no database or embedding model and preserves the vector stamp.
+Python's internal embedding endpoint has a bounded request contract and cannot
+read or mutate documents; Node remains responsible for all indexing and access.
+
 Coalesce document changes and persist versioned indexing jobs. Reconcile missing,
 outdated and model-incompatible projections on startup and periodically. Reuse
 embeddings for unchanged text/title and replace passages atomically. Changes while

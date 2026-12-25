@@ -8,6 +8,8 @@ on:
     secrets:
       RENDER_AI_API_KEY:
         required: false
+      SEARCH_EMBEDDING_SERVICE_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -122,6 +124,7 @@ jobs:
           IMAGE_REFERENCE: ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}
           RENDER_AI_SERVICE_ID: ${{ vars.RENDER_AI_SERVICE_ID }}
           RENDER_AI_API_KEY: ${{ secrets.RENDER_AI_API_KEY }}
+          SEARCH_EMBEDDING_SERVICE_TOKEN: ${{ secrets.SEARCH_EMBEDDING_SERVICE_TOKEN }}
 
   checks:
     name: Require selected AI delivery jobs

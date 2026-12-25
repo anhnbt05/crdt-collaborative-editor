@@ -85,6 +85,7 @@ jobs:
       publish: ${{ needs.changes.outputs.ai_release == 'true' }}
     secrets:
       RENDER_AI_API_KEY: ${{ secrets.RENDER_AI_API_KEY }}
+      SEARCH_EMBEDDING_SERVICE_TOKEN: ${{ secrets.SEARCH_EMBEDDING_SERVICE_TOKEN }}
 
   quality:
     name: Build and unit tests

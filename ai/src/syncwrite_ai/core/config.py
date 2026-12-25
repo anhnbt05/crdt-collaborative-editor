@@ -15,6 +15,10 @@ class Settings(BaseSettings):
 
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
+    search_embedding_service_token: SecretStr = SecretStr("")
+    search_embedding_model: str = Field(
+        default="gemini-embedding-001", pattern=r"^[A-Za-z0-9._-]+$"
+    )
     # JSON arrays in environment variables. Empty pool preserves single-model deployments.
     gemini_models: list[str] = Field(default_factory=list, max_length=5)
     gemini_fallback_model: str = ""
@@ -40,6 +44,14 @@ class Settings(BaseSettings):
         "http://127.0.0.1:8001",
         "http://localhost:8001",
     ]
+
+    @field_validator("search_embedding_service_token")
+    @classmethod
+    def validate_embedding_token(cls, value: SecretStr) -> SecretStr:
+        token = value.get_secret_value()
+        if token and (not 32 <= len(token) <= 256 or any(not 33 <= ord(c) <= 126 for c in token)):
+            raise ValueError("Embedding service token requires 32–256 printable ASCII characters")
+        return value
 
     @field_validator("gemini_models")
     @classmethod

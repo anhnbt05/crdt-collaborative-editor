@@ -25,6 +25,10 @@ export class RenderClient {
     return this.send('GET', `/services/${serviceId}/deploys/${deployId}`);
   }
 
+  setEnvironmentVariable(serviceId, key, value) {
+    return this.send('PUT', `/services/${serviceId}/env-vars/${encodeURIComponent(key)}`, { value });
+  }
+
   async send(method, path, body) {
     const attempts = method === 'GET' ? 3 : 1;
     for (let attempt = 0; attempt < attempts; attempt++) {
