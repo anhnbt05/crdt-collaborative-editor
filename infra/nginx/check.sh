@@ -50,10 +50,10 @@ node --input-type=module -e '
   }).listen(19349, "127.0.0.1");
 ' &
 upstream_pid=$!
-for _ in {1..30}; do
-  if curl --silent --fail --noproxy '*' http://127.0.0.1:19349/ >/dev/null; then break; fi
-  sleep 0.1
-done
+if ! node "$directory/wait-upstream.mjs" http://127.0.0.1:19349/ "$upstream_pid"; then
+  cat "$work/error.log" >&2
+  exit 1
+fi
 
 expect_robots() {
   local route=$1 expected=$2
