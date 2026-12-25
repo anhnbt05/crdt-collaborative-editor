@@ -10,3 +10,9 @@ export async function assertDatabaseReady(db: Database) {
     cross join syncwrite.workspace_background_images b
     cross join syncwrite.document_search s limit 0`);
 }
+
+export async function assertSearchReady(db: Database) {
+  await db.execute(sql`select s.content_hash, p.embedding, p.terms, j.version
+    from syncwrite.search_documents s cross join syncwrite.search_passages p
+    cross join syncwrite.search_jobs j limit 0`);
+}

@@ -1,4 +1,4 @@
-import { assertDatabaseReady } from '../infrastructure/database/readiness';
+import { assertDatabaseReady, assertSearchReady } from '../infrastructure/database/readiness';
 import { connectDatabase } from '../infrastructure/database/connection';
 import { configuredMailSender } from '../infrastructure/mail/sender';
 import { EmailOutbox } from '../infrastructure/mail/outbox';
@@ -15,6 +15,7 @@ import type { MailSender } from '../application/ports/mail';
 import { DatabaseMaintenance } from '../infrastructure/database/maintenance';
 import { PostgresDocumentSearch } from '../infrastructure/ai/documentSearch';
 import { aiEndpoint } from '../infrastructure/ai/aiEndpoint';
+import { configuredDocumentSearch } from './documentSearch';
 
 export async function createApplication(
   options: CreateServerOptions = {},
@@ -36,6 +37,8 @@ export async function createApplication(
     const identity = createManagedAuth(db, authEmails, env);
     const access = new PostgresAccessService(db, identity, () => mail.wake());
     const workspace = new PostgresWorkspaceService(db, access);
+    const createHybridDocumentSearch = options.createHybridDocumentSearch ?? configuredDocumentSearch(db, access, env);
+    if (createHybridDocumentSearch) await assertSearchReady(db);
     const maintenance = new DatabaseMaintenance(db);
     const runtime = createServer({
       ...options,
@@ -43,6 +46,7 @@ export async function createApplication(
       access,
       adminAuthorizer: access,
       workspace,
+      createHybridDocumentSearch,
       createWorkspaceBackgroundStore: options.createWorkspaceBackgroundStore
         ?? (legacy => new PostgresWorkspaceBackgrounds(db, legacy)),
       createDocumentSearch: options.createDocumentSearch

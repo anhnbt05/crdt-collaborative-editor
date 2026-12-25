@@ -28,6 +28,7 @@ import { createAiGatewayHttp } from './aiGatewayHttp';
 import { createAiBackendHttp } from './aiBackendHttp';
 import type { AiDocumentsApplication } from '../../application/ports/aiDocuments';
 import type { AiSharingApplication } from '../../application/ports/aiSharing';
+import type { DocumentSearchApplication } from '../../application/ports/documentSearch';
 
 const identityMutations = new Set([
   '/api/auth/sign-in/email',
@@ -45,6 +46,7 @@ interface HttpDependencies {
   aiDelegations?: AiDelegationBroker;
   aiDocuments?: AiDocumentsApplication;
   aiSharing?: AiSharingApplication;
+  aiSearch?: DocumentSearchApplication;
   onApiActivity?: () => void;
   access?: AccessService;
   accessChanged: () => void | Promise<void>;
@@ -78,6 +80,7 @@ export function createHttpHandler({
   aiDelegations,
   aiDocuments,
   aiSharing,
+  aiSearch,
   onApiActivity,
   versions,
   security,
@@ -106,6 +109,7 @@ export function createHttpHandler({
     aiDelegations,
     aiDocuments,
     aiSharing,
+    aiSearch,
   );
   const handleHistory = createHistoryHttpHandler({
     versions,

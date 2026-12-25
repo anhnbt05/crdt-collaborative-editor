@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from ..core.documents import Document, DocumentList, SearchCandidates, Session, SharingSnapshot
 from ..core.errors import ServiceError
+from ..core.search import SearchResult
 
 
 class BackendClient:
@@ -85,11 +86,19 @@ class BackendClient:
         except ValidationError as error:
             raise ServiceError("invalid_backend_documents", 502) from error
 
-    async def search_documents(self, query: str) -> SearchCandidates:
+    async def search_documents(self, query: str) -> SearchCandidates | SearchResult:
         try:
-            return SearchCandidates.model_validate(
-                await self.request("POST", "/api/ai/search", json={"query": query})
+            data = await self.request(
+                "POST",
+                "/api/ai/search",
+                json={"query": query},
+                headers={"X-SyncWrite-Search": "passages-v1"},
             )
+            # Existing backends keep returning candidate IDs; newer ones can return
+            # validated passages without changing the public tool or endpoint.
+            if isinstance(data, dict) and "document_ids" in data:
+                return SearchCandidates.model_validate(data)
+            return SearchResult.model_validate(data)
         except ServiceError as error:
             # The two services deploy independently; an older backend has no search route.
             if error.status == 404:

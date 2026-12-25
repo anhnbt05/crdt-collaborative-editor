@@ -11,6 +11,7 @@ from collections import Counter
 
 from ..core.errors import ServiceError
 from ..core.ports import DocumentGateway
+from ..core.search import SearchResult
 
 
 def terms(text: str) -> list[str]:
@@ -19,6 +20,8 @@ def terms(text: str) -> list[str]:
 
 async def search_documents(backend: DocumentGateway, query: str) -> dict:
     candidates = await backend.search_documents(query)
+    if isinstance(candidates, SearchResult):
+        return candidates.model_dump()
     chunks: list[dict] = []
     for document_id in candidates.document_ids:
         try:

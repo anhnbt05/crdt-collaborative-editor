@@ -27,6 +27,8 @@
     "deps:check": "node scripts/check-dependencies.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@electric-sql/pglite-pgvector": "0.2.0",
     "esbuild": "0.28.2",
     "typescript": "^5.3.3",
     "vite": "6.4.6"

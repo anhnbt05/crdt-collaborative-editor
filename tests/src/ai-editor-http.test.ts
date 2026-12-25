@@ -27,6 +27,7 @@ import { FileAccessService } from '../../server/src/infrastructure/security/file
 import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
 import { documentStorageKey } from '../../server/src/infrastructure/persistence/documentStorageKey';
 import type { WorkspaceService } from '../../server/src/application/ports/workspace';
+import type { HybridDocumentSearchFactory } from '../../server/src/application/ports/documentSearch';
 import { firstParagraphText, seedRichDocument } from './crdt-structure';
 
 const cleanup: Array<() => Promise<unknown> | void> = [];
@@ -38,6 +39,7 @@ const actionId = 'approved_action_0123456789012345';
 async function fixture(
   persistenceFactory?: (directory: string) => FileDocumentPersistence,
   createDocumentSearch?: CreateServerOptions['createDocumentSearch'],
+  createHybridDocumentSearch?: HybridDocumentSearchFactory,
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'syncwrite-ai-http-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
@@ -94,6 +96,7 @@ async function fixture(
     workspace,
     persistence: persistenceFactory?.(directory),
     createDocumentSearch,
+    createHybridDocumentSearch,
     aiServiceUrl: endpoint,
     quiet: true,
     stopOnSignals: false,
@@ -115,12 +118,14 @@ async function fixture(
     method = 'GET',
     body?: object,
     revision?: string,
+    searchVersion?: string,
   ) =>
     fetch(origin + '/api/ai' + path, {
       method,
       headers: {
         Authorization: request.headers.authorization ?? '',
         'Idempotency-Key': actionId,
+        ...(searchVersion ? { 'X-SyncWrite-Search': searchVersion } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(revision ? { 'If-Match': `"${revision}"` } : {}),
       },
@@ -175,6 +180,29 @@ it('brokers authenticated sessions without forwarding cookie or user-supplied be
   expect(seenCookie).toBeUndefined();
   expect((await f.proxy('/session', '')).status).toBe(401);
   expect((await fetch(f.server.httpURL + '/api/ai/session')).status).toBe(401);
+});
+
+it('delegates search identity, validates queries and connects the indexing lifecycle', async () => {
+  const lifecycle = { changed: vi.fn(), start: vi.fn(), close: vi.fn(async () => {}) };
+  const search = vi.fn(async () => ({
+    sources: [], coverage: 'indexed_accessible_documents' as const,
+    retrieval: 'hybrid' as const, degraded: false, indexing_pending: false,
+  }));
+  const f = await fixture(undefined, undefined, () => ({ application: { search }, lifecycle }));
+  f.forward(request => f.callback(request, '/search', 'POST', { query: '  convergence  ' }, undefined, 'passages-v1'));
+  expect((await f.proxy('/session')).status).toBe(200);
+  expect(search).toHaveBeenCalledWith(
+    expect.objectContaining({ account: expect.objectContaining({ id: f.alice.account.id }) }),
+    'convergence',
+  );
+  expect(lifecycle.start).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(lifecycle.changed).toHaveBeenCalledWith(f.doc));
+  for (const body of [{ query: ' ' }, { query: 12 }, { query: 'valid', user_id: 'bob' }]) {
+    f.forward(request => f.callback(request, '/search', 'POST', body, undefined, 'passages-v1'));
+    expect((await f.proxy('/session')).status).toBe(400);
+  }
+  expect(search).toHaveBeenCalledOnce();
+  expect((await fetch(f.server.httpURL + '/api/ai/search', { method: 'POST' })).status).toBe(401);
 });
 
 it('read-only chat delegation cannot execute a model-requested write', async () => {

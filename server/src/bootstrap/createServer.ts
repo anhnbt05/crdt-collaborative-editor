@@ -3,10 +3,12 @@ import { AiDelegations } from '../infrastructure/security/aiDelegations';
 import { AiDocuments } from '../application/services/aiDocuments';
 import { AiSharing } from '../application/services/aiSharing';
 import { LiveAiDocuments } from '../infrastructure/ai/liveDocuments';
+import { StoredSearchDocuments } from '../infrastructure/ai/storedSearchDocuments';
 import { FileAiCreationKeys } from '../infrastructure/ai/creationKeys';
 import type { AccessService } from '../application/ports/access';
 import type { AiDocumentSearch } from '../application/ports/aiDocuments';
 import type { WorkspaceService } from '../application/ports/workspace';
+import type { HybridDocumentSearchFactory } from '../application/ports/documentSearch';
 import { documentTitle } from '../infrastructure/collaboration/documentTitle';
 import type { onRequestPayload } from '@hocuspocus/server';
 import { canEdit, type AuthFeatures } from '../../../shared/access';
@@ -88,6 +90,7 @@ export interface ServerRuntime {
 }
 
 export interface CreateServerOptions {
+  createHybridDocumentSearch?: HybridDocumentSearchFactory;
   aiServiceUrl?: string;
   onApiActivity?: () => void;
   access?: AccessService;
@@ -144,6 +147,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
   const persistence =
     options.persistence ?? new FileDocumentPersistence(dataDirectory);
   const contracts = new DocumentContracts(dataDirectory);
+  let documentSearch: ReturnType<HybridDocumentSearchFactory> | undefined;
   const images = new FileImageStore(join(dataDirectory, 'images'));
   const backgroundFiles = new FileImageStore(join(dataDirectory, 'workspace-backgrounds'));
   const validateContract = (
@@ -163,6 +167,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       return contracts.get(name);
     },
     (name, phase) => {
+      if (phase === 'finish') documentSearch?.lifecycle.changed(name);
       server.documents
         .get(name)
         ?.getConnections()
@@ -182,6 +187,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       const bytes = await versions.save(data.documentName, data.document);
       if (catalog.isDeleted(documentStorageKey(data.documentName))) return;
       await catalog.register(data.documentName, data.document, bytes);
+      documentSearch?.lifecycle.changed(data.documentName);
       await options.workspace
         ?.syncDocument(data.documentName, documentTitle(data.document))
         .catch(() => {
@@ -437,6 +443,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     async onChange(data: onChangePayload) {
       if (catalog.isDeleted(documentStorageKey(data.documentName))) return;
       versions.observe(data.documentName, data.document, data.context?.userId);
+      documentSearch?.lifecycle.changed(data.documentName);
     },
 
     onStoreDocument(data: onStoreDocumentPayload) {
@@ -446,9 +453,16 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
     },
 
     async onDestroy() {
-      await catalog.close();
-      await Promise.allSettled([...stores]);
-      await options.closeResources?.();
+      try {
+        await Promise.allSettled([...stores]);
+        await documentSearch?.lifecycle.close();
+      } finally {
+        try {
+          await catalog.close();
+        } finally {
+          await options.closeResources?.();
+        }
+      }
     },
 
     onRequest: (data) => handleRequest(data),
@@ -473,7 +487,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       await capacity?.releaseStorageKey(key);
     },
   });
-  if (options.aiServiceUrl && persistence instanceof FileDocumentPersistence)
+  if ((options.aiServiceUrl || options.createHybridDocumentSearch) && persistence instanceof FileDocumentPersistence)
     aiContent = new LiveAiDocuments({
       server,
       versions,
@@ -483,6 +497,13 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
       workspace: options.workspace,
       validate: (id) => validateContract(CURRENT_CONTRACT, id),
     });
+  if (aiContent && options.createHybridDocumentSearch) {
+    documentSearch = options.createHybridDocumentSearch(
+      aiContent, () => accessRevision,
+      new StoredSearchDocuments(persistence, id => validateContract(CURRENT_CONTRACT, id)),
+    );
+    documentSearch.lifecycle.start();
+  }
   const accessChanged = async () => {
     accessRevision++;
     access?.invalidate?.();
@@ -512,6 +533,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
   const fingerprint = (parts: unknown[]) =>
     createHash('sha256').update(JSON.stringify(parts)).digest('hex');
   const handleRequest = createHttpHandler({
+    aiSearch: documentSearch?.application,
     aiServiceUrl: options.aiServiceUrl,
     aiDelegations,
     aiDocuments:
@@ -552,6 +574,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
         const state = encodeStateAsUpdate(document);
         await persistence.store(name, state, 0);
         await catalog.register(name, document, state.byteLength);
+        documentSearch?.lifecycle.changed(name);
       } finally {
         document.destroy();
       }

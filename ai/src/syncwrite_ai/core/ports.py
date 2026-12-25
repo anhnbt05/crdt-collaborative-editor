@@ -3,6 +3,7 @@
 from typing import Protocol
 
 from .documents import Document, DocumentList, SearchCandidates, Session, SharingSnapshot
+from .search import SearchResult
 
 
 class DocumentGateway(Protocol):
@@ -15,7 +16,7 @@ class DocumentGateway(Protocol):
 
     async def list_documents(self) -> DocumentList: ...
 
-    async def search_documents(self, query: str) -> SearchCandidates: ...
+    async def search_documents(self, query: str) -> SearchCandidates | SearchResult: ...
 
     async def get_document(self, document_id: str) -> Document: ...
 

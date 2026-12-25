@@ -9,6 +9,7 @@ await build({
   entryPoints: {
     server: 'src/index.ts',
     migrate: 'src/tools/migrateDatabase.ts',
+    'backfill-search': 'src/tools/backfillDocumentSearch.ts',
     'import-legacy': 'src/tools/importLegacyAccess.ts',
     'assign-owner': 'src/tools/assignLegacyOwner.ts',
     'provision-admin': 'src/tools/provisionAdministrator.ts',

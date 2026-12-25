@@ -86,6 +86,39 @@ documents could not be indexed in time or read, so an empty result is not conclu
 The query travels in the body because URLs can reach access logs. Candidates carry no
 content: the agent reads each one through the endpoint below, which rechecks access.
 
+The document-list endpoint is for browsing; neither search mode is limited to that page.
+
+### Search hybrid passages
+
+`POST /api/ai/search`, with `{"query":"natural-language question"}`.
+
+```json
+{
+  "sources":[{"document_id":"document-id","title":"Report","revision":"opaque_revision","start":0,"text":"Relevant passage"}],
+  "coverage":"indexed_accessible_documents",
+  "retrieval":"hybrid",
+  "degraded":false,
+  "indexing_pending":false
+}
+```
+
+Request this response using `X-SyncWrite-Search: passages-v1`. It requires hybrid
+search enabled on Node. Otherwise the endpoint returns the keyword candidate
+contract above, which the Python retriever also supports. Accept only a
+nonblank query of at most 1000 characters. Search the user's owned and explicitly
+shared documents across the index, not just the first list page. A public link
+alone does not make a document discoverable through corpus search. There are at
+most five passages of 1200 UTF-16 code units each. `start` is a UTF-16 source offset.
+Recheck the current session, document permissions, tombstones and live content
+before exposing passages. Sources use current revision tokens, even when a
+formatting change did not require new embeddings.
+
+`retrieval: "lexical"` and `degraded: true` mean query embedding failed; full-text
+search still ran. `indexing_pending` means owned/shared documents need indexing
+or stale candidate passages were excluded. The assistant must not treat an empty
+result as proof a document does not exist. See
+[index lifecycle and limits](../docs/document-search.md).
+
 ### Read Live state
 
 `GET /api/ai/documents/{id}`
@@ -224,3 +257,13 @@ diacritics do not match. Documents over 100K characters are never candidates.
 
 Deleting a document erases its words in the same transaction. Redis conversation
 storage does not provide document retrieval or indexing.
+
+The backend searches PostgreSQL full-text and pgvector projections across owned
+and explicitly shared documents. Background indexing is eventually consistent;
+`indexing_pending` and `degraded` describe known coverage and embedding limitations.
+Current permissions and live-content fingerprints are rechecked before passages
+are returned. The inherited 100K-character live-read limit still applies.
+
+See [document search operations](../docs/document-search.md) for activation,
+chunking, model changes, deletion cleanup, retries and evaluation limits. Redis
+conversation storage is separate from this document index.
