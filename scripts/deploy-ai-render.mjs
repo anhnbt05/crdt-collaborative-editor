@@ -28,6 +28,8 @@ function configuration(env) {
     throw new Error('RENDER_AI_API_KEY must be configured as a GitHub Actions secret.');
   if (!env.GITHUB_STEP_SUMMARY)
     throw new Error('A GitHub step summary path is required.');
+  if (env.SEARCH_EMBEDDING_SERVICE_TOKEN && !/^[\x21-\x7e]{32,256}$/.test(env.SEARCH_EMBEDDING_SERVICE_TOKEN))
+    throw new Error('Embedding service token requires 32–256 printable ASCII characters.');
   return { reference, serviceId: env.RENDER_AI_SERVICE_ID };
 }
 
@@ -42,6 +44,9 @@ export async function deployAi(
     || service.serviceDetails?.plan !== 'free')
     throw new Error('AI deployment requires the configured existing Free web service.');
 
+  if (env.SEARCH_EMBEDDING_SERVICE_TOKEN) {
+    await client.setEnvironmentVariable(serviceId, 'SEARCH_EMBEDDING_SERVICE_TOKEN', env.SEARCH_EMBEDDING_SERVICE_TOKEN);
+  }
   let deployment = await client.deploy(serviceId, reference);
   const deployId = deployment?.id;
   if (!/^dep-[a-z0-9]+$/.test(deployId ?? ''))

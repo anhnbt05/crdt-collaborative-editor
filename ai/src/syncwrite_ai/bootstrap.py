@@ -12,15 +12,18 @@ from .agent.service import DocumentAgent
 from .agent.streaming import StreamingAgent
 from .api.conversations import router as conversation_routes
 from .api.dependencies import Services
+from .api.embeddings import router as embedding_routes
 from .api.errors import register_error_handlers
 from .api.middleware import BodyLimit, ResponseHeaders
 from .api.routes import router
 from .api.sessions import router as session_routes
 from .core.budget import RequestBudget
 from .core.config import Settings
+from .core.embeddings import EmbeddingProvider
 from .core.web import WebSearch
 from .integrations.backend import BackendClient
 from .integrations.gemini import GeminiModel
+from .integrations.gemini_embeddings import GeminiEmbeddings
 from .integrations.memory_cache import MemoryCache
 from .integrations.tavily import TavilySearch
 from .memory.cache import Cache
@@ -35,6 +38,7 @@ def create_app(
     model: LanguageModel | None = None,
     backend_http: httpx.AsyncClient | None = None,
     web_search: WebSearch | None = None,
+    embeddings: EmbeddingProvider | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     web_enabled = web_search is not None or (
@@ -78,6 +82,14 @@ def create_app(
                     )
                 )
             actions, budget = ActionStore(), RequestBudget()
+            embedding_provider = embeddings
+            if (
+                embedding_provider is None
+                and settings.search_embedding_service_token.get_secret_value()
+            ):
+                embedding_provider = GeminiEmbeddings(settings)
+            if embedding_provider is not None:
+                resources.push_async_callback(embedding_provider.close)
             search = web_search
             if search is None and web_enabled:
                 search_http = await resources.enter_async_context(
@@ -108,6 +120,7 @@ def create_app(
                     history, streaming, actions, budget, settings, web_search=search
                 ),
                 web_search=search,
+                embeddings=embedding_provider,
             )
             yield
 
@@ -118,4 +131,5 @@ def create_app(
     app.include_router(router)
     app.include_router(session_routes)
     app.include_router(conversation_routes)
+    app.include_router(embedding_routes)
     return app

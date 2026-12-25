@@ -1,4 +1,5 @@
 import type { SearchEmbeddings } from '../../application/ports/documentSearch';
+import { embeddingVector } from './embeddingVector';
 
 /** The provider credential and transport stay outside document search use cases. */
 export class GeminiSearchEmbeddings implements SearchEmbeddings {
@@ -29,13 +30,7 @@ export class GeminiSearchEmbeddings implements SearchEmbeddings {
         },
       );
       if (!response.ok) throw new Error();
-      const payload = await response.json() as { embedding?: { values?: unknown } };
-      const values = payload.embedding?.values;
-      if (!Array.isArray(values) || values.length !== 768 ||
-          !values.every(value => typeof value === 'number' && Number.isFinite(value))) throw new Error();
-      const norm = Math.hypot(...values as number[]);
-      if (!Number.isFinite(norm) || norm === 0) throw new Error();
-      return (values as number[]).map(value => value / norm);
+      return embeddingVector(await response.json());
     } catch {
       // Provider bodies and URLs may contain sensitive data. Never propagate them.
       throw new Error('embedding_unavailable');

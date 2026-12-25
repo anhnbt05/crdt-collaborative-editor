@@ -36,6 +36,30 @@ It does not enumerate documents from public links or invitations.
    backfills existing active documents automatically; new content becomes searchable
    as background work completes. During backfill, `indexing_pending` is true.
 
+For production, Node can use the existing AI service as the embedding transport:
+
+```dotenv
+# Node backend only
+SEARCH_EMBEDDING_SERVICE_URL=https://syncwrite-ai.onrender.com
+SEARCH_EMBEDDING_SERVICE_TOKEN=your-dedicated-random-service-token
+```
+
+Set the same `SEARCH_EMBEDDING_SERVICE_TOKEN` on Python, alongside its existing
+`GEMINI_API_KEY`. Use a separate randomly generated secret of at least 32 characters;
+never expose it to browsers or reuse a user session token. The optional GitHub Actions
+secret of that name provisions only that Render environment variable before deploying
+the reviewed AI image, preserving all other settings. Azure receives the matching
+token through its protected configuration. Empty Python token disables the endpoint.
+
+This keeps provider calls on the existing AI host when the provider rejects the Azure
+VM location. Node still owns indexing, persistence, permission checks and retrieval.
+`POST /v1/internal/embeddings` accepts bounded text and an allowlisted configured model,
+authenticates the service token, and allows two concurrent calls with seven-second
+provider timeouts. It grants no document/account access. Node never follows redirects
+or forwards user credentials to this endpoint. The embedding model and vector stamp
+stay unchanged, so missing vectors recover through the existing queue. Without the
+service URL, the direct Node Gemini adapter remains available.
+
 With hybrid disabled, main's existing all-document keyword search remains available.
 New Python clients request passage results with `X-SyncWrite-Search: passages-v1`;
 older clients continue receiving document candidate IDs from the same endpoint.
@@ -71,7 +95,9 @@ publishes reviewed `main` commits; preparing the DB alone does not deploy the wo
 | `domain/searchChunks.ts` | Bounded passage boundaries and exact source offsets |
 | `application/services/indexDocument.ts` | Build one current projection and reuse embeddings |
 | `application/services/searchDocuments.ts` | Search orchestration and permission/current-content checks |
-| `infrastructure/ai/geminiEmbeddings.ts` | Embedding transport, validation and normalization |
+| `infrastructure/ai/geminiEmbeddings.ts` | Direct Gemini embedding transport |
+| `infrastructure/ai/remoteEmbeddings.ts` | Authenticated AI-service embedding transport |
+| `infrastructure/ai/embeddingVector.ts` | Shared vector validation and normalization |
 | `infrastructure/ai/searchWorker.ts` | Background scheduling and shutdown |
 | `infrastructure/ai/storedSearchDocuments.ts` | Read saved content without opening rooms or advancing timestamps |
 | `infrastructure/persistence/searchQueue.ts` | Durable coalescing jobs, retry and reconciliation |
@@ -82,6 +108,9 @@ publishes reviewed `main` commits; preparing the DB alone does not deploy the wo
 | `bootstrap/searchEmbeddings.ts` | Shared embedding configuration for server and maintenance |
 | `tools/backfillDocumentSearch.ts` | Explicit maintenance orchestration and aggregate reporting |
 | `ai/core/search.py` | Python boundary validation of search results |
+| `ai/core/embeddings.py` | Provider-independent embedding contract |
+| `ai/api/embeddings.py` | Internal service authentication and request validation |
+| `ai/integrations/gemini_embeddings.py` | Bounded provider SDK calls |
 
 ## Lifecycle and limits
 

@@ -11,6 +11,7 @@ from ..agent.service import DocumentAgent
 from ..core.budget import RequestBudget
 from ..core.config import Settings
 from ..core.documents import Session
+from ..core.embeddings import EmbeddingProvider
 from ..core.errors import ServiceError
 from ..core.ports import DocumentGateway
 from ..core.web import WebSearch
@@ -29,6 +30,7 @@ class Services:
     settings: Settings
     conversations: ConversationService
     web_search: WebSearch | None = None
+    embeddings: EmbeddingProvider | None = None
 
 
 @dataclass(frozen=True)
