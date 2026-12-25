@@ -55,6 +55,13 @@ test('development retains validation and read-only permissions with component co
   assert.match(jobs.container, /severity: HIGH,CRITICAL/);
 });
 
+test('database jobs support the pgvector migration on production-compatible PostgreSQL', () => {
+  for (const job of ['quality', 'browser', 'container']) {
+    assert.match(jobs[job], /image: pgvector\/pgvector:pg17/);
+    assert.match(jobs[job], /pnpm --filter server db:migrate/);
+  }
+});
+
 for (const ref of ['refs/heads/dev', 'refs/heads/feature/example', 'refs/pull/123/merge']) {
   for (const event of ['push', 'pull_request', 'workflow_dispatch']) {
     test(`${event} on ${ref} cannot publish or deploy`, () => {

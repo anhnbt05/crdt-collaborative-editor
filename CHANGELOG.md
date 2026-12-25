@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add optional PostgreSQL full-text + pgvector document RAG, durable background indexing and an explicit maintenance backfill, retaining the existing keyword search during independent deployments.
 - Keep the assistant composer focused while the document editor finishes loading.
 - Search all accessible documents from the assistant instead of the 20 most recent ones, using a self-refreshing keyword index in PostgreSQL.
 - Connect the production chatbot through the existing authenticated Node gateway.

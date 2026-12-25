@@ -5,6 +5,8 @@ import { replyJson, requireHttpMethod } from './httpResponse';
 import type { AiDocumentsApplication } from '../../application/ports/aiDocuments';
 import { readJsonBody } from '../security/requestSecurity';
 import type { AiSharingApplication } from '../../application/ports/aiSharing';
+import type { DocumentSearchApplication } from '../../application/ports/documentSearch';
+import { aiSearchHttp } from './aiSearchHttp';
 import {
   createAiDocumentMutation,
   updateAiDocumentMutation,
@@ -15,6 +17,7 @@ export function createAiBackendHttp(
   broker: AiDelegationBroker | undefined,
   documents?: AiDocumentsApplication,
   sharing?: AiSharingApplication,
+  search?: DocumentSearchApplication,
 ) {
   return async ({ request, response }: onRequestPayload, url: URL) => {
     if (!url.pathname.startsWith('/api/ai/')) return;
@@ -24,6 +27,9 @@ export function createAiBackendHttp(
     );
     if (!bearer) throw new RequestError(401, 'authentication_required');
     const identity = await broker.resolve(bearer[1]);
+    if (url.pathname === '/api/ai/search' && search &&
+        request.headers['x-syncwrite-search'] === 'passages-v1')
+      return aiSearchHttp(request, response, identity, search);
     if (url.pathname === '/api/ai/session') {
       requireHttpMethod(request, response, 'GET');
       replyJson(response, {

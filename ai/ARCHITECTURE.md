@@ -20,7 +20,6 @@ ai/
 │   ├── integrations/              # Gemini, backend HTTP, memory/Redis adapters
 │   ├── memory/                    # Conversations, context window, transactional turns
 │   ├── actions/                   # Pending write proposals and approval execution
-│   ├── rag/                       # Permission-scoped retrieval and ranking
 │   ├── prompts/                   # Versioned English prompts and language policy
 │   └── core/                      # Shared configuration, errors and backend contracts
 ├── tests/                         # API, model, cache and architecture tests
@@ -42,7 +41,7 @@ The structure is a project choice, not a universal enterprise folder standard.
 | `integrations/` | HTTP URLs, SDK types, Redis commands | Vendor failures and transport formats stay at the external boundary |
 | `memory/` | Context selection, ownership, leases and completed turn commits | History correctness is independent of the cache technology |
 | `actions/` | Stage and approve writes | Model intent is distinct from an actual document mutation |
-| `rag/` | Retrieve, chunk, rank and cite | Retrieval can evolve without changing the chat protocol |
+| `rag/` | Negotiate retrieval and rank legacy keyword candidates | Preserve main's all-document search during independent deployments |
 | `prompts/` | Behavioral instructions and language policy | Chat and drafting share a consistent policy that can be reviewed separately |
 | `core/` | Small shared contracts and policies | Avoid importing HTTP/SDK details into business logic |
 
@@ -198,10 +197,10 @@ flowchart TD
     Gemini --> SSE[SSE delta events]
     SSE --> Panel
     Agent --> Tools[Validated tool registry: backend mode only]
-    Tools --> RAG[Authorized document retrieval]
     Tools --> Proposals[Pending write proposals]
     Tools --> Backend[Document backend and ACL]
-    RAG --> Backend
+    Backend --> RAG[Node: authorized current-document retrieval]
+    RAG --> Index[PostgreSQL full-text and pgvector projections]
     Memory --> Cache[Memory cache or Redis]
     Proposals --> Approval[Separate human approval request]
     Approval --> Backend
@@ -346,7 +345,7 @@ Redis history does not make replayed context free.
 4. `agent/streaming.py`, `agent/drafting.py`, `agent/contracts.py`: use cases and model contract.
 5. `tools/registry.py`, `tools/schemas.py`, `tools/documents.py`: allowed operations.
 6. `integrations/gemini.py`, `integrations/backend.py`, cache adapters: external protocols.
-7. `rag/`, `actions/`, and tests for the feature you are changing.
+7. `core/search.py`, `actions/`, and tests for the feature you are changing.
 
 ## Extending the service
 
@@ -356,9 +355,14 @@ method, define a strict argument schema, implement its handler, and register a
 tool accepting arbitrary URLs, credentials or methods.
 
 To replace Gemini, implement the `LanguageModel` protocol including streaming and
-change the adapter selection in `bootstrap.py`. To replace keyword retrieval with
-hybrid/vector search, keep permission filtering and revision/deletion handling at
-the retrieval boundary. Do not turn the chat history cache into a document index.
+change the adapter selection in `bootstrap.py`. Document retrieval is implemented
+by Node's `SearchDocuments` and `IndexDocument` use cases, with PostgreSQL full-text
+and pgvector adapters. Python's `core/search.py` validates its passage result
+contract; `rag/retriever.py` preserves the existing keyword-candidate path for
+older backends or deployments with hybrid disabled.
+Keep permission filtering and revision/deletion handling at the backend retrieval
+boundary. See [the search architecture decision](../docs/adr/0005-indexed-document-search.md).
+Do not turn the chat history cache into a document index.
 
 To scale to multiple workers, Redis conversation storage is only one part of the
 work: pending approvals and request budgets also need shared coordination. Until

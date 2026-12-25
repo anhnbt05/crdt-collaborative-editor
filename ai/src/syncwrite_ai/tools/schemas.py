@@ -43,7 +43,7 @@ class ReadDocument(StrictModel):
 
 
 class SearchDocuments(StrictModel):
-    query: str = Field(min_length=1, max_length=500)
+    query: str = Field(min_length=1, max_length=500, pattern=r"\S")
 
 
 class SearchWeb(StrictModel):

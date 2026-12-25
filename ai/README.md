@@ -91,7 +91,7 @@ take precedence. `/health` checks the process, not Gemini quota or backend acces
 | Stop a reply; clear the current chat | Yes | Yes |
 | Draft/rewrite user-supplied text | Yes | Yes |
 | Read an editor document by ID | No | Yes, current ACL checked |
-| RAG across editor documents | No | Yes, lexical search over all accessible documents |
+| RAG across editor documents | No | All accessible documents; optional hybrid search with pgvector |
 | Public web facts and summaries with source links | No | Optional Tavily search, explicitly requested by the user |
 | Propose create/append/rename/edit/delete operations | No | Yes |
 | Invite/revoke/change a collaborator role | No | Yes, owner only |
@@ -111,6 +111,14 @@ online research can use `search_web` in authenticated backend mode. It is disabl
 by default and requires both `WEB_SEARCH_ENABLED=true` and `TAVILY_API_KEY` in the
 AI service environment. Restart after changing these settings; `/v1/session`
 reports the active `web_search` capability. Keys remain server-side.
+
+Document RAG uses the Node backend's PostgreSQL full-text + pgvector index through
+`POST /api/ai/search`, independently of Tavily. Enable it with the migration and
+server-only settings in [document search operations](../docs/document-search.md).
+In hybrid mode, Python validates passages and passes them to the model. When the
+backend returns keyword candidates, the existing Python passage ranker remains the
+fallback; it still reads each candidate through current permissions. The document-list tool still returns one page of
+20 summaries; that pagination no longer limits search coverage.
 
 Use Tavily's Researcher Free plan without a card or pay-as-you-go. As checked on
 2026-12-24, it includes 1,000 credits/month and stops at its free limit. A basic

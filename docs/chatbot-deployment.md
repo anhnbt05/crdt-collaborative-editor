@@ -18,6 +18,18 @@ Gemini. Chat được đọc; chỉ request confirm từ người dùng mới c�
 đúng action ID. `/api/ai/*` kiểm tra lại session, ACL và revision khi commit.
 Chi tiết giao thức và giới hạn ở [hợp đồng AI](../ai/BACKEND.md).
 
+## RAG tài liệu với PostgreSQL và pgvector
+
+Backend có tìm kiếm kết hợp full-text và vector trên các tài liệu được sở hữu/chia sẻ,
+không còn giới hạn phạm vi tìm kiếm ở trang 20 tài liệu đầu. Yjs vẫn là nguồn Live state;
+PostgreSQL chỉ giữ bản chiếu tìm kiếm. Worker cập nhật nền, kiểm tra quyền và bỏ kết quả
+cũ trước khi gửi đoạn văn sang AI.
+
+Chạy migration `0007_hybrid_document_search.sql`, cấu hình `DOCUMENT_SEARCH_ENABLED=true`,
+`SEARCH_EMBEDDING_API_KEY` và `SEARCH_EMBEDDING_MODEL` ở **Node backend**, rồi restart
+cả Node/Python cùng phiên bản. Không đặt các biến này trong client. Hướng dẫn vận hành,
+giới hạn, chế độ lexical khi embedding lỗi và kiểm thử ở [document search](document-search.md).
+
 ## Chọn model, tiết kiệm token và chịu lỗi quota
 
 ### Tra cứu web miễn phí, tách khỏi RAG tài liệu
@@ -274,7 +286,8 @@ Receipt chống lặp lưu tối đa 24 giờ; đây chưa phải audit log cho 
 - [x] Đồng bộ Python contract/docs với Better Auth và đủ 4 document roles hiện có.
 - [ ] Audit log tra cứu theo actor/thao tác/kết quả, không lưu nội dung nhạy cảm.
 - [ ] Đánh giá chất lượng theo tác vụ/ngôn ngữ để chọn model mạnh; thêm task routing
-  nếu đem lại lợi ích đo được.
+  nếu đem lại lợi ích đo được. Đánh giá Recall@5/độ trễ của RAG hybrid bằng câu hỏi
+  Việt/Anh có đoạn nguồn chuẩn trước khi khẳng định chất lượng model embedding.
 - [ ] Ngân sách token/tiền theo user/ngày, metrics và cảnh báo; xử lý UI tất cả model
   bận bằng thử lại có kiểm soát; không retry tự động thao tác ghi đã có thể commit.
 - [x] Test auth/ACL/approve/CRDT và model giả lập 429/5xx/partial stream/quota cạn.
