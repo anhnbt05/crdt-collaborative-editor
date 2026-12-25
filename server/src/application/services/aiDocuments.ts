@@ -5,6 +5,7 @@ import type {
   AiCreationKeys,
   AiDocumentContent,
   AiDocumentsApplication,
+  AiDocumentSearch,
 } from '../ports/aiDocuments';
 import { RequestError } from '../../domain/requestError';
 import type { MutationReceipt } from '../../domain/mutationReceipt';
@@ -24,6 +25,7 @@ export class AiDocuments implements AiDocumentsApplication {
     private readonly creationKeys: AiCreationKeys,
     private readonly accessRevision: () => number,
     private readonly fingerprint: (parts: unknown[]) => string,
+    private readonly index?: AiDocumentSearch,
   ) {}
 
   async get(identity: AiIdentity, id: string) {
@@ -46,6 +48,11 @@ export class AiDocuments implements AiDocumentsApplication {
       documents.push(summary);
     }
     return { documents, has_more: !!page.nextCursor };
+  }
+
+  async search(identity: AiIdentity, query: string) {
+    if (!this.index) throw new RequestError(503, 'document_search_unavailable');
+    return this.index.search(identity.account.id, query);
   }
 
   async execute(

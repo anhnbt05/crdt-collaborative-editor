@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import unicodedata
 from dataclasses import asdict
 
 import httpx
@@ -169,16 +170,45 @@ async def test_create_and_exact_text_replacement(backend):
     assert backend.documents["doc-1"]["text"] == "CRDT giúp cộng tác đạt tính hội tụ."
 
 
-async def test_rag_is_permission_scoped_and_rechecks_stale_listing(backend):
-    backend.stale_listing = True
+async def search(backend, query):
     async with httpx.AsyncClient(
         base_url="http://backend.test", transport=httpx.MockTransport(backend.handle)
     ) as http:
-        result = await search_documents(BackendClient(http, "alice"), "CRDT hội tụ PRIVATE")
-    assert result["sources"]
+        return await search_documents(BackendClient(http, "alice"), query)
+
+
+async def test_rag_is_permission_scoped_and_rechecks_stale_candidates(backend):
+    backend.search_result["document_ids"] = ["doc-2", "deleted", "doc-1"]
+    result = await search(backend, "CRDT hội tụ PRIVATE")
     assert {source["document_id"] for source in result["sources"]} == {"doc-1"}
     assert "PRIVATE DOCUMENT SECRET" not in json.dumps(result)
     assert result["retrieval"] == "lexical"
+    assert result["coverage"] == "all_accessible_documents"
+
+
+async def test_rag_reads_only_candidates_and_reports_partial_coverage(backend):
+    backend.search_result = {"document_ids": [], "has_more": True, "incomplete": True}
+    result = await search(backend, "CRDT")
+    assert result == {
+        "sources": [],
+        "coverage": "partial_some_documents_not_searched",
+        "more_matching_documents": True,
+        "retrieval": "lexical",
+    }
+    assert [request.url.path for request in backend.requests] == ["/api/ai/search"]
+
+
+async def test_rag_finds_late_passages_and_decomposed_vietnamese(backend):
+    backend.documents["doc-1"]["text"] = "x " * 40000 + unicodedata.normalize("NFD", "báo cáo")
+    result = await search(backend, "báo cáo")
+    assert result["sources"][0]["start"] > 60000
+
+
+async def test_rag_explains_a_backend_without_document_search(backend):
+    backend.search_result = None
+    with pytest.raises(ServiceError) as error:
+        await search(backend, "CRDT")
+    assert (error.value.code, error.value.status) == ("document_search_unavailable", 404)
 
 
 async def test_rag_supplies_sources_to_gemini_and_returns_them_to_client(backend):

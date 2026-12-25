@@ -13,6 +13,7 @@ import { PostgresWorkspaceBackgrounds } from '../infrastructure/persistence/post
 import { createServer, type CreateServerOptions } from './createServer';
 import type { MailSender } from '../application/ports/mail';
 import { DatabaseMaintenance } from '../infrastructure/database/maintenance';
+import { PostgresDocumentSearch } from '../infrastructure/ai/documentSearch';
 import { aiEndpoint } from '../infrastructure/ai/aiEndpoint';
 
 export async function createApplication(
@@ -44,6 +45,8 @@ export async function createApplication(
       workspace,
       createWorkspaceBackgroundStore: options.createWorkspaceBackgroundStore
         ?? (legacy => new PostgresWorkspaceBackgrounds(db, legacy)),
+      createDocumentSearch: options.createDocumentSearch
+        ?? (load => new PostgresDocumentSearch(db, load)),
       onApiActivity: () => {
         maintenance.run();
         options.onApiActivity?.();

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the assistant composer focused while the document editor finishes loading.
+- Search all accessible documents from the assistant instead of the 20 most recent ones, using a self-refreshing keyword index in PostgreSQL.
 - Connect the production chatbot through the existing authenticated Node gateway.
 - Add permission-checked live document tools and explicit preview/approval for create, append, replace, rename, delete and collaborator changes.
 - Persist bounded mutation receipts with Yjs/tombstones or SQL sharing transactions to prevent duplicate writes.

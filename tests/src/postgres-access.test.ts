@@ -9,6 +9,9 @@ import type { MailMessage } from '../../server/src/application/ports/mail';
 import type { WorkspaceOverview } from '../../shared/workspace';
 import { documentStorageKey } from '../../server/src/infrastructure/persistence/documentStorageKey';
 import { EmailOutbox } from '../../server/src/infrastructure/mail/outbox';
+import { PostgresDocumentSearch } from '../../server/src/infrastructure/ai/documentSearch';
+import { FileDocumentPersistence } from '../../server/src/infrastructure/persistence/fileDocumentPersistence';
+import { seedRichDocument } from './crdt-structure';
 
 // CI uses a dedicated Postgres service. Local runs explicitly opt in with a test database URL.
 describe.skipIf(!process.env.TEST_DATABASE_URL)(
@@ -830,6 +833,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         ...approval, receipt: { ...approval.receipt, fingerprint: 'b'.repeat(64) },
       })).rejects.toMatchObject({ status: 409, message: 'action_payload_changed' });
       expect((await runtime.access.sharing(document, session)).members).toEqual([{ email, role: 'commenter' }]);
+    });
+    it('finds an edit through document search as soon as the editor has saved it', async () => {
+      const { cookie, id: account } = await signup('Search owner');
+      const created = await request('/api/documents', cookie, { title: 'Notes' });
+      expect(created.status).toBe(201);
+      const { docName: name } = (await created.json()) as { docName: string };
+      const files = new FileDocumentPersistence(directory);
+      const search = new PostgresDocumentSearch(runtime.db, (id) => files.load(id));
+      expect((await search.search(account, 'zebra')).document_ids).toEqual([]);
+      const live = await runtime.server.openDirectConnection(name);
+      await live.transact((doc) => {
+        seedRichDocument(doc, [{ text: 'zebra crossing' }]);
+      });
+      await live.disconnect();
+      expect((await search.search(account, 'zebra')).document_ids).toEqual([name]);
     });
     it('does not poll an idle queue and wakes for a new delivery or an exhausted lease', async () => {
       await runtime.mail.flush();

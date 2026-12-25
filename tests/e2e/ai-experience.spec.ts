@@ -46,6 +46,28 @@ for (const scenario of [
   });
 }
 
+test('typing continues in the composer when the document editor finishes loading', async ({ page }) => {
+  let openEditor!: () => void;
+  const held = new Promise<void>(resolve => { openEditor = resolve; });
+  await page.route('**/features/editor/components/Editor.tsx*', async route => {
+    await held;
+    await route.continue();
+  });
+  await page.route('**/ai-api/v1/**', route => route.fulfill({
+    json: route.request().url().endsWith('/session') ? session : { id: 'typing', messages: [] },
+  }));
+  await page.goto(`/?doc=${crypto.randomUUID()}`, { waitUntil: 'commit' });
+  await page.getByRole('button', { name: 'Mở trợ lý', exact: true }).click();
+  const composer = page.getByRole('textbox', { name: 'Nhắn tin cho trợ lý' });
+  await composer.pressSequentially('Tóm tắt giúp mình');
+  await composer.press('Home');
+  openEditor();
+  await expect(page.locator('.ProseMirror')).toBeVisible();
+  await expect(composer).toBeFocused();
+  await page.keyboard.type('Hãy ');
+  await expect(composer).toHaveValue('Hãy Tóm tắt giúp mình');
+});
+
 declare global {
   interface Window {
     aiTestReply: { append: (text: string) => void; finish: () => void };

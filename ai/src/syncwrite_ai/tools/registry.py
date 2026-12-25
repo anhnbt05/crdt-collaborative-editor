@@ -86,7 +86,8 @@ TOOLS = (
     ),
     ToolSpec(
         "search_documents",
-        "Find relevant passages in accessible documents.",
+        "Find relevant passages by keyword across all accessible documents. "
+        "If coverage is partial, say so and suggest searching again.",
         SearchDocuments,
         documents.search,
         read_only=True,

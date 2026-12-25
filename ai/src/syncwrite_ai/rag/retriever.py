@@ -1,11 +1,12 @@
-"""Small-corpus lexical RAG: per-request retrieval through the user's backend session.
+"""Lexical RAG: the backend picks candidate documents, then passages come from Live state.
 
-No global document index/cache means no stale ACL copies. This is keyword retrieval,
-not vector/semantic search. Replace this boundary when the corpus outgrows it.
+Reading each candidate through the user's session rechecks permissions and avoids quoting
+outdated index content. This is keyword retrieval, not vector/semantic search.
 """
 
 import math
 import re
+import unicodedata
 from collections import Counter
 
 from ..core.errors import ServiceError
@@ -13,21 +14,20 @@ from ..core.ports import DocumentGateway
 
 
 def terms(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+", text.casefold(), flags=re.UNICODE)
+    return re.findall(r"[^\W_]+", unicodedata.normalize("NFC", text).casefold(), flags=re.UNICODE)
 
 
 async def search_documents(backend: DocumentGateway, query: str) -> dict:
-    listing = await backend.list_documents()
+    candidates = await backend.search_documents(query)
     chunks: list[dict] = []
-    for summary in listing.documents:
+    for document_id in candidates.document_ids:
         try:
-            # Read again under current permissions; a stale listing grants no access.
-            document = await backend.get_document(summary.id)
+            document = await backend.get_document(document_id)
         except ServiceError as error:
             if error.status in {403, 404}:
                 continue
             raise
-        text = document.text[:60000]
+        text = document.text
         for start in range(0, len(text), 800):
             snippet = text[start : start + 1000]
             chunks.append(
@@ -54,7 +54,9 @@ async def search_documents(backend: DocumentGateway, query: str) -> dict:
     scored.sort(key=lambda pair: pair[0], reverse=True)
     return {
         "sources": [chunk for _, chunk in scored[:5]],
-        "coverage": "first_20_accessible_documents_up_to_60000_characters_each",
-        "has_more_documents": listing.has_more,
+        "coverage": "partial_some_documents_not_searched"
+        if candidates.incomplete
+        else "all_accessible_documents",
+        "more_matching_documents": candidates.has_more,
         "retrieval": "lexical",
     }

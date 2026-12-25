@@ -58,6 +58,14 @@ export function createAiBackendHttp(
         ),
       );
     }
+    if (url.pathname === '/api/ai/search') {
+      // The query can quote private content, so keep it out of URLs and access logs.
+      requireHttpMethod(request, response, 'POST');
+      const { query } = await readJsonBody(request);
+      if (typeof query !== 'string' || !query.trim() || query.length > 1000)
+        throw new RequestError(400, 'invalid_search_query');
+      replyJson(response, await documents.search(identity, query.trim()));
+    }
     if (url.pathname === '/api/ai/documents') {
       if (request.method === 'GET')
         replyJson(response, await documents.list(identity));

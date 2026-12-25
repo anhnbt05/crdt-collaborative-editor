@@ -5,6 +5,7 @@ import { AiSharing } from '../application/services/aiSharing';
 import { LiveAiDocuments } from '../infrastructure/ai/liveDocuments';
 import { FileAiCreationKeys } from '../infrastructure/ai/creationKeys';
 import type { AccessService } from '../application/ports/access';
+import type { AiDocumentSearch } from '../application/ports/aiDocuments';
 import type { WorkspaceService } from '../application/ports/workspace';
 import { documentTitle } from '../infrastructure/collaboration/documentTitle';
 import type { onRequestPayload } from '@hocuspocus/server';
@@ -101,6 +102,9 @@ export interface CreateServerOptions {
   persistence?: DocumentPersistence;
   dataDirectory?: string;
   createWorkspaceBackgroundStore?: (legacy: ImageStore) => ImageStore;
+  createDocumentSearch?: (
+    load: (id: string) => Promise<Uint8Array | undefined>,
+  ) => AiDocumentSearch;
   security?: SecurityOptions;
   adminAuthorizer?: AdministratorAuthorizer;
   /** Explicitly isolated legacy protocol fixtures. */
@@ -519,6 +523,7 @@ export function createServer(options: CreateServerOptions = {}): ServerRuntime {
             new FileAiCreationKeys(dataDirectory),
             () => accessRevision,
             fingerprint,
+            options.createDocumentSearch?.((id) => persistence.load(id)),
           )
         : undefined,
     aiSharing:

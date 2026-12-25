@@ -91,7 +91,7 @@ take precedence. `/health` checks the process, not Gemini quota or backend acces
 | Stop a reply; clear the current chat | Yes | Yes |
 | Draft/rewrite user-supplied text | Yes | Yes |
 | Read an editor document by ID | No | Yes, current ACL checked |
-| RAG across editor documents | No | Yes, lexical search over the first 20 accessible documents |
+| RAG across editor documents | No | Yes, lexical search over all accessible documents |
 | Public web facts and summaries with source links | No | Optional Tavily search, explicitly requested by the user |
 | Propose create/append/rename/edit/delete operations | No | Yes |
 | Invite/revoke/change a collaborator role | No | Yes, owner only |

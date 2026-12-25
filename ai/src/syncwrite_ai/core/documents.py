@@ -28,6 +28,12 @@ class DocumentList(StrictModel):
     has_more: bool = False
 
 
+class SearchCandidates(StrictModel):
+    document_ids: list[str] = Field(max_length=10)
+    has_more: bool
+    incomplete: bool
+
+
 class SharingMember(StrictModel):
     email: str = Field(max_length=254)
     role: Literal["editor", "commenter", "viewer"]

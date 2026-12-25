@@ -6,7 +6,7 @@ from urllib.parse import quote
 import httpx
 from pydantic import ValidationError
 
-from ..core.documents import Document, DocumentList, Session, SharingSnapshot
+from ..core.documents import Document, DocumentList, SearchCandidates, Session, SharingSnapshot
 from ..core.errors import ServiceError
 
 
@@ -84,6 +84,19 @@ class BackendClient:
             return DocumentList.model_validate(data)
         except ValidationError as error:
             raise ServiceError("invalid_backend_documents", 502) from error
+
+    async def search_documents(self, query: str) -> SearchCandidates:
+        try:
+            return SearchCandidates.model_validate(
+                await self.request("POST", "/api/ai/search", json={"query": query})
+            )
+        except ServiceError as error:
+            # The two services deploy independently; an older backend has no search route.
+            if error.status == 404:
+                raise ServiceError("document_search_unavailable", 404) from error
+            raise
+        except ValidationError as error:
+            raise ServiceError("invalid_backend_search", 502) from error
 
     @staticmethod
     def document_path(document_id: str) -> str:
