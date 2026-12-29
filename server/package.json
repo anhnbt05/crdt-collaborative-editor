@@ -17,9 +17,9 @@
     "start:production": "node dist/server.mjs"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "1.7.31",
+    "@better-auth/drizzle-adapter": "1.7.32",
     "@hocuspocus/server": "^2.13.6",
-    "better-auth": "1.7.31",
+    "better-auth": "1.7.32",
     "drizzle-orm": "0.45.4",
     "nodemailer": "10.6.8",
     "pg": "8.23.1",
