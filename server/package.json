@@ -21,7 +21,7 @@
     "@hocuspocus/server": "^2.13.6",
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
-    "nodemailer": "10.6.8",
+    "nodemailer": "11.4.0",
     "pg": "8.23.1",
     "yjs": "^13.6.20"
   },
