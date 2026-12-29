@@ -25,6 +25,7 @@ import LoadingStatus from '../../../shared/components/LoadingStatus';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useCollaborativeEditor } from '../hooks/useCollaborativeEditor';
 import { useCursorLabels } from '../hooks/useCursorLabels';
+import { useSelectionAutoScroll } from '../hooks/useSelectionAutoScroll';
 
 const HistoryPanel = lazy(() => import('../../history/components/HistoryPanel'));
 
@@ -184,6 +185,7 @@ function EditorWorkspace({
     onImageUploading: setUploadingImage,
   });
   useCursorLabels(editor, fontId);
+  useSelectionAutoScroll(editor);
 
   const stats = useEditorStats(editor);
   const outline = useDocumentOutline(editor);
